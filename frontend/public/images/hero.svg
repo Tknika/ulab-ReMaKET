@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" fill="none">
+  <!-- Background panel / table -->
+  <rect x="40" y="60" width="400" height="200" rx="12" fill="#fffaf0" stroke="#e8d8c0" stroke-width="1.5"/>
+
+  <!-- Industrial mockup / control panel -->
+  <!-- Main cabinet -->
+  <rect x="80" y="90" width="120" height="150" rx="8" fill="#3e4a54" stroke="#182126" stroke-width="1.5"/>
+  <!-- Panel display -->
+  <rect x="92" y="102" width="96" height="60" rx="4" fill="#0f1a20"/>
+  <!-- Green indicator lights -->
+  <circle cx="108" cy="175" r="7" fill="#22c55e"/>
+  <circle cx="130" cy="175" r="7" fill="#22c55e"/>
+  <circle cx="152" cy="175" r="7" fill="#eab308"/>
+  <circle cx="174" cy="175" r="7" fill="#ef4444"/>
+  <!-- Knobs -->
+  <circle cx="108" cy="212" r="9" fill="#b54420"/>
+  <circle cx="140" cy="212" r="9" fill="#b54420"/>
+  <circle cx="172" cy="212" r="9" fill="#0f6d63"/>
+  <!-- Screen content lines -->
+  <rect x="100" y="112" width="60" height="4" rx="2" fill="#22c55e" opacity="0.8"/>
+  <rect x="100" y="122" width="80" height="4" rx="2" fill="#3ddc84" opacity="0.6"/>
+  <rect x="100" y="132" width="50" height="4" rx="2" fill="#22c55e" opacity="0.5"/>
+  <rect x="100" y="142" width="72" height="4" rx="2" fill="#22c55e" opacity="0.4"/>
+
+  <!-- Second mockup (conveyor/robot arm suggestion) -->
+  <rect x="240" y="100" width="150" height="130" rx="8" fill="#e8d8c0" stroke="#c4a882" stroke-width="1.5"/>
+  <!-- Arm base -->
+  <rect x="295" y="185" width="40" height="20" rx="4" fill="#3e4a54"/>
+  <!-- Arm segment 1 -->
+  <rect x="309" y="145" width="12" height="45" rx="4" fill="#b54420"/>
+  <!-- Arm segment 2 -->
+  <rect x="290" y="120" width="10" height="36" rx="4" fill="#b54420" transform="rotate(-25,295,145)"/>
+  <!-- Joint circles -->
+  <circle cx="315" cy="185" r="8" fill="#182126"/>
+  <circle cx="315" cy="145" r="6" fill="#0f6d63"/>
+  <!-- Conveyor belt -->
+  <rect x="255" y="195" width="130" height="16" rx="4" fill="#3e4a54" opacity="0.7"/>
+  <rect x="260" y="196" width="20" height="14" rx="2" fill="#555" opacity="0.5"/>
+  <rect x="286" y="196" width="20" height="14" rx="2" fill="#555" opacity="0.5"/>
+  <rect x="312" y="196" width="20" height="14" rx="2" fill="#555" opacity="0.5"/>
+  <rect x="338" y="196" width="20" height="14" rx="2" fill="#555" opacity="0.5"/>
+  <!-- Label -->
+  <rect x="255" y="110" width="120" height="28" rx="4" fill="#fff" opacity="0.6"/>
+
+  <!-- Decorative dots / grid -->
+  <circle cx="440" cy="80" r="3" fill="#b54420" opacity="0.3"/>
+  <circle cx="455" cy="80" r="3" fill="#b54420" opacity="0.2"/>
+  <circle cx="440" cy="95" r="3" fill="#b54420" opacity="0.2"/>
+  <circle cx="455" cy="95" r="3" fill="#b54420" opacity="0.15"/>
+
+  <!-- Formula / data label suggestion -->
+  <rect x="60" y="268" width="80" height="8" rx="4" fill="#b54420" opacity="0.25"/>
+  <rect x="150" y="268" width="50" height="8" rx="4" fill="#0f6d63" opacity="0.2"/>
+</svg>

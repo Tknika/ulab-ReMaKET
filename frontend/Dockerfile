@@ -1,0 +1,26 @@
+# ── Build stage ──────────────────────────────────────────────
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+ARG VITE_API_URL=http://localhost:4004
+ENV VITE_API_URL=$VITE_API_URL
+ARG VITE_MAX_UPLOAD_SIZE_MB=50
+ENV VITE_MAX_UPLOAD_SIZE_MB=$VITE_MAX_UPLOAD_SIZE_MB
+RUN npm run build
+
+# ── Serve stage ───────────────────────────────────────────────
+FROM nginx:alpine AS runner
+
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+
+# nginx:alpine processes /etc/nginx/templates/*.template via envsubst on startup
+# ENV defaults — overridden by docker-compose environment vars
+ENV MAX_UPLOAD_SIZE_MB=50
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

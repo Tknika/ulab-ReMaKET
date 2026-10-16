@@ -1,0 +1,6 @@
+export { default as apiClient } from './axios'
+export * from './auth'
+export * from './users'
+export * from './mockups'
+export * from './reservations'
+export * from './trainingCenters'

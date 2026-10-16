@@ -1,0 +1,123 @@
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { getAuthToken } from '@/utils/auth'
+import { useAuth } from '@/composables/useAuth'
+import { resolveNavigation } from '@/router/guards'
+import type { Role } from '@/types'
+
+const routes: RouteRecordRaw[] = [
+  // Public routes (no layout)
+  { path: '/:locale', component: () => import('@/pages/HomePage.vue') },
+  { path: '/:locale/login', component: () => import('@/pages/LoginPage.vue') },
+  { path: '/:locale/reset-password', component: () => import('@/pages/ResetPasswordPage.vue') },
+
+  // Protected routes (within MainLayout)
+  {
+    path: '/:locale',
+    component: () => import('@/layouts/MainLayout.vue'),
+    meta: { requiresAuth: true },
+    children: [
+      { path: 'dashboard', component: () => import('@/pages/DashboardPage.vue') },
+      { path: 'profile', component: () => import('@/pages/ProfilePage.vue') },
+      { path: 'mockups', component: () => import('@/pages/MockupsPage.vue') },
+      { path: 'mockups/:slug', component: () => import('@/pages/MockupDetailPage.vue') },
+      { path: 'reservations', component: () => import('@/pages/ReservationsPage.vue') },
+      // TEACHER
+      {
+        path: 'students',
+        component: () => import('@/pages/StudentsPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      {
+        path: 'teacher/mockups',
+        component: () => import('@/pages/TeacherMockupsPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      {
+        path: 'teacher/mockups/new',
+        component: () => import('@/pages/TeacherMockupFormPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      {
+        path: 'teacher/mockups/:mockupId/edit',
+        component: () => import('@/pages/TeacherMockupFormPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      {
+        path: 'teacher/mockups/:mockupId/slots',
+        component: () => import('@/pages/TeacherMockupSlotsPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      {
+        path: 'teacher/reservations',
+        component: () => import('@/pages/TeacherReservationsPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
+      // ADMIN
+      {
+        path: 'admin',
+        component: () => import('@/pages/admin/AdminPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/centers',
+        component: () => import('@/pages/admin/CentersPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/users',
+        component: () => import('@/pages/admin/UsersPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/mockups',
+        component: () => import('@/pages/admin/MockupsPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/statistics',
+        component: () => import('@/pages/admin/StatisticsPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+    ],
+  },
+
+  // Root redirect
+  { path: '/', redirect: '/es' },
+  // 404 fallback
+  { path: '/:pathMatch(.*)*', redirect: '/es' },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+/**
+ * Guard de navegación.
+ *
+ * 1. Exige token para las rutas con `requiresAuth`.
+ * 2. Si la ruta declara `meta.roles`, resuelve el usuario (una sola vez) y
+ *    redirige al dashboard si su rol no está autorizado.
+ *
+ * La política vive en `resolveNavigation` (función pura y testeable).
+ */
+router.beforeEach(async (to) => {
+  const allowedRoles = to.meta.roles as Role[] | undefined
+
+  // Solo resolvemos el usuario si la ruta realmente lo necesita.
+  let role: Role | null = null
+  if (allowedRoles && allowedRoles.length > 0) {
+    const { user, fetchMe } = useAuth()
+    if (!user.value) {
+      await fetchMe()
+    }
+    role = user.value?.role ?? null
+  }
+
+  return resolveNavigation(
+    { meta: to.meta, params: to.params },
+    { hasToken: getAuthToken() !== null, role },
+  )
+})
+
+export default router

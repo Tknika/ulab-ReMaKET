@@ -1,0 +1,380 @@
+<template>
+  <main class="section">
+    <div class="container stack">
+      <div class="flex items-center gap-4 flex-wrap">
+        <button class="button-secondary text-sm" @click="goBack">
+          ← {{ t('teacher_mockups.back') }}
+        </button>
+        <div class="stack" style="gap: 0.15rem">
+          <h1 class="page-title" style="margin: 0">
+            {{ isEdit ? t('teacher_mockups.edit_title') : t('teacher_mockups.create_title') }}
+          </h1>
+          <p class="text-sm" style="color: var(--muted)">
+            {{ isEdit ? t('teacher_mockups.edit_hint') : t('teacher_mockups.create_hint') }}
+          </p>
+        </div>
+      </div>
+
+      <div v-if="error" class="alert">{{ error }}</div>
+      <div v-if="success" class="alert-success">{{ success }}</div>
+
+      <LoadingSpinner v-if="fetchLoading" :size="32" />
+
+      <form v-else class="stack" @submit.prevent="handleSave">
+        <!-- Mockup translations -->
+        <div class="panel stack" style="gap: 0.75rem; padding: 1rem">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="stack" style="gap: 0.15rem">
+              <h3 class="font-semibold">{{ t('teacher_mockups.mockup_translations') }}</h3>
+              <p class="text-xs" style="color: var(--muted)">{{ t('teacher_mockups.translations_hint') }}</p>
+            </div>
+            <button type="button" class="button-secondary text-xs px-3 py-1.5" @click="addMockupTranslation">
+              + {{ t('teacher_mockups.add_translation') }}
+            </button>
+          </div>
+          <div
+            v-for="(tr, ti) in form.translations"
+            :key="`mockup-tr-${ti}`"
+            class="panel stack"
+            style="gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--line)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span
+                  class="text-xs font-bold px-2 py-0.5 rounded-full"
+                  style="background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary)"
+                >
+                  {{ { EU: '🇪🇺 Euskera', ES: '🇪🇸 Castellano', EN: '🇬🇧 English' }[tr.language] ?? tr.language }}
+                </span>
+                <select v-model="tr.language" class="field text-xs" style="width: auto; min-width: 6rem; padding: 0.2rem 0.4rem">
+                  <option value="EU">EU</option>
+                  <option value="ES">ES</option>
+                  <option value="EN">EN</option>
+                </select>
+              </div>
+              <button type="button" class="btn-icon--danger" @click="removeMockupTranslation(ti)" :disabled="form.translations.length <= 1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div class="stack" style="gap: 0.5rem">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.name') }}</label>
+              <input v-model="tr.name" type="text" class="field" required />
+            </div>
+            <div class="stack" style="gap: 0.5rem">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.short_description') }}</label>
+              <input v-model="tr.short_description" type="text" class="field" required />
+            </div>
+            <div class="stack" style="gap: 0.5rem">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.description') }}</label>
+              <textarea v-model="tr.description" class="field" rows="4" required />
+            </div>
+          </div>
+        </div>
+        <!-- VM settings -->
+        <div class="panel stack" style="gap: 1rem; padding: 1.5rem">
+          <div class="form-grid">
+            <div class="stack" style="gap: 0.5rem">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_url') }}</label>
+              <input v-model="form.virtual_machine_url" type="url" class="field" />
+            </div>
+            <div class="stack" style="gap: 0.5rem">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_username') }}</label>
+              <input v-model="form.vm_username" type="text" class="field" />
+            </div>
+            <div class="stack" style="gap: 0.5rem; grid-column: 1 / -1">
+              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_password') }}</label>
+              <input v-model="form.vm_password" type="text" class="field" />
+            </div>
+            <div class="stack" style="gap: 0.5rem; grid-column: 1 / -1">
+              <label class="flex items-center gap-2 cursor-pointer text-sm font-medium" style="color: var(--muted)">
+                <input v-model="form.is_published" type="checkbox" class="rounded" />
+                {{ t('teacher_mockups.is_published') }}
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Images -->
+        <div class="panel stack" style="gap: 0.75rem; padding: 1rem">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold">{{ t('teacher_mockups.images') }}</h3>
+            <button type="button" class="button-secondary text-xs px-3 py-1.5" @click="addImage">
+              + {{ t('teacher_mockups.add_image') }}
+            </button>
+          </div>
+          <div
+            v-for="(image, index) in form.images"
+            :key="`image-${index}`"
+            class="panel stack"
+            style="gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--line)"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold" style="color: var(--muted)">#{{ index + 1 }}</span>
+              <button type="button" class="btn-icon--danger" @click="removeImage(index)">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <FileUpload v-model="image.url" type="image" />
+            <div class="form-grid">
+              <div class="stack" style="gap: 0.5rem">
+                <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.alt_text') }}</label>
+                <input v-model="image.alt_text" type="text" class="field" />
+              </div>
+              <div class="stack" style="gap: 0.5rem">
+                <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.position') }}</label>
+                <input v-model.number="image.position" type="number" min="0" class="field" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Materials -->
+        <ResourceTranslationsEditor
+          v-model="form.materials"
+          kind="material"
+          :title="t('teacher_mockups.materials')"
+          :add-label="t('teacher_mockups.add_material')"
+          :item-label="t('teacher_mockups.material')"
+          :default-language="defaultLang()"
+        />
+
+        <!-- Practices -->
+        <ResourceTranslationsEditor
+          v-model="form.practices"
+          kind="document"
+          multiline-description
+          :title="t('teacher_mockups.practices')"
+          :add-label="t('teacher_mockups.add_practice')"
+          :item-label="t('teacher_mockups.practice')"
+          :default-language="defaultLang()"
+        />
+
+        <!-- Examples -->
+        <ResourceTranslationsEditor
+          v-model="form.examples"
+          kind="document"
+          multiline-description
+          :title="t('teacher_mockups.examples')"
+          :add-label="t('teacher_mockups.add_example')"
+          :item-label="t('teacher_mockups.example')"
+          :default-language="defaultLang()"
+        />
+
+        <!-- Teaching resources -->
+        <ResourceTranslationsEditor
+          v-model="form.teaching_resources"
+          kind="document"
+          multiline-description
+          :title="t('teacher_mockups.teaching_resources')"
+          :add-label="t('teacher_mockups.add_teaching_resource')"
+          :item-label="t('teacher_mockups.teaching_resource')"
+          :default-language="defaultLang()"
+        />
+
+        <div class="flex gap-3 justify-end">
+          <button type="button" class="button-secondary" @click="goBack">{{ t('common.cancel') }}</button>
+          <button type="submit" class="button-primary" :disabled="formLoading">
+            {{ formLoading ? t('common.saving') : t('common.save') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { useLocale } from '@/composables/useLocale'
+import { getManagedMockup, createMockup, updateMockup } from '@/api/mockups'
+import type { Language } from '@/types'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import FileUpload from '@/components/FileUpload.vue'
+import ResourceTranslationsEditor, {
+  type ResourceTranslation,
+} from '@/components/ResourceTranslationsEditor.vue'
+import { hasIncompleteResources } from '@/utils/resourceValidation'
+import { apiErrorMessage } from '@/utils/apiError'
+import { nextLanguage } from '@/utils/languages'
+
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const { currentLocale } = useLocale()
+
+const mockupId = computed(() => route.params.mockupId as string | undefined)
+const isEdit = computed(() => !!mockupId.value)
+
+const fetchLoading = ref(false)
+const formLoading = ref(false)
+const error = ref<string | null>(null)
+const success = ref<string | null>(null)
+
+type MockupTr = { language: Language; name: string; short_description: string; description: string }
+
+const emptyForm = () => ({
+  translations: [] as MockupTr[],
+  virtual_machine_url: null as string | null,
+  vm_username: null as string | null,
+  vm_password: null as string | null,
+  is_published: false,
+  images: [] as { url: string; alt_text: string | null; position: number }[],
+  materials: [] as { translations: ResourceTranslation[] }[],
+  practices: [] as { translations: ResourceTranslation[] }[],
+  examples: [] as { translations: ResourceTranslation[] }[],
+  teaching_resources: [] as { translations: ResourceTranslation[] }[],
+})
+
+const form = ref(emptyForm())
+
+onMounted(async () => {
+  if (!isEdit.value) {
+    // New mockup: start with one translation in the user's language
+    form.value.translations.push({ language: (currentLocale.value.toUpperCase() as Language), name: '', short_description: '', description: '' })
+    return
+  }
+  fetchLoading.value = true
+  try {
+    const detail = await getManagedMockup(mockupId.value!)
+    form.value = {
+      translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
+      virtual_machine_url: detail.virtual_machine_url,
+      vm_username: detail.vm_username,
+      vm_password: detail.vm_password,
+      is_published: detail.is_published,
+      images: detail.images.map((i) => ({ url: i.url, alt_text: i.alt_text, position: i.position })),
+      materials: detail.materials.map((m) => ({
+        translations: m.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: tr.type, url: tr.url, pdf_url: null })),
+      })),
+      practices: detail.practices.map((p) => ({
+        translations: p.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
+      })),
+      examples: detail.examples.map((e) => ({
+        translations: e.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
+      })),
+      teaching_resources: detail.teaching_resources.map((tr) => ({
+        translations: tr.translations.map((t) => ({ language: t.language, title: t.title, description: t.description, type: null, url: null, pdf_url: t.pdf_url })),
+      })),
+    }
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('common.error_generic'))
+  } finally {
+    fetchLoading.value = false
+  }
+})
+
+function goBack() {
+  router.push(`/${currentLocale.value}/teacher/mockups`)
+}
+
+function defaultLang(): Language { return currentLocale.value.toUpperCase() as Language }
+
+function addMockupTranslation() {
+  const used = form.value.translations.map((t) => t.language)
+  form.value.translations.push({ language: nextLanguage(used), name: '', short_description: '', description: '' })
+}
+function removeMockupTranslation(ti: number) { if (form.value.translations.length > 1) form.value.translations.splice(ti, 1) }
+
+function addImage() { form.value.images.push({ url: '', alt_text: null, position: form.value.images.length }) }
+function removeImage(index: number) { form.value.images.splice(index, 1) }
+
+function buildPayload() {
+  return {
+    translations: form.value.translations
+      .filter((tr) => tr.name.trim())
+      .map((tr) => ({ ...tr, name: tr.name.trim(), short_description: tr.short_description.trim(), description: tr.description.trim() })),
+    virtual_machine_url: form.value.virtual_machine_url?.trim() || null,
+    vm_username: form.value.vm_username?.trim() || null,
+    vm_password: form.value.vm_password?.trim() || null,
+    is_published: form.value.is_published,
+    images: form.value.images
+      .filter((i) => i.url.trim().length > 0)
+      .map((i, idx) => ({ url: i.url.trim(), alt_text: i.alt_text?.trim() || null, position: Number.isFinite(i.position) ? i.position : idx })),
+    materials: form.value.materials
+      .map((m) => ({
+        translations: m.translations
+          .filter((tr) => tr.title.trim() && (tr.url ?? '').trim())
+          .map((tr) => ({
+            language: tr.language,
+            title: tr.title.trim(),
+            description: tr.description?.trim() || null,
+            type: tr.type ?? 'URL',
+            url: (tr.url ?? '').trim(),
+          })),
+      }))
+      .filter((m) => m.translations.length > 0),
+    practices: form.value.practices
+      .map((p) => ({
+        translations: p.translations
+          .filter((tr) => tr.title.trim() && (tr.pdf_url ?? '').trim())
+          .map((tr) => ({
+            language: tr.language,
+            title: tr.title.trim(),
+            description: tr.description?.trim() ?? '',
+            pdf_url: (tr.pdf_url ?? '').trim(),
+          })),
+      }))
+      .filter((p) => p.translations.length > 0),
+    examples: form.value.examples
+      .map((e) => ({
+        translations: e.translations
+          .filter((tr) => tr.title.trim() && (tr.pdf_url ?? '').trim())
+          .map((tr) => ({
+            language: tr.language,
+            title: tr.title.trim(),
+            description: tr.description?.trim() ?? '',
+            pdf_url: (tr.pdf_url ?? '').trim(),
+          })),
+      }))
+      .filter((e) => e.translations.length > 0),
+    teaching_resources: form.value.teaching_resources
+      .map((r) => ({
+        translations: r.translations
+          .filter((tr) => tr.title.trim() && (tr.pdf_url ?? '').trim())
+          .map((tr) => ({
+            language: tr.language,
+            title: tr.title.trim(),
+            description: tr.description?.trim() ?? '',
+            pdf_url: (tr.pdf_url ?? '').trim(),
+          })),
+      }))
+      .filter((r) => r.translations.length > 0),
+  }
+}
+
+async function handleSave() {
+  error.value = null
+  if (!form.value.translations.some((tr) => tr.name.trim())) {
+    error.value = t('teacher_mockups.name_required')
+    return
+  }
+  if (hasIncompleteResources([
+    { items: form.value.materials, isMaterial: true },
+    { items: form.value.practices, isMaterial: false },
+    { items: form.value.examples, isMaterial: false },
+    { items: form.value.teaching_resources, isMaterial: false },
+  ])) {
+    error.value = t('teacher_mockups.resource_incomplete')
+    return
+  }
+  formLoading.value = true
+  try {
+    const payload = buildPayload()
+    if (isEdit.value) {
+      await updateMockup(mockupId.value!, payload)
+    } else {
+      await createMockup(payload)
+    }
+    goBack()
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('common.error_generic'))
+  } finally {
+    formLoading.value = false
+  }
+}
+</script>

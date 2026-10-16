@@ -1,0 +1,187 @@
+# Aplicación Remaket
+
+## Resumen funcional
+
+Remaket permite publicar maquetas industriales, asociarlas a centros formativos, definir franjas de disponibilidad y gestionar reservas de alumnado.
+
+La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelgan de ese mismo origen mediante los prefijos `/api` y `/files`.
+
+## Roles y permisos
+
+### Administrador
+
+1. Gestiona centros formativos.
+2. Gestiona usuarios.
+3. Consulta el catálogo administrativo de maquetas y estadísticas.
+4. No puede crear, editar ni gestionar franjas de maquetas de profesor.
+
+### Profesor
+
+1. Crea y edita sus propias maquetas.
+2. Publica y despublica maquetas.
+3. Sube imágenes y documentación PDF.
+4. Gestiona franjas horarias y cancelaciones.
+5. Gestiona alumnado e importación CSV y Excel.
+
+### Alumno
+
+1. Consulta maquetas publicadas.
+2. Reserva huecos disponibles.
+3. Consulta sus reservas.
+
+## Arquitectura técnica final
+
+### Componentes en ejecución
+
+1. `web`: Nginx con la SPA compilada y proxy interno para `/api` y `/files`.
+2. `api`: FastAPI con la lógica de negocio.
+3. `postgres`: persistencia principal.
+4. `minio`: almacenamiento de imágenes y PDFs.
+
+### Componentes retirados
+
+1. `redis`
+2. `worker`
+3. `mailhog`
+
+## Flujos principales
+
+### Autenticación
+
+1. Login contra `/api/auth/login`.
+2. Persistencia del JWT en el frontend.
+3. Resolución del usuario autenticado en backend para cada petición protegida.
+
+### Gestión de maquetas
+
+1. La gestión docente vive en `/teacher/mockups`.
+2. Las operaciones de escritura se hacen contra `/api/mockups/manage`.
+3. La autorización se valida tanto en frontend como en backend.
+
+### Ficheros
+
+1. El frontend sube imágenes o PDFs a `/api/files/upload`.
+2. El backend almacena en MinIO.
+3. Los recursos se sirven desde `/files/...`.
+4. El frontend normaliza URLs heredadas para resolverlas siempre contra el origen actual.
+
+### Importación de alumnado
+
+1. Se aceptan CSV, TXT y Excel `.xlsx`.
+2. El frontend convierte Excel a CSV antes del envío.
+3. El backend normaliza cabeceras como `Nombre`, `Apellido` y `Email`.
+
+## Estructura del proyecto
+
+```text
+backend/
+  app/
+    auth/
+    models/
+    routers/
+    schemas/
+    services/
+    config.py
+    database.py
+    main.py
+  alembic/
+  Dockerfile
+  requirements.txt
+  requirements-dev.txt
+  seed.py
+
+frontend/
+  public/
+  src/
+    api/
+    components/
+    composables/
+    i18n/
+    layouts/
+    pages/
+    router/
+    styles/
+    types/
+    utils/
+  .env.example
+  Dockerfile
+  nginx.conf
+  package.json
+
+docs/
+  APLICACION.md
+  DESPLIEGUE.md
+
+docker-compose.yml
+.env.example
+README.md
+```
+
+## Modelo de datos
+
+El esquema vive en `backend/app/models/` y se versiona con Alembic
+(`backend/alembic/versions/`). Entidades principales:
+
+- `training_centers` — centros formativos.
+- `users` — usuarios (ADMIN / TEACHER / STUDENT), con centro y preferencia de idioma.
+- `mockups` — maquetas, con sus traducciones (`mockup_translations`) e imágenes
+  (`mockup_images`).
+- `mockup_resources` — recursos de la maqueta en una **única tabla polimórfica**
+  discriminada por `kind`: `MATERIAL`, `PRACTICE`, `EXAMPLE` y
+  `TEACHING_RESOURCE`. Sus textos por idioma viven en
+  `mockup_resource_translations`. Los materiales usan `resource_type` (PDF/URL/VIDEO)
+  y `url`; las prácticas, ejemplos y recursos docentes usan `pdf_url`.
+- `availability_slots` — huecos de disponibilidad con aforo (`capacity`).
+- `reservations` — reservas de alumnado; `UNIQUE(slot_id, student_id)` evita
+  la doble reserva y el servicio bloquea el hueco para respetar el aforo.
+
+El API mantiene los cuatro buckets separados (`materials`, `practices`,
+`examples`, `teaching_resources`) aunque compartan tabla: la unificación es
+interna. Añadir un nuevo tipo de recurso solo requiere un valor más en el enum
+`ResourceKind`, sin nuevas tablas ni migraciones.
+
+## Variables de entorno
+
+### Backend
+
+Variables documentadas en `.env.example`:
+
+1. `DATABASE_URL`
+2. `JWT_SECRET`
+3. `JWT_ALGORITHM`
+4. `JWT_EXPIRES_IN_SECONDS`
+5. `API_PORT`
+6. `WEB_URL`
+7. `SMTP_HOST`
+8. `SMTP_PORT`
+9. `SMTP_USER`
+10. `SMTP_PASS`
+11. `SMTP_FROM`
+12. `MINIO_ENDPOINT`
+13. `MINIO_PORT`
+14. `MINIO_ACCESS_KEY`
+15. `MINIO_SECRET_KEY`
+16. `MINIO_BUCKET`
+
+### Frontend local
+
+`frontend/.env.example` define:
+
+1. `VITE_API_URL=/api`
+
+## Dependencias
+
+### Runtime backend
+
+`backend/requirements.txt` contiene solo dependencias necesarias para ejecutar la aplicación.
+
+### Desarrollo backend
+
+`backend/requirements-dev.txt` contiene herramientas auxiliares de prueba y validación.
+
+## Observaciones operativas
+
+1. El flujo de envío de correos no está activado todavía en la aplicación.
+2. La configuración SMTP se mantiene para una futura integración corporativa.
+3. `seed.py` es solo para entornos locales o de demostración.
+4. Los recursos subidos se sirven desde el mismo origen para evitar problemas de host, puerto o esquema.

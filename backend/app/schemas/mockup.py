@@ -1,0 +1,254 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.models.enums import Language, MaterialType
+from app.schemas.availability_slot import AllowedCenterResponse
+
+
+class MockupImageResponse(BaseModel):
+    id: str
+    url: str
+    alt_text: str | None
+    position: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MockupImageInput(BaseModel):
+    url: str
+    alt_text: str | None = None
+    position: int = 0
+
+    model_config = {"extra": "forbid"}
+
+
+# ── Mockup translation schemas ────────────────────────────────────────────────
+
+class MockupTranslationResponse(BaseModel):
+    id: str
+    language: Language
+    name: str
+    short_description: str
+    description: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MockupTranslationInput(BaseModel):
+    language: Language
+    name: str
+    short_description: str
+    description: str
+
+    model_config = {"extra": "forbid"}
+
+
+# ── Translation schemas ────────────────────────────────────────────────────────
+
+class MaterialTranslationResponse(BaseModel):
+    id: str
+    language: Language
+    title: str
+    description: str | None
+    type: MaterialType = Field(validation_alias="resource_type")
+    url: str
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class MaterialTranslationInput(BaseModel):
+    language: Language
+    title: str
+    description: str | None = None
+    type: MaterialType
+    url: str
+
+    model_config = {"extra": "forbid"}
+
+
+class DocumentTranslationResponse(BaseModel):
+    id: str
+    language: Language
+    title: str
+    description: str
+    pdf_url: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_description(cls, data):
+        # La columna unificada admite NULL, pero el contrato de documentos exige texto.
+        if hasattr(data, "description") and data.description is None:
+            values = {k: getattr(data, k) for k in ("id", "language", "title", "pdf_url")}
+            values["description"] = ""
+            return values
+        return data
+
+
+class DocumentTranslationInput(BaseModel):
+    language: Language
+    title: str
+    description: str
+    pdf_url: str
+
+    model_config = {"extra": "forbid"}
+
+
+# ── Resource schemas ───────────────────────────────────────────────────────────
+
+class PublicMaterialResponse(BaseModel):
+    id: str
+    translations: list[MaterialTranslationResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MaterialInput(BaseModel):
+    translations: list[MaterialTranslationInput]
+
+    model_config = {"extra": "forbid"}
+
+
+class DocumentItemResponse(BaseModel):
+    id: str
+    translations: list[DocumentTranslationResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentInput(BaseModel):
+    translations: list[DocumentTranslationInput]
+
+    model_config = {"extra": "forbid"}
+
+
+# Los recursos docentes (teaching_resources) tienen exactamente la misma forma
+# que los documentos (prácticas/ejemplos): se reutilizan los mismos schemas.
+TeacherResourceResponse = DocumentItemResponse
+TeacherResourceInput = DocumentInput
+
+
+class TeacherMockupResources(BaseModel):
+    """Returned to authenticated teachers: public detail + restricted teaching_resources."""
+
+    teaching_resources: list[TeacherResourceResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicAvailabilitySlotResponse(BaseModel):
+    id: str
+    starts_at: datetime
+    ends_at: datetime
+    capacity: int
+    is_cancelled: bool
+    reservations_count: int
+    allowed_centers: list[AllowedCenterResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ManagedAvailabilitySlotResponse(PublicAvailabilitySlotResponse):
+    """Hueco visto por el profesor: añade recurrencia y motivo de cancelación."""
+
+    recurrence_group: str | None
+    cancellation_reason: str | None
+
+
+class PublicMockupListItem(BaseModel):
+    id: str
+    slug: str
+    translations: list[MockupTranslationResponse]
+    training_center_name: str
+    image_url: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicMockupDetail(BaseModel):
+    id: str
+    slug: str
+    translations: list[MockupTranslationResponse]
+    training_center_name: str
+    images: list[MockupImageResponse]
+    materials: list[PublicMaterialResponse]
+    practices: list[DocumentItemResponse]
+    examples: list[DocumentItemResponse]
+    availability_slots: list[PublicAvailabilitySlotResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ManagedMockupSummary(BaseModel):
+    id: str
+    slug: str
+    translations: list[MockupTranslationResponse]
+    is_published: bool
+    training_center_name: str
+    image_url: str | None
+    reservations_count: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ManagedMockupDetail(BaseModel):
+    id: str
+    slug: str
+    translations: list[MockupTranslationResponse]
+    virtual_machine_url: str | None
+    vm_username: str | None
+    vm_password: str | None
+    is_published: bool
+    training_center_id: str
+    training_center_name: str
+    images: list[MockupImageResponse]
+    materials: list[PublicMaterialResponse]
+    practices: list[DocumentItemResponse]
+    examples: list[DocumentItemResponse]
+    teaching_resources: list[TeacherResourceResponse]
+    availability_slots: list[ManagedAvailabilitySlotResponse]
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ManagedMockupInput(BaseModel):
+    translations: list[MockupTranslationInput]
+    virtual_machine_url: str | None = None
+    vm_username: str | None = None
+    vm_password: str | None = None
+    is_published: bool = False
+    images: list[MockupImageInput] = []
+    materials: list[MaterialInput] = []
+    practices: list[DocumentInput] = []
+    examples: list[DocumentInput] = []
+    teaching_resources: list[TeacherResourceInput] = []
+
+    model_config = {"extra": "forbid"}
+
+
+class AdminMockupSummary(BaseModel):
+    id: str
+    slug: str
+    name: str
+    is_published: bool
+    training_center_name: str
+    teacher_name: str
+    reservations_count: int
+    slots_count: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminStatisticsResponse(BaseModel):
+    total_mockups: int
+    total_reservations: int
+    total_slots: int
+    confirmed_reservations: int
+    cancelled_reservations: int
+    reservations_by_mockup: list[dict]
+    reservations_by_center: list[dict]

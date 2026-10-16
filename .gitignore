@@ -1,0 +1,62 @@
+# Entorno y secretos
+.env
+*.env
+!.env.example
+remaket_hooks*
+
+# Base de datos
+*.db
+*.sqlite
+*.sqlite3
+postgres_data/
+pgdata/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Node / Frontend
+node_modules/
+dist/
+.cache/
+*.local
+
+# Logs
+*.log
+logs/
+
+# Documentos de planificacion de seguridad generados localmente
+docs/PLAN-FORTIFICACION-SEGURIDAD.md
+docs/PROMPT-FORTIFICACION-SEGURIDAD.md
+
+# Docker volumes
+minio_data/
+redis_data/
+mailhog_data/
+
+# IDEs
+.vscode/settings.json
+.idea/
+.continue/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

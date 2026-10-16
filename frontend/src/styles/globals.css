@@ -1,0 +1,565 @@
+@import "tailwindcss";
+
+/* ── Design tokens ─────────────────────────────────────────── */
+@theme {
+  --color-brand:          #b54420;
+  --color-brand-soft:     #efcf9f;
+  --color-accent:         #0f6d63;
+  --color-ink:            #182126;
+  --color-muted:          #3e4a54;
+  --color-bg:             #f5efe2;
+  --color-surface:        rgba(255, 252, 246, 0.8);
+  --color-surface-strong: #fffaf0;
+  --color-line:           rgba(24, 33, 38, 0.12);
+
+  --font-body:    'Manrope', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+}
+
+/* ── CSS variables (legacy compat) ─────────────────────────── */
+:root {
+  --bg:      #f5efe2;
+  --surface: rgba(255, 252, 246, 0.8);
+  --surface-strong: #fffaf0;
+  --ink:     #182126;
+  --muted:   #3e4a54;
+  --line:    rgba(24, 33, 38, 0.12);
+  --brand:   #b54420;
+  --brand-soft: #efcf9f;
+  --accent:  #0f6d63;
+  --shadow:  0 20px 60px rgba(24, 33, 38, 0.12);
+  --radius:  0.75rem;
+}
+
+/* ── Base ───────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+.app-shell {
+  @apply min-h-screen flex flex-col;
+}
+
+.container {
+  @apply max-w-6xl mx-auto px-4 w-full;
+}
+
+.panel {
+  background: var(--surface-strong);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 2rem;
+  box-shadow: var(--shadow);
+}
+
+.section {
+  @apply py-12;
+}
+
+.stack {
+  @apply flex flex-col gap-4;
+}
+
+.card-grid {
+  @apply grid grid-cols-3 gap-6;
+}
+
+.dashboard-grid {
+  @apply grid grid-cols-3 gap-6;
+}
+
+.detail-grid {
+  @apply grid grid-cols-2 gap-8;
+}
+
+.management-grid {
+  @apply grid grid-cols-1 gap-4;
+}
+
+@media (max-width: 900px) {
+  .card-grid {
+    @apply grid-cols-1;
+  }
+  .dashboard-grid {
+    @apply grid-cols-1;
+  }
+  .detail-grid {
+    @apply grid-cols-1;
+  }
+}
+
+/* ── Typography ─────────────────────────────────────────────── */
+.page-title {
+  font-family: var(--font-display);
+  @apply text-4xl font-bold leading-tight;
+  color: var(--ink);
+}
+
+.lead {
+  @apply text-xl leading-relaxed;
+  color: var(--muted);
+}
+
+.eyebrow {
+  @apply text-sm font-semibold tracking-widest uppercase;
+  color: var(--brand);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────── */
+.button-primary {
+  @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl cursor-pointer transition-all duration-200;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+}
+.button-primary:hover {
+  filter: brightness(1.1);
+}
+.button-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.button-secondary {
+  @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl cursor-pointer transition-all duration-200;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+}
+.button-secondary:hover {
+  background: var(--surface);
+}
+
+.button-danger {
+  @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl cursor-pointer transition-all duration-200;
+  background: #dc2626;
+  color: #fff;
+  border: none;
+}
+.button-danger:hover {
+  filter: brightness(1.1);
+}
+
+.button-login {
+  @apply w-full font-bold text-base px-6 py-4 rounded-xl cursor-pointer transition-all duration-200;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+}
+.button-login:hover {
+  filter: brightness(1.1);
+}
+
+.btn-icon {
+  @apply inline-flex items-center justify-center w-9 h-9 rounded-lg cursor-pointer transition-all duration-150;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.btn-icon:hover {
+  background: var(--surface);
+}
+
+.btn-icon--danger {
+  @apply inline-flex items-center justify-center w-9 h-9 rounded-lg cursor-pointer transition-all duration-150;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: #dc2626;
+}
+.btn-icon--danger:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+/* ── Form elements ─────────────────────────────────────────── */
+.field {
+  @apply block w-full rounded-xl px-4 py-3 text-sm transition-all duration-150;
+  background: var(--surface-strong);
+  border: 1.5px solid var(--line);
+  color: var(--ink);
+  font-family: var(--font-body);
+  outline: none;
+}
+.field:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(181, 68, 32, 0.12);
+}
+
+.field--error,
+.field--error:focus {
+  border-color: #fca5a5 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.resource-incomplete {
+  border-color: #fca5a5 !important;
+  background: rgba(254, 226, 226, 0.35);
+}
+
+.field-error-text {
+  @apply text-xs font-medium;
+  color: #dc2626;
+}
+
+.form-card {
+  @apply flex flex-col gap-4;
+  background: var(--surface-strong);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 2rem;
+  box-shadow: var(--shadow);
+  max-width: 28rem;
+}
+
+.form-grid {
+  @apply grid grid-cols-2 gap-4;
+}
+
+@media (max-width: 900px) {
+  .form-grid {
+    @apply grid-cols-1;
+  }
+}
+
+/* ── Alerts ─────────────────────────────────────────────────── */
+.alert {
+  @apply rounded-xl px-4 py-3 text-sm font-medium;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.alert-success {
+  @apply rounded-xl px-4 py-3 text-sm font-medium;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+/* ── Badges ─────────────────────────────────────────────────── */
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+
+.badge--ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.badge--warn {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.badge--danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.badge--neutral {
+  background: var(--line);
+  color: var(--muted);
+}
+
+/* ── Form helpers ───────────────────────────────────────────── */
+.field-row {
+  @apply flex flex-col gap-2;
+}
+
+.hint-box {
+  @apply text-xs rounded-md px-3 py-2;
+  color: var(--muted);
+  background: var(--line);
+}
+
+/* ── Modals ─────────────────────────────────────────────────── */
+.modal-shell {
+  @apply fixed inset-0 z-50 flex justify-center overflow-y-auto p-4;
+  align-items: flex-start;
+  background: rgba(24, 33, 38, 0.54);
+  backdrop-filter: blur(4px);
+}
+
+/* ── Tables ─────────────────────────────────────────────────── */
+.data-table {
+  @apply w-full text-sm border-collapse;
+}
+.data-table th {
+  @apply text-left font-semibold px-4 py-3;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.data-table td {
+  @apply px-4 py-3;
+  border-bottom: 1px solid var(--line);
+}
+.data-table tbody tr:hover {
+  background: var(--surface);
+}
+
+/* ── Statistics ─────────────────────────────────────────────── */
+.stat-card {
+  @apply flex flex-col gap-2;
+  background: var(--surface-strong);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 2rem;
+  box-shadow: var(--shadow);
+}
+
+.tag {
+  @apply inline-block text-xs font-semibold px-2 py-1 rounded-lg;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.chip-link {
+  @apply inline-flex items-center gap-1 text-sm font-medium px-3 py-1 rounded-lg cursor-pointer transition-all duration-150 no-underline;
+  color: var(--accent);
+  background: rgba(15, 109, 99, 0.08);
+}
+.chip-link:hover {
+  background: rgba(15, 109, 99, 0.16);
+}
+
+/* ── Calendar ──────────────────────────────────────────────── */
+.calendar-shell {
+  background: var(--surface-strong);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 2rem;
+  box-shadow: var(--shadow);
+}
+
+.calendar-panel {
+  @apply flex flex-col gap-4;
+}
+
+.calendar-grid {
+  @apply grid gap-1;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.calendar-day {
+  @apply flex flex-col items-center justify-start p-1 rounded-lg cursor-pointer transition-all duration-150 min-h-14 text-sm;
+  background: transparent;
+}
+.calendar-day:hover {
+  background: var(--surface);
+}
+
+.calendar-day--today {
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.calendar-day--selected {
+  background: var(--brand);
+  color: #fff;
+}
+
+.calendar-day--free {
+  background: #dcfce7;
+  color: #166534;
+}
+.calendar-day--free:hover {
+  background: #bbf7d0;
+}
+.calendar-day--partial {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.calendar-day--partial:hover {
+  background: #fed7aa;
+}
+.calendar-day--full {
+  background: #fee2e2;
+  color: #991b1b;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+.calendar-day--full:hover {
+  background: #fee2e2;
+}
+
+.calendar-pill--slots {
+  @apply text-xs font-semibold px-1 rounded;
+  background: var(--accent);
+  color: #fff;
+}
+
+.calendar-pill--reservations {
+  @apply text-xs font-semibold px-1 rounded;
+  background: var(--brand);
+  color: #fff;
+}
+
+.calendar-pill--cancelled {
+  @apply text-xs font-semibold px-1 rounded;
+  background: #9ca3af;
+  color: #fff;
+}
+
+/* ── Teacher slots calendar ──────────────────────────────────── */
+.teacher-day-cell {
+  position: relative;
+}
+
+.slot-popover {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 4px);
+  z-index: 100;
+  min-width: 18rem;
+  max-width: min(24rem, 90vw);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: auto;
+}
+
+.slot-popover-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.slot-popover-item > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.slot-popover-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+/* ── Two-column slots layout ─────────────────────────────────── */
+.slots-two-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .slots-two-col {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ── Repeat toggle button ────────────────────────────────────── */
+.repeat-toggle {
+  @apply flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-xl transition-all;
+  border: 1.5px solid var(--line);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+}
+
+.repeat-toggle:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.repeat-toggle--active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+}
+
+/* ── Weekday chip checkboxes ─────────────────────────────────── */
+.weekday-chip {
+  @apply flex items-center justify-center text-xs font-semibold px-2 py-1 rounded-lg cursor-pointer transition-all select-none;
+  border: 1.5px solid var(--line);
+  color: var(--muted);
+  min-width: 2.5rem;
+}
+
+.weekday-chip:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.weekday-chip--active {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+.site-header {
+  @apply sticky top-0 z-40 w-full;
+  background: var(--surface);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+/* ── Footer ─────────────────────────────────────────────────── */
+.site-footer {
+  @apply w-full py-6 mt-auto;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.footer-logo {
+  height: 108px;
+  width: auto;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.nav {
+  @apply flex items-center gap-6;
+}
+
+.user-menu {
+  @apply relative;
+}
+
+.lang-switcher {
+  @apply flex items-center gap-1;
+}
+
+.mobile-menu-toggle {
+  @apply hidden items-center justify-center w-9 h-9 rounded-lg cursor-pointer;
+}
+
+.header-collapsible {
+  @apply hidden flex-col gap-2 pb-4;
+}
+
+@media (max-width: 900px) {
+  .nav {
+    @apply hidden;
+  }
+  .mobile-menu-toggle {
+    @apply flex;
+  }
+  .header-collapsible.is-open {
+    @apply flex;
+  }
+}
