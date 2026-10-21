@@ -36,7 +36,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 1. `web`: Nginx con la SPA compilada y proxy interno para `/api` y `/files`.
 2. `api`: FastAPI con la lógica de negocio.
 3. `postgres`: persistencia principal.
-4. `minio`: almacenamiento de imágenes y PDFs.
+4. `garage`: almacenamiento S3 (Garage) de imágenes y PDFs; se inicializa con `scripts/deploy.sh` (ver `docs/DESPLIEGUE.md`).
 
 ### Componentes retirados
 
@@ -61,7 +61,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 ### Ficheros
 
 1. El frontend sube imágenes o PDFs a `/api/files/upload`.
-2. El backend almacena en MinIO.
+2. El backend almacena en Garage (S3, bucket privado).
 3. Los recursos se sirven desde `/files/...`.
 4. El frontend normaliza URLs heredadas para resolverlas siempre contra el origen actual.
 
@@ -157,11 +157,15 @@ Variables documentadas en `.env.example`:
 9. `SMTP_USER`
 10. `SMTP_PASS`
 11. `SMTP_FROM`
-12. `MINIO_ENDPOINT`
-13. `MINIO_PORT`
-14. `MINIO_ACCESS_KEY`
-15. `MINIO_SECRET_KEY`
-16. `MINIO_BUCKET`
+12. `S3_ENDPOINT`
+13. `S3_PORT`
+14. `S3_ACCESS_KEY`
+15. `S3_SECRET_KEY`
+16. `S3_BUCKET`
+17. `S3_REGION`
+18. `GARAGE_RPC_SECRET`
+19. `GARAGE_ADMIN_TOKEN`
+20. `GARAGE_CAPACITY`
 
 ### Frontend local
 

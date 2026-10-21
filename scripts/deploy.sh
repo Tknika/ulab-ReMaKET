@@ -32,7 +32,7 @@ fail()  { echo "${RED}✗${NC} $*" >&2; exit 1; }
 title() { echo; echo "${BOLD}$*${NC}"; }
 
 # ── Comprobaciones previas ────────────────────────────────────────────────────
-title "1/6 · Comprobaciones previas"
+title "1/7 · Comprobaciones previas"
 
 command -v docker >/dev/null 2>&1 || fail "docker no está instalado."
 docker compose version >/dev/null 2>&1 || fail "docker compose no está disponible."
@@ -56,18 +56,47 @@ else
 fi
 
 # ── Build ─────────────────────────────────────────────────────────────────────
-title "2/6 · Construyendo imágenes"
+title "2/7 · Construyendo imágenes"
 info "Esto puede tardar varios minutos (npm ci + vite build + pip install)."
 $COMPOSE build --pull
 ok "Imágenes construidas."
 
 # ── Arranque ──────────────────────────────────────────────────────────────────
-title "3/6 · Recreando contenedores"
+title "3/7 · Recreando contenedores"
 $COMPOSE up -d --remove-orphans
 ok "Contenedores recreados."
 
+# ── Almacenamiento (Garage) ───────────────────────────────────────────────────
+title "4/7 · Inicializando almacenamiento (Garage)"
+# Garage no se configura por variables de entorno: hay que asignar el layout,
+# importar la clave S3 y crear el bucket. Todo es idempotente.
+garage() { $COMPOSE exec -T garage /garage "$@"; }
+envvar() { $COMPOSE exec -T api printenv "$1" | tr -d '\r\n'; }
+
+info "Esperando a que Garage esté sano..."
+for i in $(seq 1 30); do
+  garage status >/dev/null 2>&1 && break
+  [ "$i" -eq 30 ] && fail "Garage no respondió tras 30 intentos."
+  sleep 2
+done
+
+S3_ACCESS_KEY="$(envvar S3_ACCESS_KEY)"
+S3_SECRET_KEY="$(envvar S3_SECRET_KEY)"
+S3_BUCKET="$(envvar S3_BUCKET)"
+GARAGE_CAPACITY="${GARAGE_CAPACITY:-10G}"
+
+if ! garage layout show | grep -q "Current cluster layout version: [1-9]"; then
+  garage layout assign -z dc1 -c "$GARAGE_CAPACITY" "$(garage node id -q | cut -d@ -f1)" >/dev/null 2>&1
+  garage layout apply --version 1 >/dev/null 2>&1
+fi
+garage key info "$S3_ACCESS_KEY" >/dev/null 2>&1 \
+  || garage key import --yes -n remaket-app "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null 2>&1
+garage bucket info "$S3_BUCKET" >/dev/null 2>&1 || garage bucket create "$S3_BUCKET" >/dev/null 2>&1
+garage bucket allow --read --write --owner "$S3_BUCKET" --key "$S3_ACCESS_KEY" >/dev/null 2>&1
+ok "Garage listo (bucket: ${S3_BUCKET})."
+
 # ── Migraciones ───────────────────────────────────────────────────────────────
-title "4/6 · Aplicando migraciones"
+title "5/7 · Aplicando migraciones"
 info "Esperando a que la API esté sana..."
 for i in $(seq 1 30); do
   if $COMPOSE exec -T api python -c \
@@ -84,7 +113,7 @@ $COMPOSE exec -T api alembic upgrade head
 ok "Migraciones al día."
 
 # ── Verificación ──────────────────────────────────────────────────────────────
-title "5/6 · Verificando el despliegue"
+title "6/7 · Verificando el despliegue"
 
 # 5a. La API responde a través del proxy de nginx
 health="$(curl -fsS -m 10 "${WEB_URL}/api/health" 2>/dev/null || true)"
@@ -122,7 +151,7 @@ echo
 $COMPOSE ps
 
 # ── Resumen ───────────────────────────────────────────────────────────────────
-title "6/6 · Despliegue completado"
+title "7/7 · Despliegue completado"
 ok "Commit desplegado: $(git rev-parse --short HEAD 2>/dev/null || echo 'n/a')"
 ok "Aplicación disponible en ${WEB_URL}"
 echo

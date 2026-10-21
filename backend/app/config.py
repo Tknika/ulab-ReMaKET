@@ -21,12 +21,13 @@ class Settings(BaseSettings):
     smtp_pass: str = ""
     smtp_from: str = "no-reply@remaket.local"
 
-    # MinIO
-    minio_endpoint: str = "localhost"
-    minio_port: int = 9000
-    minio_access_key: str = "minioadmin"
-    minio_secret_key: str = "minioadmin"
-    minio_bucket: str = "remaket"
+    # Almacenamiento S3 (Garage)
+    s3_endpoint: str = "localhost"
+    s3_port: int = 3900
+    s3_access_key: str = "GKremaketdefaultkey000000"
+    s3_secret_key: str = "change-me-in-production"
+    s3_bucket: str = "remaket"
+    s3_region: str = "garage"
 
     # Upload
     max_upload_size_mb: int = 50

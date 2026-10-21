@@ -15,21 +15,22 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
-  minio:
-    image: minio/minio:latest
+  garage:
+    image: dxflrs/garage:v2.4.1
     restart: unless-stopped
-    command: server /data
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-910c3d5253146dc363f69452374e4f5e836ce9d59aac95b1b4bc667325f96503}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-change-me-in-production}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/ready > /dev/null || exit 1"]
+      test: ["CMD", "/garage", "status"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
     volumes:
-      - minio-data:/data
+      - ./scripts/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
 
   api:
     build:
@@ -39,11 +40,11 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/remaket
       WEB_URL: ${WEB_URL:-http://localhost:3003}
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: ${MINIO_PORT:-9000}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
-      MINIO_BUCKET: ${MINIO_BUCKET:-remaket}
+      S3_ENDPOINT: garage
+      S3_PORT: ${S3_PORT:-3900}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-GKf7e2b21cd666d56ac79de4ce}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-9016effd29389561f3c27471ded897b303ca3b8b73ec47614d4550f1995cff1b}
+      S3_BUCKET: ${S3_BUCKET:-remaket}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-50}
       TZ: Europe/Madrid
     healthcheck:
@@ -55,7 +56,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
+      garage:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 4004 --proxy-headers --forwarded-allow-ips=*
 
@@ -82,4 +83,5 @@ services:
 
 volumes:
   postgres-data:
-  minio-data:
+  garage-meta:
+  garage-data:

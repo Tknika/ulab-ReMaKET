@@ -7,7 +7,7 @@ Proyecto con separación backend / frontend:
 - `backend/` — FastAPI (Python 3.11+), SQLAlchemy 2.x ORM, Alembic, Celery worker
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
-Infraestructura: Docker Compose con PostgreSQL 15, Redis 7, MinIO y MailHog.
+Infraestructura: Docker Compose con PostgreSQL 15, Redis 7, Garage (almacenamiento S3) y MailHog.
 
 ## Code Style
 

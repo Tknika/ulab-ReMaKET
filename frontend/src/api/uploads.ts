@@ -2,7 +2,7 @@ import apiClient from './axios'
 import { resolveAppFileUrl } from '@/utils/files'
 
 /**
- * Upload an image (JPEG/PNG/WebP/SVG) or PDF to MinIO via the backend.
+ * Upload an image (JPEG/PNG/WebP/SVG) or PDF to S3 storage via the backend.
  * Returns the public URL of the uploaded file.
  */
 export async function uploadFile(file: File): Promise<string> {

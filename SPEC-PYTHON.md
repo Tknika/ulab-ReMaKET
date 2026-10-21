@@ -34,7 +34,7 @@ Soporta tres idiomas de forma obligatoria: **euskera (eu)**, **castellano (es)**
 | Broker de cola | Redis | 7 |
 | Autenticación | python-jose + passlib[bcrypt] | — |
 | Servidor ASGI | Uvicorn | — |
-| Almacenamiento archivos | MinIO | — |
+| Almacenamiento archivos | Garage (S3) | 2.x |
 | Email dev | MailHog | 1.x |
 | Transporte SMTP | smtplib / aiosmtplib | — |
 | TLS | HTTPS / TLS 1.3 | — |
@@ -159,7 +159,7 @@ postgres → redis → backend (API + worker Celery) → frontend
 |---|---|---|---|
 | `postgres` | postgres:15-alpine | 5432 | Base de datos principal |
 | `redis` | redis:7-alpine | 6379 | Broker Celery + cache |
-| `minio` | minio/minio | 9000 / 9001 | Object storage |
+| `garage` | dxflrs/garage | — (interno: 3900 S3 / 3903 admin) | Object storage S3 (single-node) |
 | `mailhog` | mailhog/mailhog | 1025 (SMTP) / 8025 (web) | Servidor de email de desarrollo |
 | `api` | build local (Python) | 4004 | FastAPI con Uvicorn |
 | `worker` | build local (Python) | — | Celery worker (emails) |
@@ -168,7 +168,6 @@ postgres → redis → backend (API + worker Celery) → frontend
 **URLs de desarrollo:**
 - Frontend: http://localhost:3003
 - API (FastAPI + docs): http://localhost:4004 / http://localhost:4004/docs
-- MinIO console: http://localhost:9001
 - MailHog: http://localhost:8025
 
 **`docker-compose.yml` (esquema):**
@@ -187,13 +186,15 @@ services:
     image: redis:7-alpine
     ports: ["6379:6379"]
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ':9001'
+  garage:
+    image: dxflrs/garage:v2.4.1
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-    ports: ["9000:9000", "9001:9001"]
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+    volumes:
+      - ./scripts/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    # layout, clave S3 y bucket se crean una vez con scripts/deploy.sh
 
   mailhog:
     image: mailhog/mailhog:v1.0.1
@@ -205,7 +206,7 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/remaket
       REDIS_URL: redis://redis:6379/0
-    depends_on: [postgres, redis, mailhog]
+    depends_on: [postgres, redis, mailhog, garage]
     ports: ["4004:4004"]
     command: uvicorn app.main:app --host 0.0.0.0 --port 4004
 
@@ -224,7 +225,8 @@ services:
 
 volumes:
   postgres-data:
-  minio-data:
+  garage-meta:
+  garage-data:
 ```
 
 ---
@@ -257,12 +259,14 @@ SMTP_FROM=no-reply@remaket.local
 # Redis / Celery
 REDIS_URL=redis://redis:6379/0
 
-# MinIO
-MINIO_ENDPOINT=minio
-MINIO_PORT=9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET=remaket
+# Almacenamiento S3 (Garage)
+S3_ENDPOINT=garage
+S3_PORT=3900
+S3_ACCESS_KEY=GK<24 hex>
+S3_SECRET_KEY=<64 hex>
+S3_BUCKET=remaket
+S3_REGION=garage
+GARAGE_RPC_SECRET=<64 hex>
 
 # Seed demo
 DEFAULT_ADMIN_EMAIL=admin@remaket.local

@@ -1,7 +1,7 @@
-"""Servicio de almacenamiento de archivos (MinIO).
+"""Servicio de almacenamiento de archivos (S3 / Garage).
 
 Concentra la validación de tipo/tamaño, la gestión del bucket y el acceso a
-MinIO. El router `uploads.py` queda como capa fina de HTTP.
+S3. El router `uploads.py` queda como capa fina de HTTP.
 
 Tipos permitidos:
   - imágenes: image/jpeg, image/png, image/webp, image/svg+xml → carpeta "images/"
@@ -11,7 +11,6 @@ Tamaño máximo: configurable con MAX_UPLOAD_SIZE_MB en .env (por defecto 50 MB)
 """
 
 import io
-import json
 import mimetypes
 import uuid
 from collections.abc import Iterator
@@ -48,26 +47,27 @@ def max_upload_bytes() -> int:
     return settings.max_upload_size_mb * 1024 * 1024
 
 
-# ── Cliente MinIO (singleton perezoso con failover de endpoints) ──────────────
+# ── Cliente S3 (singleton perezoso con failover de endpoints) ──────────────
 
-_minio_client: Minio | None = None
-_minio_endpoint: str | None = None
+_client: Minio | None = None
+_client_endpoint: str | None = None
 
 
-def _create_minio(endpoint: str) -> Minio:
+def _create_client(endpoint: str) -> Minio:
     return Minio(
-        f"{endpoint}:{settings.minio_port}",
-        access_key=settings.minio_access_key,
-        secret_key=settings.minio_secret_key,
+        f"{endpoint}:{settings.s3_port}",
+        access_key=settings.s3_access_key,
+        secret_key=settings.s3_secret_key,
         secure=False,
+        region=settings.s3_region,
     )
 
 
 def _candidate_endpoints() -> list[str]:
     candidates = [
-        _minio_endpoint,
-        settings.minio_endpoint,
-        "minio",
+        _client_endpoint,
+        settings.s3_endpoint,
+        "garage",
         "host.docker.internal",
         "localhost",
     ]
@@ -82,22 +82,27 @@ def _candidate_endpoints() -> list[str]:
     return ordered
 
 
-def _run_minio_operation(operation):
+def _run_storage_operation(operation):
     """Ejecuta una operación probando los endpoints candidatos en orden."""
-    global _minio_client, _minio_endpoint
+    global _client, _client_endpoint
 
     last_error: Exception | None = None
     for endpoint in _candidate_endpoints():
         client = (
-            _minio_client
-            if endpoint == _minio_endpoint and _minio_client is not None
-            else _create_minio(endpoint)
+            _client
+            if endpoint == _client_endpoint and _client is not None
+            else _create_client(endpoint)
         )
         try:
             result = operation(client)
-            _minio_client = client
-            _minio_endpoint = endpoint
+            _client = client
+            _client_endpoint = endpoint
             return result
+        except S3Error:
+            # El servidor respondió: no tiene sentido probar otros endpoints.
+            _client = client
+            _client_endpoint = endpoint
+            raise
         except Exception as exc:  # noqa: BLE001 - se propaga el último error
             last_error = exc
 
@@ -105,22 +110,10 @@ def _run_minio_operation(operation):
 
 
 def _ensure_bucket(client: Minio) -> None:
-    """Crea el bucket con política de lectura pública si no existe."""
-    bucket = settings.minio_bucket
+    """Comprueba que el bucket existe; lo crea si no (privado, sin política pública)."""
+    bucket = settings.s3_bucket
     if not client.bucket_exists(bucket):
         client.make_bucket(bucket)
-        policy = {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Effect": "Allow",
-                    "Principal": {"AWS": ["*"]},
-                    "Action": ["s3:GetObject"],
-                    "Resource": [f"arn:aws:s3:::{bucket}/*"],
-                }
-            ],
-        }
-        client.set_bucket_policy(bucket, json.dumps(policy))
 
 
 # ── Validación ────────────────────────────────────────────────────────────────
@@ -166,7 +159,7 @@ def upload_bytes(data: bytes, content_type: str) -> str:
     def _upload(client: Minio) -> None:
         _ensure_bucket(client)
         client.put_object(
-            bucket_name=settings.minio_bucket,
+            bucket_name=settings.s3_bucket,
             object_name=object_name,
             data=io.BytesIO(data),
             length=len(data),
@@ -174,7 +167,7 @@ def upload_bytes(data: bytes, content_type: str) -> str:
         )
 
     try:
-        _run_minio_operation(_upload)
+        _run_storage_operation(_upload)
     except S3Error as exc:
         raise StorageError(f"Error al subir el archivo: {exc}") from exc
 
@@ -186,10 +179,10 @@ def open_object(object_path: str):
 
     def _download(client: Minio):
         _ensure_bucket(client)
-        return client.get_object(settings.minio_bucket, object_path)
+        return client.get_object(settings.s3_bucket, object_path)
 
     try:
-        return _run_minio_operation(_download)
+        return _run_storage_operation(_download)
     except S3Error as exc:
         if exc.code in _NOT_FOUND_S3_CODES:
             raise NotFoundError("Archivo no encontrado.") from exc
@@ -197,7 +190,7 @@ def open_object(object_path: str):
 
 
 def stream_chunks(response, chunk_size: int = 32 * 1024) -> Iterator[bytes]:
-    """Itera el contenido de una respuesta MinIO cerrando la conexión al final."""
+    """Itera el contenido de una respuesta S3 cerrando la conexión al final."""
     try:
         yield from response.stream(chunk_size)
     finally:
