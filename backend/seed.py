@@ -24,6 +24,7 @@ from app.models import (
     MockupImage,
     MockupResource,
     MockupResourceTranslation,
+    MockupTranslation,
     Reservation,
     Role,
     TrainingCenter,
@@ -101,12 +102,6 @@ def seed() -> None:
                 id=str(uuid4()),
                 name="Maqueta Demo PLC",
                 slug="maqueta-demo-plc",
-                short_description="Maqueta virtual de un sistema de control PLC Siemens S7-1200",
-                description=(
-                    "Esta maqueta permite practicar la programación de PLCs Siemens "
-                    "S7-1200 en un entorno virtualizado. Incluye una cinta transportadora "
-                    "simulada con sensores de posición, actuadores y panel HMI."
-                ),
                 virtual_machine_url="https://vm.remaket.internal/plc-demo",
                 vm_username="alumno",
                 vm_password="Remaket2024!",
@@ -116,6 +111,32 @@ def seed() -> None:
             )
             db.add(mockup)
             db.flush()
+
+            # Textos multidioma
+            db.add(MockupTranslation(
+                id=str(uuid4()),
+                mockup_id=mockup.id,
+                language=Language.ES,
+                name="Maqueta Demo PLC",
+                short_description="Maqueta virtual de un sistema de control PLC Siemens S7-1200",
+                description=(
+                    "Esta maqueta permite practicar la programación de PLCs Siemens "
+                    "S7-1200 en un entorno virtualizado. Incluye una cinta transportadora "
+                    "simulada con sensores de posición, actuadores y panel HMI."
+                ),
+            ))
+            db.add(MockupTranslation(
+                id=str(uuid4()),
+                mockup_id=mockup.id,
+                language=Language.EU,
+                name="PLC Demo maketa",
+                short_description="Siemens S7-1200 PLC kontrol-sistema baten maketa birtuala",
+                description=(
+                    "Maketa honek Siemens S7-1200 PLCak programatzen praktikatzeko aukera "
+                    "ematen du ingurune birtualizatu batean. Posizio-sentsoreak, eragingailuak "
+                    "eta HMI panela dituen garraiobide-zinta simulatu bat barne hartzen du."
+                ),
+            ))
 
             # Imágenes
             db.add(MockupImage(
@@ -258,6 +279,7 @@ def seed() -> None:
                     capacity=3,
                 )
                 db.add(slot)
+            db.flush()
 
             # Una reserva demo para el primer slot
             first_slot = db.query(AvailabilitySlot).filter(
