@@ -1,6 +1,6 @@
 ---
 name: cybersecurity
-description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to MinIO; reviewing cryptographic implementations with passlib and python-jose."
+description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to S3 storage (Garage); reviewing cryptographic implementations with passlib and python-jose."
 ---
 
 # Cybersecurity Expert (FastAPI + Vue.js Stack)
@@ -18,7 +18,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - Reviewing Docker configurations for security (non-root users, secrets handling)
 - Auditing OWASP Top 10 compliance in the current codebase
 - Implementing rate limiting or abuse prevention on FastAPI endpoints
-- Reviewing file uploads to MinIO for malicious content risks
+- Reviewing file uploads to S3 storage (Garage) for malicious content risks
 - Reviewing cryptographic implementations (passlib, python-jose)
 
 ## OWASP Top 10 — Application-Specific Controls
@@ -39,7 +39,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - SQL injection: **prevented by SQLAlchemy ORM**. Never construct SQL queries with f-strings or string concatenation.
 - Pydantic v2 validates and coerces all incoming data. Input schemas use `extra = "forbid"` to reject unknown fields.
 - `v-html` is forbidden in Vue templates with user-supplied content. Vue auto-escapes text interpolation.
-- File uploads to MinIO: validate MIME type server-side (not just extension). Reject executables.
+- File uploads to S3 (Garage): validate MIME type server-side (not just extension). Reject executables. The bucket is private (no public policy); files are only served through the API.
 
 ### A04 – Insecure Design
 - Role hierarchy is enforced at the API layer (`require_role`), not just the frontend navigation.
@@ -50,7 +50,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - CORS: `allow_origins=[settings.web_url]` — never `"*"` in production.
 - FastAPI does not expose debug tracebacks to clients. `debug=False` in production.
 - Uvicorn does not enable `--reload` in production containers.
-- MinIO credentials in `.env`, not in `docker-compose.yml` or source code.
+- S3 (Garage) credentials (`S3_*`, `GARAGE_RPC_SECRET`) in `.env`, not in `docker-compose.yml` or source code.
 
 ### A06 – Vulnerable and Outdated Components
 - `requirements.txt` must be pinned with exact versions for reproducibility.
@@ -74,7 +74,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 
 ### A10 – SSRF (Server-Side Request Forgery)
 - `virtual_machine_url` is stored in the DB and sent only by the Celery worker in emails. The backend never fetches this URL itself.
-- MinIO presigned URL generation should only accept keys owned by the application (validate prefix/bucket).
+- S3 presigned URL generation should only accept keys owned by the application (validate prefix/bucket).
 
 ## FastAPI Auth Implementation
 

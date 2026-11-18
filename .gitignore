@@ -47,6 +47,7 @@ docs/PROMPT-FORTIFICACION-SEGURIDAD.md
 
 # Docker volumes
 minio_data/
+garage_data/
 redis_data/
 mailhog_data/
 

@@ -11,7 +11,7 @@ Tras la limpieza del proyecto, la aplicación queda estandarizada sobre una arqu
 | Frontend | Vue 3 · TypeScript · Vite · Nginx |
 | Backend | FastAPI · SQLAlchemy · Alembic |
 | Base de datos | PostgreSQL 15 |
-| Ficheros | MinIO |
+| Ficheros | Garage (S3) |
 
 Elementos retirados del runtime principal:
 

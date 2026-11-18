@@ -1,6 +1,6 @@
 """Tests del servicio de almacenamiento `app.services.storage_service` (Fase 3).
 
-No se conecta a MinIO: se prueban la validación, el naming y el mapeo de
+No se conecta a S3: se prueban la validación, el naming y el mapeo de
 errores, que es la lógica que se extrajo del router.
 """
 
@@ -155,7 +155,7 @@ class TestOpenObjectErrors:
                 response=None,
             )
 
-        monkeypatch.setattr(storage_service, "_run_minio_operation", _raise)
+        monkeypatch.setattr(storage_service, "_run_storage_operation", _raise)
         with pytest.raises(NotFoundError) as exc:
             storage_service.open_object("images/no-existe.png")
         assert exc.value.status_code == 404
@@ -173,7 +173,7 @@ class TestOpenObjectErrors:
                 response=None,
             )
 
-        monkeypatch.setattr(storage_service, "_run_minio_operation", _raise)
+        monkeypatch.setattr(storage_service, "_run_storage_operation", _raise)
         with pytest.raises(StorageError) as exc:
             storage_service.open_object("images/x.png")
         assert exc.value.status_code == 500
@@ -193,13 +193,13 @@ class TestUploadBytesErrors:
                 response=None,
             )
 
-        monkeypatch.setattr(storage_service, "_run_minio_operation", _raise)
+        monkeypatch.setattr(storage_service, "_run_storage_operation", _raise)
         with pytest.raises(StorageError):
             storage_service.upload_bytes(b"datos", "image/png")
 
     def test_subida_correcta_devuelve_el_nombre_del_objeto(self, monkeypatch) -> None:
         monkeypatch.setattr(
-            storage_service, "_run_minio_operation", lambda _op: None
+            storage_service, "_run_storage_operation", lambda _op: None
         )
         name = storage_service.upload_bytes(b"datos", "image/png")
         assert name.startswith("images/")

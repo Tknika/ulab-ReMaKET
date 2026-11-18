@@ -1,6 +1,6 @@
 """Endpoints de subida y descarga de archivos.
 
-La lógica de almacenamiento (MinIO, validación, bucket) vive en
+La lógica de almacenamiento (S3, validación, bucket) vive en
 `app.services.storage_service`; aquí solo se traduce a HTTP.
 """
 
