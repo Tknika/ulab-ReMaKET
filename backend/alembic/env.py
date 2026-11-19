@@ -20,8 +20,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Override sqlalchemy.url with the value from settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Override sqlalchemy.url with the value from settings.
+# Alembic guarda la URL en un ConfigParser, que interpreta "%" como
+# interpolación: hay que escaparlo o fallan las contraseñas codificadas (%40…).
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 
@@ -59,6 +61,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         include_object=include_object,
+        compare_server_default=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -75,6 +78,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             include_object=include_object,
+            compare_server_default=True,
         )
         with context.begin_transaction():
             context.run_migrations()
