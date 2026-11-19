@@ -9,6 +9,7 @@
 #
 # Las alertas y los PRs de seguridad son independientes de esta programación:
 # se activan en Settings → Code security y llegan en cuanto se publica el aviso.
+# Los PRs de seguridad también se agrupan: uno por ecosistema (grupos *-seguridad).
 
 version: 2
 
@@ -24,6 +25,9 @@ updates:
     groups:
       python:
         update-types: [minor, patch]
+      python-seguridad:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -34,6 +38,9 @@ updates:
     groups:
       frontend:
         update-types: [minor, patch]
+      frontend-seguridad:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directories:
@@ -46,6 +53,9 @@ updates:
     groups:
       imagenes:
         update-types: [minor, patch]
+      imagenes-seguridad:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       # Python 3.12 y Node 22 son las versiones de referencia (.python-version, .nvmrc).
       - dependency-name: python
@@ -62,6 +72,9 @@ updates:
     groups:
       servicios:
         update-types: [minor, patch]
+      servicios-seguridad:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       # Cambiar de versión mayor de PostgreSQL exige migrar los datos.
       - dependency-name: postgres
@@ -76,3 +89,6 @@ updates:
     groups:
       actions:
         update-types: [minor, patch, major]
+      actions-seguridad:
+        applies-to: security-updates
+        patterns: ["*"]
