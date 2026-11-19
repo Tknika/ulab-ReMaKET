@@ -64,7 +64,7 @@ make smoke  # prueba de humo a través de nginx
 `.github/workflows/ci.yml` se ejecuta en cada pull request y en cada push a `main`. Cada paso es un objetivo del `Makefile`, así que se reproduce en local:
 
 ```bash
-make setup            # backend/.venv con el Python de .python-version + npm ci
+make setup            # backend/.venv con el Python de .python-version + npm ci + hooks de pre-commit
 make lint             # ruff (backend) + vue-tsc (frontend)
 make test             # pytest (SQLite) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
@@ -80,6 +80,8 @@ Reglas:
 - Todo cambio en `app/models/` necesita su migración en `alembic/versions/`. `make test-migrations` ejecuta `alembic check` y falla si modelos y migraciones divergen.
 - Las tablas legacy que conserva la migración 009 están excluidas en `alembic/env.py` (`LEGACY_TABLES`). Cuando una migración las elimine, quitarlas también de esa lista.
 - Contrato backend ↔ frontend: tras cambiar un esquema de `backend/app/schemas/` (o la firma de un endpoint), ejecutar `make contract`, commitear `frontend/src/types/api.generated.ts` y corregir lo que señale `make lint-frontend`. Un tipo nuevo de la API se expone en `frontend/src/types/index.ts` como alias (`Schemas['...']`), nunca como interfaz escrita a mano.
+- pre-commit (`.pre-commit-config.yaml`, activado por `make setup`): antes de cada commit busca secretos (gitleaks), claves privadas, ficheros `.env` o muy grandes y errores de ruff. Si bloquea un commit, corregir la causa; `--no-verify` solo en casos justificados.
+- Dependabot (`.github/dependabot.yml`) abre PRs de actualización los días 1 y 15 de cada mes, agrupando menores y parches por ecosistema. Se mergean si el CI pasa; las versiones mayores se revisan con más cuidado. Si actualiza la imagen de PostgreSQL de `docker-compose.yml`, alinear también la de `.github/workflows/ci.yml` y `scripts/check-migrations.sh`.
 - Versiones de referencia: Python en `.python-version`, Node en `.nvmrc`, imágenes Docker con versión exacta. Se actualizan en un PR propio para que el CI las valide.
 - Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations` y `make test-integration`.
 - Tests de integración (`tests/integration/`): caja negra por HTTP a través de nginx y Mailpit, sin importar código del backend. Todo flujo de negocio nuevo (endpoint, permiso, correo) debe tener aquí su test. Cada test crea sus propios datos con la fixture `world` y busca los correos por destinatario, así que no dependen del orden. Dejan datos en el stack de desarrollo: `make reset` lo limpia.
