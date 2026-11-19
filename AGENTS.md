@@ -24,7 +24,7 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 - TypeScript estricto (`strict: true`) en todo el frontend.
 - Todos los componentes son Vue SFCs con `<script setup lang="ts">` (Composition API).
 - Composables en `src/composables/` para lógica reutilizable (`useAuth`, `useLocale`, `useApi`).
-- Imports de tipos y funciones de API desde `src/api/` y `src/types/`.
+- Imports de tipos y funciones de API desde `src/api/` y `src/types/`. Los tipos de la API son alias de `src/types/api.generated.ts` (generado, no editar a mano).
 - **Tailwind CSS v4** para estilos: `globals.css` define las clases semánticas mediante `@apply`; nuevos componentes pueden usar utility classes directamente en templates. Los tokens de diseño (`:root`) y gradientes complejos se mantienen en CSS puro.
 
 ## Conventions
@@ -69,6 +69,7 @@ make lint             # ruff (backend) + vue-tsc (frontend)
 make test             # pytest (SQLite) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
 make build-frontend   # vite build
+make check-contract   # los tipos TS del frontend coinciden con el OpenAPI del backend
 make ci               # todo lo anterior
 make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo…
 make test-integration # …y tests de integración contra ese stack
@@ -78,6 +79,7 @@ Reglas:
 
 - Todo cambio en `app/models/` necesita su migración en `alembic/versions/`. `make test-migrations` ejecuta `alembic check` y falla si modelos y migraciones divergen.
 - Las tablas legacy que conserva la migración 009 están excluidas en `alembic/env.py` (`LEGACY_TABLES`). Cuando una migración las elimine, quitarlas también de esa lista.
+- Contrato backend ↔ frontend: tras cambiar un esquema de `backend/app/schemas/` (o la firma de un endpoint), ejecutar `make contract`, commitear `frontend/src/types/api.generated.ts` y corregir lo que señale `make lint-frontend`. Un tipo nuevo de la API se expone en `frontend/src/types/index.ts` como alias (`Schemas['...']`), nunca como interfaz escrita a mano.
 - Versiones de referencia: Python en `.python-version`, Node en `.nvmrc`, imágenes Docker con versión exacta. Se actualizan en un PR propio para que el CI las valide.
 - Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations` y `make test-integration`.
 - Tests de integración (`tests/integration/`): caja negra por HTTP a través de nginx y Mailpit, sin importar código del backend. Todo flujo de negocio nuevo (endpoint, permiso, correo) debe tener aquí su test. Cada test crea sus propios datos con la fixture `world` y busca los correos por destinatario, así que no dependen del orden. Dejan datos en el stack de desarrollo: `make reset` lo limpia.

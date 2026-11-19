@@ -73,6 +73,7 @@ Los mismos pasos se ejecutan en local con `make` (Linux, macOS o WSL):
 make setup   # entorno del backend (Python de .python-version) + dependencias del frontend
 make ci      # lint + tests + build + migraciones
 make up && make test-integration   # tests de integración contra el stack completo
+make contract   # regenera los tipos TypeScript de la API tras cambiar un esquema del backend
 make help    # lista de objetivos
 ```
 

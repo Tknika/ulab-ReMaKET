@@ -244,11 +244,25 @@ class AdminMockupSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ReservationByMockupRow(BaseModel):
+    mockup_id: str
+    mockup_name: str
+    training_center_name: str
+    reservation_count: int
+    slot_count: int
+
+
+class ReservationByCenterRow(BaseModel):
+    center_id: str
+    center_name: str
+    reservation_count: int
+
+
 class AdminStatisticsResponse(BaseModel):
     total_mockups: int
     total_reservations: int
     total_slots: int
     confirmed_reservations: int
     cancelled_reservations: int
-    reservations_by_mockup: list[dict]
-    reservations_by_center: list[dict]
+    reservations_by_mockup: list[ReservationByMockupRow]
+    reservations_by_center: list[ReservationByCenterRow]

@@ -1,8 +1,10 @@
 import re
+from collections import Counter
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models import (
@@ -29,6 +31,8 @@ from app.queries import (
 from app.schemas.mockup import (
     AdminMockupSummary,
     AdminStatisticsResponse,
+    ReservationByCenterRow,
+    ReservationByMockupRow,
     ManagedMockupDetail,
     ManagedMockupInput,
     ManagedMockupSummary,
@@ -392,12 +396,52 @@ def get_admin_statistics(
     confirmed = sum(1 for r in reservations if r.status == ReservationStatus.CONFIRMED)
     cancelled = sum(1 for r in reservations if r.status == ReservationStatus.CANCELLED)
 
+    # Desglose por maqueta y por centro, con los mismos filtros que los totales.
+    reservations_per_mockup = Counter(r.mockup_id for r in reservations)
+    slots_per_mockup = dict(
+        slot_q.with_entities(AvailabilitySlot.mockup_id, func.count())
+        .group_by(AvailabilitySlot.mockup_id)
+        .all()
+    )
+    scoped_q = mockup_q.options(joinedload(Mockup.training_center))
+    if mockup_id:
+        scoped_q = scoped_q.filter(Mockup.id == mockup_id)
+    scoped_mockups = scoped_q.all()
+
+    by_mockup = sorted(
+        (
+            ReservationByMockupRow(
+                mockup_id=m.id,
+                mockup_name=m.name,
+                training_center_name=m.training_center.name,
+                reservation_count=reservations_per_mockup.get(m.id, 0),
+                slot_count=slots_per_mockup.get(m.id, 0),
+            )
+            for m in scoped_mockups
+        ),
+        key=lambda row: (-row.reservation_count, row.mockup_name.lower()),
+    )
+
+    by_center: dict[str, ReservationByCenterRow] = {}
+    for m in scoped_mockups:
+        row = by_center.setdefault(
+            m.training_center_id,
+            ReservationByCenterRow(
+                center_id=m.training_center_id,
+                center_name=m.training_center.name,
+                reservation_count=0,
+            ),
+        )
+        row.reservation_count += reservations_per_mockup.get(m.id, 0)
+
     return AdminStatisticsResponse(
         total_mockups=mockup_q.count(),
         total_reservations=len(reservations),
         total_slots=slot_q.count(),
         confirmed_reservations=confirmed,
         cancelled_reservations=cancelled,
-        reservations_by_mockup=[],
-        reservations_by_center=[],
+        reservations_by_mockup=by_mockup,
+        reservations_by_center=sorted(
+            by_center.values(), key=lambda row: (-row.reservation_count, row.center_name.lower())
+        ),
     )
