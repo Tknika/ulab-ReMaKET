@@ -70,12 +70,16 @@ Cada pull request y cada push a `main` ejecutan el workflow [CI](.github/workflo
 Los mismos pasos se ejecutan en local con `make` (Linux, macOS o WSL):
 
 ```bash
-make setup   # entorno del backend (Python de .python-version) + dependencias del frontend
+make setup   # entorno del backend (Python de .python-version) + dependencias del frontend + hooks de pre-commit
 make ci      # lint + tests + build + migraciones
 make up && make test-integration   # tests de integración contra el stack completo
 make contract   # regenera los tipos TypeScript de la API tras cambiar un esquema del backend
 make help    # lista de objetivos
 ```
+
+`make setup` activa también [pre-commit](https://pre-commit.com): antes de cada commit se buscan secretos, ficheros `.env` y errores de ruff en los ficheros modificados.
+
+Dependabot abre PRs de actualización de dependencias los días 1 y 15 de cada mes ([configuración](.github/dependabot.yml)).
 
 ## Usuarios demo locales
 
