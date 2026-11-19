@@ -70,7 +70,8 @@ make test             # pytest (SQLite) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
 make build-frontend   # vite build
 make ci               # todo lo anterior
-make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo
+make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo…
+make test-integration # …y tests de integración contra ese stack
 ```
 
 Reglas:
@@ -78,7 +79,8 @@ Reglas:
 - Todo cambio en `app/models/` necesita su migración en `alembic/versions/`. `make test-migrations` ejecuta `alembic check` y falla si modelos y migraciones divergen.
 - Las tablas legacy que conserva la migración 009 están excluidas en `alembic/env.py` (`LEGACY_TABLES`). Cuando una migración las elimine, quitarlas también de esa lista.
 - Versiones de referencia: Python en `.python-version`, Node en `.nvmrc`, imágenes Docker con versión exacta. Se actualizan en un PR propio para que el CI las valide.
-- Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations`.
+- Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations` y `make test-integration`.
+- Tests de integración (`tests/integration/`): caja negra por HTTP a través de nginx y Mailpit, sin importar código del backend. Todo flujo de negocio nuevo (endpoint, permiso, correo) debe tener aquí su test. Cada test crea sus propios datos con la fixture `world` y busca los correos por destinatario, así que no dependen del orden. Dejan datos en el stack de desarrollo: `make reset` lo limpia.
 
 ## Skills
 
