@@ -72,7 +72,44 @@ test-migrations: ## Migraciones contra PostgreSQL real (usa Docker si no hay MIG
 build-frontend: ## Build de producción del frontend (vite)
 	cd $(FRONTEND) && npx vite build
 
+# ── Entorno completo con Docker Compose ───────────────────────────────────────
+#
+# Stack de desarrollo: docker-compose.yml + compose.dev.yml (Mailpit y datos
+# demo). Usa su propio nombre de proyecto, así que en un servidor nunca toca
+# los contenedores ni los volúmenes de producción.
+
+COMPOSE_PROJECT ?= remaket-dev
+COMPOSE_DEV     := docker compose -p $(COMPOSE_PROJECT) -f docker-compose.yml -f compose.dev.yml
+FOLLOW          ?= -f
+
+.PHONY: env up down ps logs reset smoke
+env: ## Crea .env con secretos aleatorios (no sobrescribe uno existente)
+	scripts/init-env.sh
+
+up: ## Levanta el stack de desarrollo (app + Mailpit + datos demo) y espera a que esté sano
+	$(COMPOSE_DEV) up -d --build --wait
+	@echo
+	@echo "  Aplicación: http://localhost:$${WEB_BIND_PORT:-3003}  (admin@remaket.local / ChangeMe123!)"
+	@echo "  Correos:    http://localhost:$${MAILPIT_UI_PORT:-8025}  (Mailpit)"
+
+down: ## Para el stack de desarrollo (conserva los datos)
+	$(COMPOSE_DEV) down
+
+ps: ## Estado de los servicios del stack de desarrollo
+	$(COMPOSE_DEV) ps -a
+
+logs: ## Logs del stack de desarrollo (FOLLOW= para no seguirlos)
+	$(COMPOSE_DEV) logs $(FOLLOW)
+
+reset: ## Para el stack de desarrollo y BORRA sus datos (pide confirmación)
+	@read -r -p "Se borrarán la base de datos y los ficheros del proyecto '$(COMPOSE_PROJECT)'. ¿Continuar? [s/N] " r; \
+		[[ "$$r" =~ ^[sS]$$ ]] || { echo "Cancelado."; exit 1; }
+	$(COMPOSE_DEV) down -v
+
+smoke: ## Prueba de humo contra el stack levantado (web, api, postgres, garage, correo)
+	scripts/smoke-test.sh
+
 # ── Todo junto ────────────────────────────────────────────────────────────────
 
 .PHONY: ci
-ci: lint test build-frontend test-migrations ## Ejecuta en local todo lo que comprueba el CI
+ci: lint test build-frontend test-migrations ## Ejecuta en local todo lo que comprueba el CI (salvo el stack)
