@@ -44,7 +44,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   garage:
-    image: dxflrs/garage:v2.4.1
+    image: dxflrs/garage:v2.5.0
     restart: unless-stopped
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-910c3d5253146dc363f69452374e4f5e836ce9d59aac95b1b4bc667325f96503}
