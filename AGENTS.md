@@ -4,15 +4,16 @@
 
 Proyecto con separación backend / frontend:
 
-- `backend/` — FastAPI (Python 3.11+), SQLAlchemy 2.x ORM, Alembic, Celery worker
+- `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM, Alembic
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
-Infraestructura: Docker Compose con PostgreSQL 15, Redis 7, Garage (almacenamiento S3) y MailHog.
+Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn) y `web` (Nginx).
+No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona y best-effort desde `app/services/notifications.py`.
 
 ## Code Style
 
 ### Backend (Python)
-- Python 3.11+ con type hints en todas las funciones.
+- Python 3.12 (referencia en `.python-version`; el CI prueba también 3.13) con type hints en todas las funciones.
 - Pydantic v2 para validación de entrada y serialización de respuesta.
 - SQLAlchemy 2.x con API declarativa (`DeclarativeBase`); una sesión por request vía `Depends(get_db)`.
 - Lógica de negocio en `services/`, no en routers. Controllers (routers) delgados.
@@ -29,7 +30,7 @@ Infraestructura: Docker Compose con PostgreSQL 15, Redis 7, Garage (almacenamien
 ## Conventions
 
 - Soporte multidioma obligatorio: euskera (eu), castellano (es), inglés (en). Toda cadena visible al usuario pasa por `src/i18n/locales/{eu,es,en}.json` mediante `const { t } = useI18n()`.
-- No exponer URL ni credenciales de la VM a alumnos fuera del flujo controlado de reserva y email (solo viajan en jobs Celery → email).
+- No exponer URL ni credenciales de la VM a alumnos fuera del flujo controlado de reserva y email (solo viajan por email, vía `app/services/notifications.py`).
 - CORS configurado con `allow_origins=[settings.web_url]`; nunca `"*"` en producción.
 - Priorizar cambios pequeños, coherentes con el dominio y listos para Docker Compose.
 - Seed demo: admin@remaket.local, teacher@remaket.local, student@remaket.local / ChangeMe123!
@@ -56,9 +57,29 @@ docker compose exec api alembic upgrade head
 docker compose exec api python seed.py
 ```
 
+## Calidad y CI
+
+`.github/workflows/ci.yml` se ejecuta en cada pull request y en cada push a `main`. Cada paso es un objetivo del `Makefile`, así que se reproduce en local:
+
+```bash
+make setup            # backend/.venv con el Python de .python-version + npm ci
+make lint             # ruff (backend) + vue-tsc (frontend)
+make test             # pytest (SQLite) + vitest
+make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
+make build-frontend   # vite build
+make ci               # todo lo anterior
+```
+
+Reglas:
+
+- Todo cambio en `app/models/` necesita su migración en `alembic/versions/`. `make test-migrations` ejecuta `alembic check` y falla si modelos y migraciones divergen.
+- Las tablas legacy que conserva la migración 009 están excluidas en `alembic/env.py` (`LEGACY_TABLES`). Cuando una migración las elimine, quitarlas también de esa lista.
+- Versiones de referencia: Python en `.python-version`, Node en `.nvmrc`, imágenes Docker con versión exacta. Se actualizan en un PR propio para que el CI las valide.
+- Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations`.
+
 ## Skills
 
-Este proyecto dispone de skills especializados en `python-stack/skills/`:
+Este proyecto dispone de skills especializados en `skills/`:
 
 - **python-expert** — Desarrollo FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic y Celery.
 - **vue-expert** — Desarrollo Vue.js 3 SPA con Vite, TypeScript, vue-i18n y Axios.

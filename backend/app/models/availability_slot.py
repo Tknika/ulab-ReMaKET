@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Table,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +37,8 @@ slot_allowed_centers = Table(
         ForeignKey("training_centers.id", ondelete="CASCADE"),
         primary_key=True,
     ),
+    # Creado en la migración 010: acelera el filtro inverso por centro.
+    Index("ix_slot_allowed_centers_training_center_id", "training_center_id"),
 )
 
 
@@ -48,9 +51,13 @@ class AvailabilitySlot(Base):
     )
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    capacity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    capacity: Mapped[int] = mapped_column(
+        Integer, default=1, server_default=text("1"), nullable=False
+    )
     recurrence_group: Mapped[str | None] = mapped_column(String, nullable=True)
-    is_cancelled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_cancelled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     cancellation_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

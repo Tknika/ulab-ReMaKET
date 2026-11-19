@@ -1,0 +1,15 @@
+# Saltos de línea
+#
+# Estos ficheros se ejecutan o se leen dentro de contenedores Linux o del CI,
+# donde un CRLF los rompe (p. ej. "bad interpreter: /bin/bash^M"). Se fuerza LF
+# siempre, también al hacer checkout en Windows.
+#
+# El resto del repositorio no se normaliza todavía: hay ~120 ficheros con CRLF
+# y convertirlos generaría conflictos con las ramas abiertas. Queda pendiente
+# para un cambio coordinado aparte.
+*.sh            text eol=lf
+Makefile        text eol=lf
+.github/**      text eol=lf
+.python-version text eol=lf
+.nvmrc          text eol=lf
+scripts/*.toml  text eol=lf

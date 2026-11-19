@@ -20,10 +20,37 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Override sqlalchemy.url with the value from settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Override sqlalchemy.url with the value from settings.
+# Alembic guarda la URL en un ConfigParser, que interpreta "%" como
+# interpolación: hay que escaparlo o fallan las contraseñas codificadas (%40…).
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
+
+# Tablas sustituidas por `mockup_resources` en la migración 009. Se conservan
+# deliberadamente en la base de datos como red de seguridad (ver la cabecera de
+# 009_unify_mockup_resources.py), pero ya no tienen modelo. Se excluyen de la
+# autogeneración y de `alembic check` hasta que una migración las elimine.
+LEGACY_TABLES = frozenset(
+    {
+        "materials",
+        "material_translations",
+        "practices",
+        "practice_translations",
+        "example_developments",
+        "example_development_translations",
+        "teaching_resources",
+        "teaching_resource_translations",
+    }
+)
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    """Excluye de la comparación modelos/BD las tablas legacy y sus objetos."""
+    if type_ == "table":
+        return name not in LEGACY_TABLES
+    table = getattr(obj, "table", None)
+    return table is None or table.name not in LEGACY_TABLES
 
 
 def run_migrations_offline() -> None:
@@ -33,6 +60,8 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_object=include_object,
+        compare_server_default=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -45,7 +74,12 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+            compare_server_default=True,
+        )
         with context.begin_transaction():
             context.run_migrations()
 
