@@ -519,7 +519,7 @@ class Reservation(Base):
 
 ## 7. Schemas Pydantic (Request / Response)
 
-Los schemas Pydantic son equivalentes al paquete `@remaket/shared` del stack TypeScript. Son la única fuente de verdad para contratos de la API.
+Los schemas Pydantic son la única fuente de verdad para los contratos de la API. Los tipos TypeScript del frontend (`frontend/src/types/api.generated.ts`) se generan a partir de ellos con `make contract`, y `frontend/src/types/index.ts` los expone como alias.
 
 ### Schemas de autenticación (`schemas/auth.py`)
 
