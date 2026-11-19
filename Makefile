@@ -13,9 +13,10 @@ FRONTEND := frontend
 
 # Intérprete del backend: el de backend/.venv si existe (creado con
 # `make setup`); si no, python3. El CI lo sobrescribe con PYTHON=python.
-VENV        := $(BACKEND)/.venv
-VENV_PYTHON := $(abspath $(VENV))/bin/python
-PYTHON      ?= $(if $(wildcard $(VENV_PYTHON)),$(VENV_PYTHON),python3)
+# Rutas relativas a propósito: `wildcard` no soporta rutas con espacios, y los
+# comandos que usan PYTHON se ejecutan siempre desde backend/.
+VENV   := $(BACKEND)/.venv
+PYTHON ?= $(if $(wildcard $(VENV)/bin/python),.venv/bin/python,python3)
 
 PYTHON_VERSION := $(shell cat .python-version)
 
