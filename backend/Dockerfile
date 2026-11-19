@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=builder /install /install
 COPY ./app ./app
 COPY alembic/ alembic/
-COPY alembic.ini seed.py ./
+COPY alembic.ini seed.py init_storage.py ./
 
 # Ejecutar como usuario no root
 RUN useradd -m appuser && chown -R appuser /app
