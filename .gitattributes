@@ -13,3 +13,13 @@ Makefile        text eol=lf
 .python-version text eol=lf
 .nvmrc          text eol=lf
 scripts/*.toml  text eol=lf
+
+# Ficheros que edita Dependabot. Dependabot los reescribe siempre con LF: si
+# estuvieran en CRLF, cada uno de sus PRs mostraría el fichero entero como
+# cambiado y sería imposible revisar qué versiones toca.
+frontend/package.json          text eol=lf
+frontend/package-lock.json     text eol=lf
+**/requirements*.txt           text eol=lf
+**/Dockerfile                  text eol=lf
+docker-compose.yml             text eol=lf
+compose.dev.yml                text eol=lf
