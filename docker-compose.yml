@@ -119,6 +119,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
+        restart: true
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_BIND_PORT:-3003}:80"
 
