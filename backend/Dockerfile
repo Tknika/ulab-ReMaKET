@@ -1,9 +1,9 @@
-FROM python:3.12-slim AS builder
+FROM python:3.12.16-slim AS builder
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt --prefix=/install
 
-FROM python:3.12-slim AS runner
+FROM python:3.12.16-slim AS runner
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
