@@ -46,7 +46,7 @@ setup: ## Crea backend/.venv (Python de .python-version) e instala dependencias
 lint: lint-backend lint-frontend ## Lint del backend (ruff) y tipos del frontend (vue-tsc)
 
 lint-backend:
-	cd $(BACKEND) && $(PYTHON) -m ruff check app tests
+	cd $(BACKEND) && $(PYTHON) -m ruff check app tests ../tests/integration
 
 lint-frontend:
 	cd $(FRONTEND) && npx vue-tsc --noEmit
@@ -61,6 +61,10 @@ test-backend:
 
 test-frontend:
 	cd $(FRONTEND) && npx vitest run
+
+.PHONY: test-integration
+test-integration: ## Tests de integración contra el stack levantado (requiere `make up`)
+	cd $(BACKEND) && $(PYTHON) -m pytest -p no:asyncio -c ../tests/integration/pytest.ini ../tests/integration
 
 .PHONY: test-migrations
 test-migrations: ## Migraciones contra PostgreSQL real (usa Docker si no hay MIGRATIONS_DATABASE_URL)
