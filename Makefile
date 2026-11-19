@@ -30,7 +30,7 @@ help: ## Muestra esta ayuda
 # ── Preparación ───────────────────────────────────────────────────────────────
 
 .PHONY: setup
-setup: ## Crea backend/.venv (Python de .python-version) e instala dependencias
+setup: ## Crea backend/.venv, instala dependencias y activa los hooks de pre-commit
 	@if command -v uv >/dev/null 2>&1; then \
 		uv venv --allow-existing --python $(PYTHON_VERSION) $(VENV) && \
 		uv pip install --python $(VENV) -r $(BACKEND)/requirements-dev.txt; \
@@ -39,6 +39,7 @@ setup: ## Crea backend/.venv (Python de .python-version) e instala dependencias
 		$(VENV)/bin/pip install -r $(BACKEND)/requirements-dev.txt; \
 	fi
 	cd $(FRONTEND) && npm ci
+	$(VENV)/bin/pre-commit install
 
 # ── Lint y tipos ──────────────────────────────────────────────────────────────
 
