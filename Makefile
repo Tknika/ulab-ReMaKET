@@ -70,6 +70,15 @@ test-integration: ## Tests de integración contra el stack levantado (requiere `
 test-migrations: ## Migraciones contra PostgreSQL real (usa Docker si no hay MIGRATIONS_DATABASE_URL)
 	PYTHON=$(PYTHON) scripts/check-migrations.sh
 
+# ── Contrato backend ↔ frontend ───────────────────────────────────────────────
+
+.PHONY: contract check-contract
+contract: ## Regenera los tipos TypeScript de la API (frontend/src/types/api.generated.ts)
+	PYTHON=$(PYTHON) scripts/generate-api-types.sh
+
+check-contract: ## Falla si los tipos del frontend no coinciden con la API actual
+	PYTHON=$(PYTHON) scripts/generate-api-types.sh --check
+
 # ── Build ─────────────────────────────────────────────────────────────────────
 
 .PHONY: build-frontend
@@ -116,4 +125,4 @@ smoke: ## Prueba de humo contra el stack levantado (web, api, postgres, garage, 
 # ── Todo junto ────────────────────────────────────────────────────────────────
 
 .PHONY: ci
-ci: lint test build-frontend test-migrations ## Ejecuta en local todo lo que comprueba el CI (salvo el stack)
+ci: lint test build-frontend check-contract test-migrations ## Ejecuta en local todo lo que comprueba el CI (salvo el stack)
