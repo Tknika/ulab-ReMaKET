@@ -1,15 +1,19 @@
-# Dependabot: PRs de actualización de dependencias, los días 1 y 15 de cada mes.
+# Dependabot: actualizaciones de dependencias agrupadas, los días 1 y 15 de cada mes.
 #
-# - Las actualizaciones menores y de parche de cada ecosistema se agrupan en un
-#   único PR, para no multiplicar revisiones ni ejecuciones del CI.
-# - Las versiones mayores llegan en PRs individuales: suelen requerir cambios.
-# - Las versiones de referencia del proyecto (Python 3.12, Node 22,
-#   PostgreSQL 15) no se cambian solas: subirlas es una decisión aparte
-#   (ver "Versiones de referencia" en AGENTS.md).
+# Por cada ecosistema hay como mucho tres PRs:
+#   *-menores    versiones menores y parches juntos (lo habitual: revisar y mergear)
+#   *-mayores    todas las versiones mayores juntas (suelen requerir cambios:
+#                sirve de aviso de lo pendiente; se puede dejar abierto)
+#   *-seguridad  correcciones de seguridad, en cuanto se publica el aviso
 #
-# Las alertas y los PRs de seguridad son independientes de esta programación:
-# se activan en Settings → Code security y llegan en cuanto se publica el aviso.
-# Los PRs de seguridad también se agrupan: uno por ecosistema (grupos *-seguridad).
+# Las versiones mayores no se ignoran: Dependabot aplica las exclusiones también
+# a los PRs de seguridad, y algunas correcciones solo existen en otra versión mayor.
+# Excepción: las versiones de referencia del proyecto (Python 3.12, Node 22,
+# PostgreSQL 15), que se cambian a propósito (ver "Versiones de referencia" en
+# AGENTS.md).
+#
+# Sin rebases automáticos: cada merge en main no relanza el CI de todos los PRs
+# abiertos. Para actualizar uno antes de revisarlo, comentar `@dependabot rebase`.
 
 version: 2
 
@@ -22,9 +26,12 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    rebase-strategy: disabled
     groups:
-      python:
+      python-menores:
         update-types: [minor, patch]
+      python-mayores:
+        update-types: [major]
       python-seguridad:
         applies-to: security-updates
         patterns: ["*"]
@@ -35,9 +42,12 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    rebase-strategy: disabled
     groups:
-      frontend:
+      frontend-menores:
         update-types: [minor, patch]
+      frontend-mayores:
+        update-types: [major]
       frontend-seguridad:
         applies-to: security-updates
         patterns: ["*"]
@@ -50,9 +60,12 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    rebase-strategy: disabled
     groups:
-      imagenes:
+      imagenes-menores:
         update-types: [minor, patch]
+      imagenes-mayores:
+        update-types: [major]
       imagenes-seguridad:
         applies-to: security-updates
         patterns: ["*"]
@@ -69,9 +82,12 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    rebase-strategy: disabled
     groups:
-      servicios:
+      servicios-menores:
         update-types: [minor, patch]
+      servicios-mayores:
+        update-types: [major]
       servicios-seguridad:
         applies-to: security-updates
         patterns: ["*"]
@@ -86,9 +102,10 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    rebase-strategy: disabled
     groups:
       actions:
-        update-types: [minor, patch, major]
+        update-types: [major, minor, patch]
       actions-seguridad:
         applies-to: security-updates
         patterns: ["*"]
