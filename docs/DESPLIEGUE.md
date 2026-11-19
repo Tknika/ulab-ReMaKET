@@ -12,8 +12,12 @@ El `docker-compose.yml` estándar usa estos servicios:
 
 1. `postgres`
 2. `garage`
-3. `api`
-4. `web`
+3. `storage-init`: se ejecuta una vez en cada arranque y termina. Configura Garage (ver [Inicialización de Garage](#inicialización-de-garage)).
+4. `migrate`: se ejecuta una vez en cada arranque y termina. Aplica las migraciones pendientes (`alembic upgrade head`).
+5. `api`: solo arranca cuando `storage-init` y `migrate` han terminado bien.
+6. `web`
+
+`compose.dev.yml` añade Mailpit y los datos demo para desarrollo y CI. **No se usa en producción.**
 
 ## Puertos
 
@@ -30,11 +34,16 @@ El `docker-compose.yml` estándar usa estos servicios:
 ## Arranque
 
 ```bash
-cp .env.example .env
-docker compose up --build -d
-docker compose exec api alembic upgrade head
-docker compose exec api python seed.py
+scripts/init-env.sh        # solo la primera vez: crea .env con secretos aleatorios
+# revisar .env: WEB_URL, SMTP_*, DEFAULT_* …
+sudo ./scripts/deploy.sh
 ```
+
+`deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate` y `api` y se detiene sin arrancar la API.
+
+Equivalente manual: `docker compose up -d --build --wait`.
+
+No ejecutar `seed.py` en producción: los usuarios demo tienen contraseñas conocidas.
 
 ## Nginx del host
 
@@ -83,9 +92,11 @@ Notas:
 ## Actualización de despliegue
 
 ```bash
-docker compose up -d --build
-docker compose exec api alembic upgrade head
+git pull
+sudo ./scripts/deploy.sh
 ```
+
+Las migraciones se aplican automáticamente antes de que arranque la nueva versión de la API.
 
 ## Logs y comprobaciones
 
@@ -100,18 +111,15 @@ Endpoints útiles:
 1. `http://localhost:3003/api/health`
 2. `http://localhost:3003/api/docs`
 
-## Inicialización de Garage (una sola vez)
+## Inicialización de Garage
 
-Garage no se configura por variables de entorno: tras el primer arranque hay que asignar el layout, importar la clave S3 de `.env` y crear el bucket. `scripts/deploy.sh` lo hace automáticamente (es idempotente). Para un despliegue manual, con el servicio `garage` en marcha (`docker compose up -d garage`):
+Garage no se configura por variables de entorno: hay que asignar el layout, importar la clave S3 de `.env`, crear el bucket y dar permisos a la clave. Lo hace el servicio `storage-init` (`backend/init_storage.py`) en cada arranque, mediante la API de administración de Garage. Es idempotente: lo que ya existe se deja como está, también en instalaciones inicializadas antes a mano.
 
-```bash
-G="docker compose exec -T garage /garage"
-$G layout assign -z dc1 -c 10G "$($G node id -q | cut -d@ -f1)"
-$G layout apply --version 1
-$G key import --yes -n remaket-app "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
-$G bucket create remaket
-$G bucket allow --read --write --owner remaket --key "$S3_ACCESS_KEY"
-```
+- `GARAGE_ADMIN_TOKEN` debe ser el mismo para `garage` y `storage-init` (ambos lo leen de `.env`).
+- `GARAGE_CAPACITY` (por defecto `10G`) solo se usa la primera vez, al crear el layout.
+- Si `S3_SECRET_KEY` no coincide con el de la clave ya importada, `storage-init` falla con un mensaje explícito y la API no arranca.
+
+Para ejecutarlo a mano: `docker compose run --rm storage-init`.
 
 La configuración de Garage está en `scripts/garage.toml`.
 

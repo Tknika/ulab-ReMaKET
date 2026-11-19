@@ -22,18 +22,23 @@ Elementos retirados del runtime principal:
 
 ## Arranque rápido
 
+Requisitos: Docker con Compose v2, `make` y `openssl` (Linux, macOS o WSL).
+
 ```bash
-cp .env.example .env
-docker compose up --build -d
-docker compose exec api alembic upgrade head
-docker compose exec api python seed.py
+make env   # crea .env con secretos aleatorios (no sobrescribe uno existente)
+make up    # levanta el stack completo y espera a que esté sano
 ```
+
+`make up` inicializa Garage, aplica las migraciones y carga los datos demo automáticamente. Incluye Mailpit, que captura todos los correos que envía la aplicación sin entregarlos a nadie.
 
 URLs locales:
 
 1. Aplicación: `http://localhost:3003`
 2. API health: `http://localhost:3003/api/health`
 3. Swagger: `http://localhost:3003/api/docs`
+4. Correos (Mailpit): `http://localhost:8025`
+
+Otros comandos: `make down` (parar), `make logs`, `make ps`, `make smoke` (prueba de humo) y `make reset` (parar y borrar los datos).
 
 ## Desarrollo local
 
@@ -86,9 +91,9 @@ make help    # lista de objetivos
 ## Comandos útiles
 
 ```bash
-docker compose logs -f api
-docker compose logs -f web
-docker compose down
-docker compose down -v
-docker compose exec api alembic revision --autogenerate -m "descripcion"
+make logs                       # logs del stack de desarrollo
+make down                       # parar (conserva los datos)
+make reset                      # parar y borrar los datos (pide confirmación)
+docker compose -p remaket-dev -f docker-compose.yml -f compose.dev.yml \
+  exec api alembic revision --autogenerate -m "descripcion"
 ```
