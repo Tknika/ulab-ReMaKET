@@ -58,6 +58,18 @@ npm install
 npm run dev
 ```
 
+## Calidad y CI
+
+Cada pull request y cada push a `main` ejecutan el workflow [CI](.github/workflows/ci.yml): lint, tests unitarios de backend y frontend en varias versiones de Python y Node, build del frontend y verificación de las migraciones contra PostgreSQL real.
+
+Los mismos pasos se ejecutan en local con `make` (Linux, macOS o WSL):
+
+```bash
+make setup   # entorno del backend (Python de .python-version) + dependencias del frontend
+make ci      # lint + tests + build + migraciones
+make help    # lista de objetivos
+```
+
 ## Usuarios demo locales
 
 | Rol | Email | Contraseña |

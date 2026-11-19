@@ -1,0 +1,128 @@
+# Integración continua de Remaket.
+#
+# Se ejecuta en cada pull request y en cada push a main. Todos los jobs llaman
+# a objetivos del Makefile, así que se pueden reproducir en local con `make ci`.
+#
+# Jobs:
+#   backend     ruff + pytest (SQLite) en Python 3.12 y 3.13.
+#               3.14 se ejecuta como experimental: informa, pero no bloquea.
+#   frontend    vue-tsc + vitest + vite build en Node 22 y 24.
+#   migrations  Alembic contra un PostgreSQL real (upgrade, check, downgrade,
+#               upgrade, seed). La base de datos vive solo durante el job.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un push nuevo a un PR cancela la ejecución anterior del mismo PR.
+# En main no se cancela nada: cada commit queda verificado.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend · Python ${{ matrix.python }}${{ matrix.experimental && ' (experimental)' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+        experimental: [false]
+        include:
+          # Las dependencias fijadas (pydantic 2.10, psycopg2-binary 2.9.10)
+          # aún no tienen soporte para 3.14. Se mantiene para ver cuándo pasa.
+          - python: "3.14"
+            experimental: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Instalar dependencias
+        run: python -m pip install -r backend/requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: make lint-backend PYTHON=python
+
+      - name: Tests unitarios (pytest)
+        run: make test-backend PYTHON=python
+
+  frontend:
+    name: Frontend · Node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: frontend
+        run: npm ci
+
+      - name: Tipos (vue-tsc)
+        run: make lint-frontend
+
+      - name: Tests unitarios (vitest)
+        run: make test-frontend
+
+      - name: Build (vite)
+        run: make build-frontend
+
+  migrations:
+    name: Migraciones · PostgreSQL 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      # Contenedor temporal: existe solo mientras dura este job.
+      postgres:
+        image: postgres:15.20-alpine
+        env:
+          POSTGRES_DB: remaket
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d remaket"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Instalar dependencias
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Verificar migraciones
+        run: make test-migrations PYTHON=python
+        env:
+          MIGRATIONS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/remaket
