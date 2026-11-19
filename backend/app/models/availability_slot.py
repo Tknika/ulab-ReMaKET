@@ -36,6 +36,8 @@ slot_allowed_centers = Table(
         ForeignKey("training_centers.id", ondelete="CASCADE"),
         primary_key=True,
     ),
+    # Creado en la migración 010: acelera el filtro inverso por centro.
+    Index("ix_slot_allowed_centers_training_center_id", "training_center_id"),
 )
 
 
