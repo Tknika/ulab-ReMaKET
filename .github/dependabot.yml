@@ -1,0 +1,78 @@
+# Dependabot: PRs de actualización de dependencias, los días 1 y 15 de cada mes.
+#
+# - Las actualizaciones menores y de parche de cada ecosistema se agrupan en un
+#   único PR, para no multiplicar revisiones ni ejecuciones del CI.
+# - Las versiones mayores llegan en PRs individuales: suelen requerir cambios.
+# - Las versiones de referencia del proyecto (Python 3.12, Node 22,
+#   PostgreSQL 15) no se cambian solas: subirlas es una decisión aparte
+#   (ver "Versiones de referencia" en AGENTS.md).
+#
+# Las alertas y los PRs de seguridad son independientes de esta programación:
+# se activan en Settings → Code security y llegan en cuanto se publica el aviso.
+
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directories:
+      - /backend
+      - /tests/integration
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/Madrid
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/Madrid
+    groups:
+      frontend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/Madrid
+    groups:
+      imagenes:
+        update-types: [minor, patch]
+    ignore:
+      # Python 3.12 y Node 22 son las versiones de referencia (.python-version, .nvmrc).
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/Madrid
+    groups:
+      servicios:
+        update-types: [minor, patch]
+    ignore:
+      # Cambiar de versión mayor de PostgreSQL exige migrar los datos.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/Madrid
+    groups:
+      actions:
+        update-types: [minor, patch, major]
