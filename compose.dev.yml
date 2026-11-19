@@ -1,0 +1,46 @@
+# Remaket — añadidos para desarrollo y CI. NUNCA usar en producción.
+#
+#   docker compose -f docker-compose.yml -f compose.dev.yml up -d --build --wait
+#   (o simplemente: make up)
+#
+# - mailpit: servidor SMTP falso. Captura todos los correos y los muestra en
+#   http://localhost:8025 sin entregarlos a nadie. La API se conecta a él en
+#   lugar de al relay SMTP real configurado en .env.
+# - seed: carga una vez los datos demo (usuarios admin/teacher/student).
+#
+# No se llama docker-compose.override.yml a propósito: Docker Compose carga ese
+# nombre automáticamente, también en el servidor de producción.
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  api:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: no-reply@remaket.local
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  seed:
+    extends:
+      file: docker-compose.yml
+      service: migrate
+    command: python seed.py
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # `up --wait` solo espera a los servicios de los que depende alguien: sin
+  # esto, `make up` terminaría antes de que existan los usuarios demo.
+  web:
+    depends_on:
+      seed:
+        condition: service_completed_successfully

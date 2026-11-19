@@ -51,11 +51,13 @@ cd frontend
 npm install
 npm run dev      # Vite en :5173
 
-# Docker (entorno completo)
-docker compose up --build -d
-docker compose exec api alembic upgrade head
-docker compose exec api python seed.py
+# Docker (entorno completo: app + Mailpit + datos demo)
+make env    # .env con secretos aleatorios (solo la primera vez)
+make up     # storage-init + migrate + seed se ejecutan solos
+make smoke  # prueba de humo a través de nginx
 ```
+
+`docker-compose.yml` es el stack de producción (incluye los servicios de un solo uso `storage-init` y `migrate`). `compose.dev.yml` añade Mailpit (SMTP falso, UI en :8025) y `seed`; se usa con `make up` bajo el proyecto `remaket-dev` y nunca en producción. Un servicio nuevo que use la imagen del backend (p. ej. un worker) debe reutilizar el ancla `x-backend` y depender de `migrate` con `condition: service_completed_successfully`.
 
 ## Calidad y CI
 
@@ -68,6 +70,7 @@ make test             # pytest (SQLite) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
 make build-frontend   # vite build
 make ci               # todo lo anterior
+make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo
 ```
 
 Reglas:

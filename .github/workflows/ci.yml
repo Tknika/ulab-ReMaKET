@@ -8,6 +8,8 @@
 #   frontend    vue-tsc + vitest + vite build en Node 22 y 24.
 #   migrations  Alembic contra un PostgreSQL real (upgrade, check, downgrade,
 #               upgrade, seed). La base de datos vive solo durante el job.
+#   stack       Levanta el stack completo con Docker Compose (make up) y pasa
+#               la prueba de humo (make smoke) a través de nginx.
 
 name: CI
 
@@ -122,3 +124,25 @@ jobs:
         run: make test-migrations PYTHON=python
         env:
           MIGRATIONS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/remaket
+
+  stack:
+    name: Stack · Docker Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generar .env con secretos aleatorios
+        run: make env
+
+      - name: Levantar el stack (storage-init, migrate, seed, api, web, mailpit)
+        run: make up
+
+      - name: Prueba de humo (web, api, postgres, garage, correo)
+        run: make smoke
+
+      - name: Estado y logs de los servicios
+        if: failure()
+        run: |
+          make ps
+          make logs FOLLOW=
