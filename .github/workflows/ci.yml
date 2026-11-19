@@ -5,7 +5,6 @@
 #
 # Jobs:
 #   backend     ruff + pytest (SQLite) en Python 3.12 y 3.13.
-#               3.14 se ejecuta como experimental: informa, pero no bloquea.
 #   frontend    vue-tsc + vitest + vite build en Node 22 y 24.
 #   migrations  Alembic contra un PostgreSQL real (upgrade, check, downgrade,
 #               upgrade, seed). La base de datos vive solo durante el job.
@@ -29,20 +28,15 @@ permissions:
 
 jobs:
   backend:
-    name: Backend · Python ${{ matrix.python }}${{ matrix.experimental && ' (experimental)' || '' }}
+    name: Backend · Python ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
+        # 3.14 se añadirá al actualizar pydantic y psycopg2-binary, que en las
+        # versiones fijadas actuales no lo soportan.
         python: ["3.12", "3.13"]
-        experimental: [false]
-        include:
-          # Las dependencias fijadas (pydantic 2.10, psycopg2-binary 2.9.10)
-          # aún no tienen soporte para 3.14. Se mantiene para ver cuándo pasa.
-          - python: "3.14"
-            experimental: true
     steps:
       - uses: actions/checkout@v7
 
