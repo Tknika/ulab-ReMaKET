@@ -17,11 +17,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Un push nuevo a un PR cancela la ejecución anterior del mismo PR.
-# En main no se cancela nada: cada commit queda verificado.
+# En un PR, un push nuevo cancela la ejecución anterior del mismo PR.
+# Fuera de los PR (main, ejecución manual) cada ejecución tiene su propio grupo:
+# GitHub cancela las ejecuciones *pendientes* de un mismo grupo aunque
+# cancel-in-progress sea false, y así ningún commit de main queda sin verificar.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
