@@ -166,6 +166,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mockups/manage/isard-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Isard Templates
+         * @description Plantillas de IsardVDI del profesorado del centro, asignables a una maqueta.
+         *
+         *     Se declara antes que ``/manage/{mockup_id}`` para que no lo capture.
+         */
+        get: operations["list_isard_templates_mockups_manage_isard_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mockups/manage/{mockup_id}": {
         parameters: {
             query?: never;
@@ -1070,6 +1092,20 @@ export interface components {
             skipped_emails: string[];
         };
         /**
+         * IsardTemplateResponse
+         * @description Plantilla de IsardVDI ofrecida en el selector de una maqueta.
+         */
+        IsardTemplateResponse: {
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
+        };
+        /**
          * Language
          * @enum {string}
          */
@@ -1131,6 +1167,10 @@ export interface components {
             images: components["schemas"]["MockupImageResponse"][];
             /** Is Published */
             is_published: boolean;
+            /** Isard Template Id */
+            isard_template_id: string | null;
+            /** Isard Template Name */
+            isard_template_name: string | null;
             /** Materials */
             materials: components["schemas"]["PublicMaterialResponse"][];
             /** Practices */
@@ -1145,12 +1185,6 @@ export interface components {
             training_center_name: string;
             /** Translations */
             translations: components["schemas"]["MockupTranslationResponse"][];
-            /** Virtual Machine Url */
-            virtual_machine_url: string | null;
-            /** Vm Password */
-            vm_password: string | null;
-            /** Vm Username */
-            vm_username: string | null;
         };
         /** ManagedMockupInput */
         ManagedMockupInput: {
@@ -1169,6 +1203,8 @@ export interface components {
              * @default false
              */
             is_published?: boolean;
+            /** Isard Template Id */
+            isard_template_id?: string | null;
             /**
              * Materials
              * @default []
@@ -1186,12 +1222,6 @@ export interface components {
             teaching_resources?: components["schemas"]["DocumentInput"][];
             /** Translations */
             translations: components["schemas"]["MockupTranslationInput"][];
-            /** Virtual Machine Url */
-            virtual_machine_url?: string | null;
-            /** Vm Password */
-            vm_password?: string | null;
-            /** Vm Username */
-            vm_username?: string | null;
         };
         /** ManagedMockupSummary */
         ManagedMockupSummary: {
@@ -1921,6 +1951,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedMockupDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_isard_templates_mockups_manage_isard_templates_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsardTemplateResponse"][];
                 };
             };
             /** @description Validation Error */

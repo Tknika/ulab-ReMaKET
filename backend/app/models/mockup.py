@@ -32,9 +32,13 @@ class Mockup(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid4()))
     name: Mapped[str] = mapped_column(String, nullable=False)
     slug: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
-    virtual_machine_url: Mapped[str | None] = mapped_column(String, nullable=True)
-    vm_username: Mapped[str | None] = mapped_column(String, nullable=True)
-    vm_password: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Plantilla de IsardVDI a partir de la que se crea el deployment de cada reserva.
+    # El nombre es una copia para mostrarlo sin consultar IsardVDI.
+    isard_template_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    isard_template_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Usuario de IsardVDI de la maqueta (lo crea el worker): las máquinas de sus
+    # reservas son suyas, para aislar la red de cada maqueta física.
+    isard_user_id: Mapped[str | None] = mapped_column(String, nullable=True)
     is_published: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )

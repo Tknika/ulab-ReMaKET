@@ -62,6 +62,7 @@ export type AdminMockupSummary = Schemas['AdminMockupSummary']
 export type ReservationByMockupRow = Schemas['ReservationByMockupRow']
 export type ReservationByCenterRow = Schemas['ReservationByCenterRow']
 export type AdminStatistics = Schemas['AdminStatisticsResponse']
+export type IsardTemplate = Schemas['IsardTemplateResponse']
 
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']

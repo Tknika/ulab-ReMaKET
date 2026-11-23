@@ -14,6 +14,7 @@ from app.schemas.availability_slot import (
     CancelSlotRequest,
     CreateAvailabilitySlotRequest,
 )
+from app.schemas.isard import IsardTemplateResponse
 from app.schemas.mockup import (
     AdminMockupSummary,
     AdminStatisticsResponse,
@@ -24,7 +25,7 @@ from app.schemas.mockup import (
     PublicMockupListItem,
     TeacherResourceResponse,
 )
-from app.services import mockup_service, reservation_service
+from app.services import isard_catalog, mockup_service, reservation_service
 
 router = APIRouter()
 
@@ -85,6 +86,24 @@ def list_managed(
     db: Session = Depends(get_db),
 ) -> list[ManagedMockupSummary]:
     return page.apply(mockup_service.list_managed_mockups(db, current_user))
+
+
+@router.get("/manage/isard-templates", response_model=list[IsardTemplateResponse])
+def list_isard_templates(
+    search: Annotated[str | None, Query(max_length=100)] = None,
+    current_user: User = Depends(require_role(Role.TEACHER)),
+    db: Session = Depends(get_db),
+) -> list[IsardTemplateResponse]:
+    """Plantillas de IsardVDI del profesorado del centro, asignables a una maqueta.
+
+    Se declara antes que ``/manage/{mockup_id}`` para que no lo capture.
+    """
+    return [
+        IsardTemplateResponse(
+            id=t.id, name=t.name, description=t.description, owner=t.owner
+        )
+        for t in isard_catalog.list_for_center(db, current_user.training_center, search)
+    ]
 
 
 @router.get("/manage/{mockup_id}", response_model=ManagedMockupDetail)

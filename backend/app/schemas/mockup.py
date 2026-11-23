@@ -198,9 +198,8 @@ class ManagedMockupDetail(BaseModel):
     id: str
     slug: str
     translations: list[MockupTranslationResponse]
-    virtual_machine_url: str | None
-    vm_username: str | None
-    vm_password: str | None
+    isard_template_id: str | None
+    isard_template_name: str | None
     is_published: bool
     training_center_id: str
     training_center_name: str
@@ -217,9 +216,7 @@ class ManagedMockupDetail(BaseModel):
 
 class ManagedMockupInput(BaseModel):
     translations: list[MockupTranslationInput]
-    virtual_machine_url: str | None = None
-    vm_username: str | None = None
-    vm_password: str | None = None
+    isard_template_id: str | None = Field(default=None, max_length=255)
     is_published: bool = False
     images: list[MockupImageInput] = []
     materials: list[MaterialInput] = []
@@ -228,6 +225,11 @@ class ManagedMockupInput(BaseModel):
     teaching_resources: list[TeacherResourceInput] = []
 
     model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def _normalize_template(self) -> "ManagedMockupInput":
+        self.isard_template_id = (self.isard_template_id or "").strip() or None
+        return self
 
 
 class AdminMockupSummary(BaseModel):

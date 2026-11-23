@@ -7,12 +7,22 @@ Create Date: 2026-11-24
 Integración con IsardVDI: cada reserva tiene su propia máquina virtual y
 ReMaKET gestiona los grupos y las cuentas de su categoría de IsardVDI.
 
+- mockups: la URL y las credenciales de una VM compartida se sustituyen por la
+  plantilla de IsardVDI (isard_template_id, isard_template_name) y el usuario
+  de IsardVDI de la maqueta (isard_user_id), dueño de las máquinas.
 - vm_deployments: máquina de cada reserva y su ciclo de vida, con el enlace de
   acceso mientras el alumno tiene acceso (se borra al cortarlo).
 - isard_templates: copia del catálogo de plantillas que mantiene el worker.
 - linked_accounts: cuenta de cada usuario de ReMaKET en IsardVDI.
 - password_outbox: contraseñas pendientes de aplicar en IsardVDI, cifradas con
   la clave pública del worker.
+
+SEGURIDAD DE DATOS
+------------------
+El upgrade ELIMINA las columnas virtual_machine_url, vm_username y
+vm_password de mockups y su contenido, incluidas las contraseñas, de forma
+irreversible. Haz una copia de seguridad antes de aplicarlo en producción. El
+downgrade recrea esas columnas vacías.
 """
 
 from typing import Sequence, Union
@@ -30,6 +40,14 @@ _LINKED_STATUSES = ("NEEDS_PASSWORD", "LINKED", "ERROR", "DISABLED")
 
 
 def upgrade() -> None:
+    # ── Maquetas ──────────────────────────────────────────────────────────
+    op.add_column("mockups", sa.Column("isard_template_id", sa.String(), nullable=True))
+    op.add_column("mockups", sa.Column("isard_template_name", sa.String(), nullable=True))
+    op.add_column("mockups", sa.Column("isard_user_id", sa.String(), nullable=True))
+    op.drop_column("mockups", "vm_password")
+    op.drop_column("mockups", "vm_username")
+    op.drop_column("mockups", "virtual_machine_url")
+
     # ── Máquinas de las reservas ──────────────────────────────────────────
     op.create_table(
         "vm_deployments",
@@ -135,3 +153,10 @@ def downgrade() -> None:
     op.drop_index("ix_vm_deployments_status_next", table_name="vm_deployments")
     op.drop_table("vm_deployments")
     sa.Enum(name="deploymentstatus").drop(op.get_bind(), checkfirst=True)
+
+    op.add_column("mockups", sa.Column("virtual_machine_url", sa.String(), nullable=True))
+    op.add_column("mockups", sa.Column("vm_username", sa.String(), nullable=True))
+    op.add_column("mockups", sa.Column("vm_password", sa.String(), nullable=True))
+    op.drop_column("mockups", "isard_user_id")
+    op.drop_column("mockups", "isard_template_name")
+    op.drop_column("mockups", "isard_template_id")

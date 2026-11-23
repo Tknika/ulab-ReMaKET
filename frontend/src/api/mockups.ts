@@ -13,6 +13,7 @@ import type {
   CancelSlotRequest,
   BulkCancelSlotsRequest,
   TeacherResource,
+  IsardTemplate,
 } from '@/types'
 
 // ── Public ────────────────────────────────────────────────────
@@ -67,6 +68,10 @@ export function updateMockup(id: string, dto: ManagedMockupInput): Promise<Manag
 
 export function deleteMockup(id: string): Promise<void> {
   return apiClient.delete(`/mockups/manage/${id}`).then(() => undefined)
+}
+
+export function listIsardTemplates(): Promise<IsardTemplate[]> {
+  return apiClient.get<IsardTemplate[]>('/mockups/manage/isard-templates').then((r) => r.data)
 }
 
 // ── Slots ─────────────────────────────────────────────────────
