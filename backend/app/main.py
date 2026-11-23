@@ -1,9 +1,12 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.exceptions import DomainError
+from app.integrations.isard import get_isard_settings
 from app.routers import (
     auth_router,
     mockups_router,
@@ -13,6 +16,15 @@ from app.routers import (
     uploads_router,
     users_router,
 )
+
+# Las credenciales de IsardVDI solo deben llegar al worker (isard.env): la API
+# lee el catálogo de la base de datos y nunca habla con IsardVDI.
+_isard = get_isard_settings()
+if _isard.password.get_secret_value() or _isard.password_private_key.get_secret_value():
+    logging.getLogger("remaket.api").warning(
+        "La API ha recibido ISARD_PASSWORD o ISARD_PASSWORD_PRIVATE_KEY: las "
+        "credenciales de IsardVDI deben ir solo en isard.env, que carga el worker."
+    )
 
 app = FastAPI(
     title="Remaket API",

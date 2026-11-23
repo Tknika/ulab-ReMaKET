@@ -1,4 +1,12 @@
-from app.models.enums import Language, MaterialType, ReservationStatus, ResourceKind, Role
+from app.models.enums import (
+    DeploymentStatus,
+    Language,
+    LinkedAccountStatus,
+    MaterialType,
+    ReservationStatus,
+    ResourceKind,
+    Role,
+)
 from app.models.training_center import TrainingCenter
 from app.models.user import User
 from app.models.mockup import (
@@ -10,6 +18,9 @@ from app.models.mockup import (
 )
 from app.models.availability_slot import AvailabilitySlot, slot_allowed_centers
 from app.models.reservation import Reservation
+from app.models.vm_deployment import VmDeployment
+from app.models.isard_template import IsardCatalogTemplate
+from app.models.linked_account import LinkedAccount, PasswordOutbox
 
 __all__ = [
     "Role",
@@ -17,6 +28,7 @@ __all__ = [
     "MaterialType",
     "ResourceKind",
     "ReservationStatus",
+    "DeploymentStatus",
     "TrainingCenter",
     "User",
     "Mockup",
@@ -27,4 +39,9 @@ __all__ = [
     "AvailabilitySlot",
     "slot_allowed_centers",
     "Reservation",
+    "VmDeployment",
+    "IsardCatalogTemplate",
+    "LinkedAccount",
+    "PasswordOutbox",
+    "LinkedAccountStatus",
 ]

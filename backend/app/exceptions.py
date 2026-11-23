@@ -46,3 +46,4 @@ class UnsupportedMediaTypeError(DomainError):
 
 class StorageError(DomainError):
     status_code = 500
+
