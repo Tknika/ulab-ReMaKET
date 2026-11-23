@@ -15,9 +15,10 @@ El `docker-compose.yml` estándar usa estos servicios:
 3. `storage-init`: se ejecuta una vez en cada arranque y termina. Configura Garage (ver [Inicialización de Garage](#inicialización-de-garage)).
 4. `migrate`: se ejecuta una vez en cada arranque y termina. Aplica las migraciones pendientes (`alembic upgrade head`).
 5. `api`: solo arranca cuando `storage-init` y `migrate` han terminado bien.
-6. `web`
+6. `isard-worker`: crea y elimina las máquinas virtuales de las reservas en IsardVDI (ver [Máquinas virtuales](#máquinas-virtuales-isardvdi)). Sin `ISARD_ENABLED=true` queda inactivo.
+7. `web`
 
-`compose.dev.yml` añade Mailpit y los datos demo para desarrollo y CI. **No se usa en producción.**
+`compose.dev.yml` añade Mailpit, los datos demo y un IsardVDI simulado para desarrollo y CI. **No se usa en producción.**
 
 ## Puertos
 
@@ -39,11 +40,93 @@ scripts/init-env.sh        # solo la primera vez: crea .env con secretos aleator
 sudo ./scripts/deploy.sh
 ```
 
-`deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate` y `api` y se detiene sin arrancar la API.
+`deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate`, `api` e `isard-worker` y se detiene sin arrancar la API.
 
 Equivalente manual: `docker compose up -d --build --wait`.
 
 No ejecutar `seed.py` en producción: los usuarios demo tienen contraseñas conocidas.
+
+## Máquinas virtuales (IsardVDI)
+
+Cada reserva de una maqueta con plantilla recibe su propia máquina virtual en IsardVDI, creada a partir de esa plantilla y eliminada al terminar. Lo gestiona el servicio `isard-worker`, el único con credenciales de IsardVDI.
+
+Requiere **IsardVDI v17.81.10 o superior**: en versiones anteriores un Manager podía convertirse en administrador de toda la plataforma.
+
+### Preparación en IsardVDI (una sola vez, la hace un admin de IsardVDI)
+
+1. Una **categoría propia** para ReMaKET (p. ej. `ReMaKET`), separada de las de producción. Su cuota de escritorios simultáneos limita cuántas máquinas puede haber a la vez. Conviene darle una URL de login propia (p. ej. `remaket`, que da `…/login/form/remaket`).
+2. Una **cuenta para el worker** en esa categoría con rol **Manager**. Es la única cuenta que configura ReMaKET; no puede actuar fuera de su categoría. Es **de uso exclusivo del worker**: IsardVDI admite una sola sesión por usuario, así que si alguien inicia sesión con ella, invalida la del worker (que vuelve a entrar, pero también expulsa a esa persona). Para administrar a mano, usa una cuenta de administrador de ReMaKET, que también es Manager.
+
+Nada más: **ReMaKET crea y mantiene todo lo demás** dentro de la categoría.
+
+- **Un grupo por centro** y **una cuenta `advanced` por profesor** con centro, cuyo usuario es su email y cuya contraseña es la misma que en ReMaKET. Los administradores de ReMaKET reciben una cuenta **Manager** en el grupo «Administración ReMaKET».
+- **Un grupo y un usuario por maqueta**, a cuyo nombre se crean las máquinas de sus reservas, para poder aislar la red de cada maqueta física. El usuario se llama como el slug de la maqueta (el de su URL en ReMaKET, p. ej. `maqueta-demo-plc`); si ese nombre ya lo usa otra persona en la categoría, se añade un sufijo (`-2`).
+- Los cambios en ReMaKET se trasladan solos: renombrar un centro o una maqueta, cambiar a alguien de centro o de rol, o cambiar su email (se crea una cuenta nueva y se le traspasan las plantillas).
+- Las **bajas** no borran nada: la cuenta se desactiva y sus plantillas pasan a la cuenta del worker, para que las maquetas que las usan sigan funcionando. Un administrador puede reasignarlas a otro profesor desde IsardVDI.
+- El alumnado **no** tiene cuenta en IsardVDI: entra por el enlace directo de su máquina.
+
+El profesorado crea sus plantillas en IsardVDI con su cuenta; **no hace falta compartirlas**. En menos de un minuto aparecen en el selector de la maqueta para el profesorado de su centro.
+
+### Plantillas base
+
+Un profesor recién creado no tiene nada de lo que partir: necesita un sistema operativo base para crear su escritorio, instalar el software de la maqueta y convertirlo en la plantilla de la maqueta. Un **administrador de IsardVDI** las deja preparadas una vez (las descargas del repositorio de IsardVDI solo están a su alcance; el worker, que es Manager de su categoría, no puede):
+
+```bash
+scripts/isard-base-templates.sh --list                                # descargas disponibles
+scripts/isard-base-templates.sh "Ubuntu Desktop 26.04 LTS - GNOME"    # por defecto si no se indica
+scripts/isard-base-templates.sh "IsardVDI test desktop"               # ligera, para pruebas
+```
+
+El script (`backend/isard_base_templates.py`, dentro del contenedor de `isard-worker`) descarga el escritorio si hace falta, lo convierte en una plantilla con el mismo nombre y la comparte con la categoría de ReMaKET sin quitar lo que ya tuviera compartido. Pide la contraseña del administrador (o la lee de `ISARD_ADMIN_PASSWORD`) y no la guarda. Se puede repetir sin efectos. Si la instalación de IsardVDI ya tiene plantillas base, basta con compartirlas con la categoría de ReMaKET desde su panel.
+
+Estas plantillas no aparecen en el selector de las maquetas (no son de ningún profesor): sirven de punto de partida.
+
+### Contraseñas
+
+ReMaKET no guarda contraseñas en claro. Cuando las ve (alta, cambio, restablecimiento o primer inicio de sesión de quien aún no está vinculado), la API las cifra con una **clave pública** y las deja en la base de datos; solo el worker tiene la **clave privada** para descifrarlas y aplicarlas en IsardVDI. Así la API sigue sin poder actuar sobre IsardVDI.
+
+En el perfil, cada profesor ve el estado de su cuenta de IsardVDI, el enlace a la página de login y un botón «Sincronizar», que pide su contraseña de ReMaKET, por si algo quedó pendiente.
+
+### Configuración
+
+`make env` (o `scripts/init-env.sh`) genera el par de claves: la pública en `.env` (`ISARD_PASSWORD_PUBLIC_KEY`) y la privada en `isard.env` (`ISARD_PASSWORD_PRIVATE_KEY`). `isard.env` **solo lo carga el worker**: la API lee de la base de datos lo que el worker deja (catálogo, estado de las cuentas), así que comprometerla no da control sobre IsardVDI.
+
+```bash
+scripts/init-env.sh        # .env + isard.env, con el par de claves
+# en isard.env: ISARD_BASE_URL, ISARD_USERNAME/ISARD_PASSWORD (cuenta Manager),
+#               ISARD_CATEGORY_ID (id de la categoría) y ISARD_ENABLED=true
+# en .env:      ISARD_LOGIN_URL (página de login de la categoría)
+sudo ./scripts/deploy.sh
+```
+
+En `.env` quedan también los valores no secretos que usan la API y el worker: `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES` e `ISARD_MAX_CONCURRENT_VMS`. Este último debe coincidir con la cuota de la categoría: al reservar se rechaza (409) una reserva que haría superarlo en algún momento.
+
+Si se regenera el par de claves, las contraseñas que estuvieran en cola no se podrán aplicar: esas cuentas aparecerán con error en el perfil y se arreglan con «Sincronizar» o al volver a iniciar sesión.
+
+### Calendario de cada máquina
+
+La maqueta física la usa un alumno cada vez:
+
+- La máquina se crea y arranca `ISARD_LEAD_MINUTES` antes de la franja.
+- El alumno recibe el enlace y puede entrar desde ese momento si la maqueta está libre; si otro alumno la tiene reservada justo antes, cuando termina esa franja.
+- Al terminar, conserva el acceso `ISARD_GRACE_MINUTES` si nadie más la ha reservado; si no, hasta que empieza la siguiente franja.
+- Al cortar el acceso, la máquina se **oculta**, que es lo que invalida el enlace (visible, el enlace la volvería a arrancar aunque estuviese parada); después se para y se elimina, también de la papelera de IsardVDI.
+
+### Acceso del alumno
+
+Cuando se abre el acceso, el alumno recibe el enlace por correo y lo tiene además en **«Mis reservas»**, con un botón «Acceder a la máquina» junto a «Cancelar reserva»; antes de esa hora la reserva muestra si la máquina se está preparando y desde cuándo podrá entrar. El profesorado del centro de la maqueta ve el mismo botón en su listado de reservas, para poder ayudar al alumno. El enlace solo se guarda mientras dura el acceso y deja de mostrarse (y de funcionar) al cortarlo.
+
+### Fallos y avisos
+
+- Si una máquina no se puede preparar, se avisa por correo al alumno, al profesorado del centro de la maqueta y a los administradores (estos últimos con el detalle técnico).
+- Si IsardVDI no responde o rechaza las credenciales, el worker espera cada vez más entre intentos y, si la incidencia dura más de `ISARD_OUTAGE_ALERT_MINUTES`, avisa a los administradores (y de nuevo cuando se recupera).
+- Cada `ISARD_SWEEP_INTERVAL_SECONDS` el worker elimina las máquinas `remaket-*` que ninguna reserva reclama (p. ej. tras restaurar una copia de la base de datos).
+- Cada `ISARD_DIRECTORY_INTERVAL_SECONDS` el worker repasa grupos y cuentas y corrige cualquier diferencia con ReMaKET (por ejemplo, una cuenta borrada a mano en IsardVDI, que se recrea con la siguiente contraseña).
+- Solo trabaja un worker a la vez (bloqueo de PostgreSQL): uno lanzado por error queda en espera.
+
+```bash
+sudo docker compose logs -f isard-worker
+```
 
 ## Nginx del host
 

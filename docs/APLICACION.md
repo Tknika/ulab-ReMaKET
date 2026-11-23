@@ -37,11 +37,12 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 2. `api`: FastAPI con la lógica de negocio.
 3. `postgres`: persistencia principal.
 4. `garage`: almacenamiento S3 (Garage) de imágenes y PDFs; se inicializa con `scripts/deploy.sh` (ver `docs/DESPLIEGUE.md`).
+5. `isard-worker`: crea, da acceso y elimina las máquinas virtuales de las reservas en IsardVDI y mantiene las cuentas de su categoría (`backend/app/workers/isard.py`). Es el único proceso con credenciales de IsardVDI (ver `docs/DESPLIEGUE.md`).
 
 ### Componentes retirados
 
 1. `redis`
-2. `worker`
+2. `worker` de Celery (el `isard-worker` actual es un proceso propio, sin cola)
 3. `mailhog`
 
 ## Flujos principales
@@ -134,6 +135,18 @@ El esquema vive en `backend/app/models/` y se versiona con Alembic
 - `availability_slots` — huecos de disponibilidad con aforo (`capacity`).
 - `reservations` — reservas de alumnado; `UNIQUE(slot_id, student_id)` evita
   la doble reserva y el servicio bloquea el hueco para respetar el aforo.
+- `vm_deployments` — máquina virtual de IsardVDI de cada reserva (una por
+  reserva) y su ciclo de vida (`PENDING` → `PROVISIONING` → `READY` →
+  `CLEANING` → `CLEANED`, o `FAILED`). El enlace de acceso no se guarda.
+- `isard_templates` — copia del catálogo de plantillas de IsardVDI que mantiene
+  el worker, con el propietario de cada una; una plantilla pertenece al centro
+  del profesor que la creó.
+- `linked_accounts` — cuenta de cada profesor o administrador en IsardVDI y su
+  estado (pendiente, vinculada, error, desactivada).
+- `password_outbox` — contraseñas pendientes de aplicar en IsardVDI, cifradas
+  con la clave pública del worker (la API no puede leerlas).
+- `mockups.isard_user_id` — usuario de IsardVDI de cada maqueta, dueño de las
+  máquinas de sus reservas.
 
 El API mantiene los cuatro buckets separados (`materials`, `practices`,
 `examples`, `teaching_resources`) aunque compartan tabla: la unificación es
@@ -166,6 +179,12 @@ Variables documentadas en `.env.example`:
 18. `GARAGE_RPC_SECRET`
 19. `GARAGE_ADMIN_TOKEN`
 20. `GARAGE_CAPACITY`
+21. `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES`, `ISARD_MAX_CONCURRENT_VMS` (calendario y capacidad de las máquinas virtuales)
+22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)
+
+Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME`,
+`ISARD_PASSWORD`, `ISARD_PASSWORD_PRIVATE_KEY`…) no van en `.env` sino en
+`isard.env` (ver `isard.env.example`), que solo carga el worker.
 
 ### Frontend local
 

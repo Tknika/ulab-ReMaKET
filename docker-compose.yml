@@ -4,13 +4,13 @@
 #   1. postgres y garage arrancan.
 #   2. storage-init (una vez) configura Garage: layout, clave S3 y bucket.
 #   3. migrate (una vez) aplica las migraciones de Alembic.
-#   4. api arranca cuando ambos han terminado bien; después, web.
+#   4. api e isard-worker arrancan cuando ambos han terminado bien; después, web.
 #
 # Para desarrollo y CI se añade compose.dev.yml (Mailpit y datos demo):
 #   make up   ≡   docker compose -f docker-compose.yml -f compose.dev.yml up ...
 
 # Configuración común de los servicios que usan la imagen del backend
-# (api, migrate, storage-init; también un futuro worker).
+# (api, isard-worker, migrate, storage-init).
 x-backend: &backend
   build:
     context: ./backend
@@ -100,6 +100,33 @@ services:
       migrate:
         condition: service_completed_successfully
     command: uvicorn app.main:app --host 0.0.0.0 --port 4004 --proxy-headers --forwarded-allow-ips=*
+
+  # Worker de IsardVDI (backend/app/workers/isard.py): máquinas de las reservas,
+  # catálogo de plantillas y cuentas de la categoría de ReMaKET.
+  # Es el único servicio con las credenciales de IsardVDI: van en isard.env (ver
+  # isard.env.example), que el resto de servicios no carga. Sin ISARD_ENABLED=true
+  # queda inactivo. Solo debe haber uno: un bloqueo de PostgreSQL impide que
+  # dos trabajen a la vez.
+  isard-worker:
+    <<: *backend
+    restart: unless-stopped
+    env_file:
+      - .env
+      - path: isard.env
+        required: false
+    command: python -m app.workers.isard
+    healthcheck:
+      # Toca el fichero en cada vuelta; la espera máxima tras un fallo es de 5 min.
+      test: ["CMD-SHELL", "python -c \"import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/remaket-isard-worker.heartbeat') > 420)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:

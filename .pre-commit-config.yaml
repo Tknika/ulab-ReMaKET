@@ -42,6 +42,6 @@ repos:
         files: ^(backend/(app|tests)/|tests/integration/)
       - id: no-env-files
         name: no commitear ficheros .env
-        entry: "Los ficheros .env contienen secretos y no se versionan (usa .env.example)."
+        entry: "Los ficheros .env e isard.env contienen secretos y no se versionan (usa los .example)."
         language: fail
-        files: (^|/)\.env$
+        files: (^|/)(\.env|isard\.env)$

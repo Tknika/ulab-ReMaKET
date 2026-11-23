@@ -76,7 +76,7 @@ start() {
   if ! "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"; then
     echo
     "${COMPOSE[@]}" ps -a
-    for service in storage-init migrate api; do
+    for service in storage-init migrate api isard-worker; do
       echo
       echo "${BOLD}── logs: ${service}${NC}"
       "${COMPOSE[@]}" logs --no-log-prefix --tail 20 "$service" || true
@@ -111,6 +111,7 @@ summary() {
   echo
   info "Si algo no funciona, revisa los logs con:"
   echo "    sudo docker compose logs -f api"
+  echo "    sudo docker compose logs -f isard-worker"
   echo "    sudo docker compose logs -f web"
 }
 
