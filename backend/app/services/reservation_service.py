@@ -30,8 +30,11 @@ from app.schemas.reservation import (
     ReservationMockupInfo,
     ReservationSlotInfo,
     ReservationStudentInfo,
+    ReservationVmInfo,
     TeacherReservationListItem,
 )
+from app.services import vm_access
+from app.services.vm_capacity import ensure_vm_capacity
 from app.services.notifications import (
     notify_reservation_confirmed,
     notify_student_cancelled,
@@ -199,9 +202,12 @@ def bulk_cancel_slots(
     return [AvailabilitySlotResponse.model_validate(s) for s in results]
 
 
-def _build_reservation_list_item(r: Reservation) -> ReservationListItem:
+def _build_reservation_list_item(
+    r: Reservation, vm: ReservationVmInfo | None = None
+) -> ReservationListItem:
     mockup = r.mockup
     return ReservationListItem(
+        vm=vm,
         id=r.id,
         status=r.status,
         cancellation_reason=r.cancellation_reason,
@@ -216,8 +222,10 @@ def _build_reservation_list_item(r: Reservation) -> ReservationListItem:
     )
 
 
-def _build_teacher_reservation_item(r: Reservation) -> TeacherReservationListItem:
-    base = _build_reservation_list_item(r)
+def _build_teacher_reservation_item(
+    r: Reservation, vm: ReservationVmInfo | None = None
+) -> TeacherReservationListItem:
+    base = _build_reservation_list_item(r, vm)
     student = r.student
     tc_name = student.training_center.name if student.training_center else None
     return TeacherReservationListItem(
@@ -239,7 +247,8 @@ def list_student_reservations(db: Session, student: User) -> list[ReservationLis
         .options(*RESERVATION_EAGER)
         .all()
     )
-    return [_build_reservation_list_item(r) for r in reservations]
+    vms = vm_access.vm_info(db, reservations)
+    return [_build_reservation_list_item(r, vms[r.id]) for r in reservations]
 
 
 def create_reservation(
@@ -283,6 +292,9 @@ def create_reservation(
     )
     if existing:
         raise HTTPException(status_code=409, detail="Ya tienes una reserva en este hueco")
+
+    # Límite de máquinas simultáneas en IsardVDI (solo maquetas con plantilla).
+    ensure_vm_capacity(db, slot)
 
     reservation = Reservation(
         id=str(uuid4()),
@@ -343,7 +355,10 @@ def list_teacher_reservations(
         q = q.filter(Reservation.mockup_id == mockup_id)
 
     reservations = q.all()
-    return [_build_teacher_reservation_item(r) for r in reservations]
+    # El profesorado del centro de la maqueta también ve el enlace, para poder
+    # ayudar al alumno si tiene problemas para conectarse.
+    vms = vm_access.vm_info(db, reservations)
+    return [_build_teacher_reservation_item(r, vms[r.id]) for r in reservations]
 
 
 def teacher_cancel_reservation(

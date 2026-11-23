@@ -248,6 +248,19 @@
     "save_success": "Perfil actualizado correctamente",
     "password_success": "Contraseña cambiada correctamente"
   },
+  "vm_access": {
+    "open": "Acceder a la máquina",
+    "open_teacher": "Abrir la máquina del alumno",
+    "scheduled": "Máquina disponible a partir de las {time}",
+    "preparing": "Preparando la máquina (acceso a las {time})",
+    "waiting": "Máquina lista: acceso a partir de las {time}",
+    "failed": "No se ha podido preparar la máquina",
+    "scheduled_on_day": "Máquina disponible el {date} a partir de las {time}",
+    "preparing_on_day": "Preparando la máquina (acceso el {date} a las {time})",
+    "waiting_on_day": "Máquina lista: acceso el {date} a partir de las {time}",
+    "preparing_now": "Preparando la máquina…",
+    "waiting_now": "Abriendo el acceso a la máquina…"
+  },
   "common": {
     "save": "Guardar",
     "saving": "Guardando...",

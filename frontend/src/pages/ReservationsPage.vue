@@ -26,12 +26,14 @@
               {{ t('reservations.reason') }}: {{ res.cancellation_reason }}
             </p>
           </div>
-          <CancelReservationButton
-            v-if="res.status === 'CONFIRMED'"
-            :reservation-id="res.id as unknown as number"
-            @cancelled="load"
-            @error="error = $event"
-          />
+          <div v-if="res.status === 'CONFIRMED'" class="flex flex-wrap items-center justify-end gap-3">
+            <VmAccess :vm="res.vm" />
+            <CancelReservationButton
+              :reservation-id="res.id as unknown as number"
+              @cancelled="load"
+              @error="error = $event"
+            />
+          </div>
         </div>
       </div>
 
@@ -45,12 +47,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getMyReservations } from '@/api/reservations'
 import type { ReservationListItem, ReservationStatus } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import CancelReservationButton from '@/components/CancelReservationButton.vue'
+import VmAccess from '@/components/VmAccess.vue'
 import { formatMadridTime, formatMadridDateTime } from '@/utils/datetime'
 
 const { t, locale } = useI18n()
@@ -67,7 +70,36 @@ async function load() {
   }
 }
 
-onMounted(load)
+// Mientras una máquina se prepara o está a punto de abrirse, se refresca el
+// listado cada pocos segundos para que el botón de acceso aparezca sin
+// recargar la página. (Pendiente: avisos del servidor en tiempo real.)
+const REFRESH_MS = 5_000
+const SOON_MS = 20 * 60_000
+let timer: ReturnType<typeof setInterval> | undefined
+
+function machineComingSoon(): boolean {
+  return reservations.value.some((r) => {
+    const vm = r.vm
+    if (!vm || r.status !== 'CONFIRMED') return false
+    if (vm.status === 'preparing' || vm.status === 'waiting') return true
+    return vm.status === 'scheduled' && !!vm.access_from && Date.parse(vm.access_from) - Date.now() < SOON_MS
+  })
+}
+
+async function refresh() {
+  if (!machineComingSoon()) return
+  try {
+    reservations.value = await getMyReservations()
+  } catch {
+    // Silencioso: se reintentará en la siguiente vuelta.
+  }
+}
+
+onMounted(async () => {
+  await load()
+  timer = setInterval(refresh, REFRESH_MS)
+})
+onBeforeUnmount(() => clearInterval(timer))
 
 function formatDateTime(iso: string) {
   return formatMadridDateTime(iso, locale.value, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

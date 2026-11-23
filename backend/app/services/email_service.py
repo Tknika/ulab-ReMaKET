@@ -5,12 +5,14 @@ se compone el contenido de cada mensaje.
 """
 
 from datetime import datetime
+from html import escape
 
 from app.mail.layout import (
     COLOR_DANGER,
     COLOR_SUCCESS,
     button,
     center_row,
+    format_madrid,
     heading,
     html_page,
     note,
@@ -33,6 +35,9 @@ from app.services.email_translations import (
     get_password_reset,
     get_reservation_confirmation,
     get_teacher_new_reservation,
+    get_isard_status_admin,
+    get_vm_failed_student,
+    get_vm_problem_staff,
     get_vm_ready,
 )
 
@@ -233,9 +238,91 @@ def send_vm_ready_email(
                 row_link(s["info_label"], mockup_url),
             ),
             button(vm_url, s["button"], color=COLOR_SUCCESS),
+            note(s["closing_note"]),
             small_note(s["footer_note"]),
         ]
     )
     send_email(
         to, s["subject"].format(mockup_name=mockup_name), html_page(content)
     )
+
+
+def send_vm_failed_email(
+    to: str,
+    student_name: str,
+    mockup_name: str,
+    starts_at: datetime,
+    ends_at: datetime,
+    locale: str = "ES",
+) -> None:
+    """Avisa al alumno de que su máquina no se ha podido preparar (sin detalles técnicos)."""
+    s = get_vm_failed_student(locale)
+    start_row, end_row = schedule_rows(s["start"], s["end"], starts_at, ends_at, locale)
+    content = "\n".join(
+        [
+            heading(s["heading"], color=COLOR_DANGER),
+            f"      <p>{s['hello'].format(student_name=student_name)}</p>",
+            f"      <p>{s['body'].format(mockup_name=mockup_name)}</p>",
+            table(start_row, end_row),
+        ]
+    )
+    send_email(to, s["subject"].format(mockup_name=mockup_name), html_page(content))
+
+
+def send_vm_problem_staff_email(
+    to: str,
+    name: str,
+    kind: str,
+    mockup_name: str,
+    student_name: str,
+    student_email: str,
+    starts_at: datetime,
+    ends_at: datetime,
+    detail: str | None = None,
+    locale: str = "ES",
+) -> None:
+    """Avisa al profesorado o a la administración de una incidencia con una máquina.
+
+    ``kind`` es ``failed`` (no se pudo preparar) o ``undelivered`` (no se pudo
+    enviar el acceso). ``detail`` (el error técnico) solo se incluye para la
+    administración.
+    """
+    s = get_vm_problem_staff(locale)
+    start_row, end_row = schedule_rows(s["start"], s["end"], starts_at, ends_at, locale)
+    content = "\n".join(
+        [
+            heading(s[f"heading_{kind}"], color=COLOR_DANGER),
+            f"      <p>{s['hello'].format(name=name)}</p>",
+            f"      <p>{s[f'body_{kind}'].format(mockup_name=mockup_name)}</p>",
+            table(
+                row(s["student_label"], student_name),
+                row_mailto(s["email_label"], student_email),
+                start_row,
+                end_row,
+                row(s["reason_label"], escape(detail)) if detail else "",
+            ),
+        ]
+    )
+    send_email(to, s[f"subject_{kind}"].format(mockup_name=mockup_name), html_page(content))
+
+
+def send_isard_status_email(
+    to: str,
+    name: str,
+    available: bool,
+    since: datetime,
+    detail: str | None = None,
+    locale: str = "ES",
+) -> None:
+    """Avisa a la administración de que IsardVDI ha caído o se ha recuperado."""
+    s = get_isard_status_admin(locale)
+    state = "up" if available else "down"
+    content = "\n".join(
+        [
+            heading(s[f"heading_{state}"], color=COLOR_SUCCESS if available else COLOR_DANGER),
+            f"      <p>{s['hello'].format(name=name)}</p>",
+            f"      <p>{s[f'body_{state}'].format(since=format_madrid(since, locale))}</p>",
+            table(row(s["reason_label"], escape(detail))) if detail else "",
+        ]
+    )
+    send_email(to, s[f"subject_{state}"], html_page(content))

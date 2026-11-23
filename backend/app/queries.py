@@ -159,6 +159,11 @@ def teachers_of_center(db: Session, training_center_id: str | None) -> list[User
     )
 
 
+def active_admins(db: Session) -> list[User]:
+    """Administradores activos de la plataforma."""
+    return db.query(User).filter(User.role == Role.ADMIN, User.is_active.is_(True)).all()
+
+
 def center_mockup_ids(db: Session, training_center_id: str | None) -> list[str]:
     """IDs de las maquetas de un centro."""
     if training_center_id is None:

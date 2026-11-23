@@ -246,6 +246,19 @@
     "save_success": "Profila ondo eguneratu da",
     "password_success": "Pasahitza ondo aldatu da"
   },
+  "vm_access": {
+    "open": "Makinara sartu",
+    "open_teacher": "Ikaslearen makina ireki",
+    "scheduled": "Makina {time}(e)tatik aurrera erabilgarri",
+    "preparing": "Makina prestatzen ({time}(e)tan sarbidea)",
+    "waiting": "Makina prest: {time}(e)tatik aurrera sar zaitezke",
+    "failed": "Ezin izan da makina prestatu",
+    "scheduled_on_day": "Makina erabilgarri: {date}, {time}(e)tatik aurrera",
+    "preparing_on_day": "Makina prestatzen (sarbidea: {date}, {time})",
+    "waiting_on_day": "Makina prest: sarbidea {date}, {time}(e)tatik aurrera",
+    "preparing_now": "Makina prestatzen…",
+    "waiting_now": "Makinarako sarbidea irekitzen…"
+  },
   "common": {
     "save": "Gorde",
     "saving": "Gordetzen...",

@@ -41,8 +41,8 @@
         :class="{
           'calendar-day--today': isToday(day),
           'calendar-day--selected': selectedDay === day,
-          'calendar-day--free': !isToday(day) && selectedDay !== day && statusOfDay(day) === 'free',
-          'calendar-day--partial': !isToday(day) && selectedDay !== day && statusOfDay(day) === 'partial',
+          'calendar-day--free': selectedDay !== day && statusOfDay(day) === 'free',
+          'calendar-day--partial': selectedDay !== day && statusOfDay(day) === 'partial',
           'calendar-day--full': statusOfDay(day) === 'full',
         }"
         :disabled="statusOfDay(day) === 'full'"

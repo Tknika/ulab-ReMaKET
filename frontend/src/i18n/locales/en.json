@@ -248,6 +248,19 @@
     "save_success": "Profile updated successfully",
     "password_success": "Password changed successfully"
   },
+  "vm_access": {
+    "open": "Open the machine",
+    "open_teacher": "Open the student's machine",
+    "scheduled": "Machine available from {time}",
+    "preparing": "Preparing the machine (access at {time})",
+    "waiting": "Machine ready: access from {time}",
+    "failed": "The machine could not be prepared",
+    "scheduled_on_day": "Machine available on {date} from {time}",
+    "preparing_on_day": "Preparing the machine (access on {date} at {time})",
+    "waiting_on_day": "Machine ready: access on {date} from {time}",
+    "preparing_now": "Preparing the machine…",
+    "waiting_now": "Opening access to the machine…"
+  },
   "common": {
     "save": "Save",
     "saving": "Saving...",

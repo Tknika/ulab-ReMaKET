@@ -1509,6 +1509,7 @@ export interface components {
             mockup: components["schemas"]["ReservationMockupInfo"];
             slot: components["schemas"]["ReservationSlotInfo"];
             status: components["schemas"]["ReservationStatus"];
+            vm: components["schemas"]["ReservationVmInfo"] | null;
         };
         /** ReservationMockupInfo */
         ReservationMockupInfo: {
@@ -1554,6 +1555,26 @@ export interface components {
             /** Training Center Name */
             training_center_name: string | null;
         };
+        /**
+         * ReservationVmInfo
+         * @description Máquina virtual de la reserva.
+         *
+         *     ``status``: ``scheduled`` (se preparará antes de la franja), ``preparing``,
+         *     ``waiting`` (lista, el acceso se abre en ``access_from``), ``ready`` (con
+         *     ``access_url``), ``failed`` o ``ended``. ``access_from`` nunca es una hora
+         *     pasada: si ya ha llegado, es ``None`` (el acceso se está abriendo).
+         */
+        ReservationVmInfo: {
+            /** Access From */
+            access_from: string | null;
+            /** Access Url */
+            access_url: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "preparing" | "waiting" | "ready" | "failed" | "ended";
+        };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
             /** New Password */
@@ -1596,6 +1617,7 @@ export interface components {
             slot: components["schemas"]["ReservationSlotInfo"];
             status: components["schemas"]["ReservationStatus"];
             student: components["schemas"]["ReservationStudentInfo"];
+            vm: components["schemas"]["ReservationVmInfo"] | null;
         };
         /** UpdateManagedUserRequest */
         UpdateManagedUserRequest: {
