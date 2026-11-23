@@ -1,0 +1,125 @@
+"""Cuentas vinculadas: la cuenta de cada usuario de Remaket en IsardVDI.
+
+La API no habla con IsardVDI. Su papel es:
+
+- encolar la contraseña del usuario, **cifrada para el worker**, en los únicos
+  momentos en que la ve en claro: alta, cambio, restablecimiento, primer login
+  sin cuenta vinculada y el botón «Sincronizar» del perfil;
+- mostrar el estado de la cuenta en el perfil.
+
+El worker crea o actualiza la cuenta en IsardVDI con esa contraseña, de modo
+que el usuario entra en IsardVDI con la misma que en Remaket.
+
+Tienen cuenta el profesorado con centro (rol ``advanced``) y los
+administradores (``manager``). El alumnado no: entra por el enlace directo de
+su máquina.
+"""
+
+import logging
+
+from sqlalchemy.orm import Session
+
+from app.exceptions import ConflictError, NotFoundError, ValidationError
+from app.integrations.isard import get_isard_settings
+from app.models import LinkedAccount, PasswordOutbox, User
+from app.models.enums import LinkedAccountStatus, Role
+from app.schemas.linked_account import LinkedAccountResponse
+from app.sealing import SealingError, seal
+from app.services.auth_service import verify_password
+
+logger = logging.getLogger(__name__)
+
+PROVIDER = "isard"
+
+
+def eligible(user: User | None) -> bool:
+    """¿Debe tener este usuario cuenta en IsardVDI?"""
+    if user is None or not user.is_active:
+        return False
+    return user.role == Role.ADMIN or (
+        user.role == Role.TEACHER and user.training_center_id is not None
+    )
+
+
+def _enabled() -> bool:
+    return bool(get_isard_settings().password_public_key)
+
+
+def _account(db: Session, user: User) -> LinkedAccount | None:
+    return (
+        db.query(LinkedAccount)
+        .filter(LinkedAccount.user_id == user.id, LinkedAccount.provider == PROVIDER)
+        .first()
+    )
+
+
+def queue_password(db: Session, user: User, password: str) -> bool:
+    """Encola la contraseña para el worker. Devuelve False si no aplica.
+
+    Nunca rompe el flujo que la llama (alta, login…): si falla, lo registra y
+    la cuenta queda pendiente de sincronizar.
+    """
+    if not (_enabled() and eligible(user)):
+        return False
+    try:
+        sealed = seal(get_isard_settings().password_public_key, password)
+    except SealingError:
+        logger.exception("No se pudo cifrar la contraseña: revisa ISARD_PASSWORD_PUBLIC_KEY")
+        return False
+    pending = (
+        db.query(PasswordOutbox)
+        .filter(PasswordOutbox.user_id == user.id, PasswordOutbox.provider == PROVIDER)
+        .first()
+    ) or PasswordOutbox(user_id=user.id, provider=PROVIDER)
+    pending.sealed = sealed
+    pending.attempts = 0
+    pending.last_error = None
+    pending.next_attempt_at = None
+    db.add(pending)
+    if _account(db, user) is None:
+        db.add(LinkedAccount(user_id=user.id, provider=PROVIDER))
+    db.commit()
+    return True
+
+
+def on_login(db: Session, user: User, password: str) -> None:
+    """Vincula en el login a quien aún no tiene la cuenta sincronizada."""
+    if not (_enabled() and eligible(user)):
+        return
+    account = _account(db, user)
+    if account is not None and account.status == LinkedAccountStatus.LINKED:
+        return
+    queue_password(db, user, password)
+
+
+def list_for_user(db: Session, user: User) -> list[LinkedAccountResponse]:
+    if not (_enabled() and eligible(user)):
+        return []
+    account = _account(db, user)
+    syncing = (
+        db.query(PasswordOutbox)
+        .filter(PasswordOutbox.user_id == user.id, PasswordOutbox.provider == PROVIDER)
+        .first()
+        is not None
+    )
+    return [
+        LinkedAccountResponse(
+            provider=PROVIDER,
+            status=account.status if account else LinkedAccountStatus.NEEDS_PASSWORD,
+            username=(account.username if account and account.username else user.email),
+            login_url=get_isard_settings().login_url or None,
+            syncing=syncing,
+            last_synced_at=account.last_synced_at if account else None,
+        )
+    ]
+
+
+def sync_with_password(db: Session, user: User, provider: str, password: str) -> None:
+    """Botón «Sincronizar»: la contraseña tiene que ser la de Remaket."""
+    if provider != PROVIDER or not _enabled():
+        raise NotFoundError("Cuenta vinculada no disponible")
+    if not eligible(user):
+        raise ConflictError("Tu usuario no tiene cuenta en IsardVDI")
+    if not verify_password(password, user.password_hash):
+        raise ValidationError("La contraseña no coincide con la de Remaket")
+    queue_password(db, user, password)

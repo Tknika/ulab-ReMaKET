@@ -64,6 +64,11 @@ export type ReservationByCenterRow = Schemas['ReservationByCenterRow']
 export type AdminStatistics = Schemas['AdminStatisticsResponse']
 export type IsardTemplate = Schemas['IsardTemplateResponse']
 
+// Cuentas vinculadas (IsardVDI)
+export type LinkedAccount = Schemas['LinkedAccountResponse']
+export type LinkedAccountStatus = Schemas['LinkedAccountStatus']
+export type SyncLinkedAccountRequest = Schemas['SyncLinkedAccountRequest']
+
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']
 export type BatchAvailabilityRequest = Schemas['BatchAvailabilityRequest']

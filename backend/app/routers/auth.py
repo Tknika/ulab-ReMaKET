@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from app.schemas.auth import AuthResponse, ForgotPasswordRequest, LoginRequest, ResetPasswordRequest
 from app.services.auth_service import authenticate_user, build_auth_response, request_password_reset
-from app.services import user_service
+from app.services import linked_accounts, user_service
 
 router = APIRouter()
 
@@ -14,6 +14,8 @@ def login(dto: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
     user = authenticate_user(db, dto.email, dto.password)
     if user is None:
         raise HTTPException(status_code=401, detail="Credenciales no válidas")
+    # Quien aún no tiene la cuenta de IsardVDI sincronizada la vincula ahora.
+    linked_accounts.on_login(db, user, dto.password)
     return build_auth_response(user)
 
 

@@ -10,6 +10,8 @@ import type {
   UpdateManagedUserRequest,
   ChangeUserPasswordRequest,
   ImportStudentsCsvResult,
+  LinkedAccount,
+  SyncLinkedAccountRequest,
 } from '@/types'
 
 // ── Current user ──────────────────────────────────────────────
@@ -28,6 +30,16 @@ export function changePassword(dto: ChangePasswordRequest): Promise<void> {
 
 export function forceChangePassword(dto: ForceChangePasswordRequest): Promise<void> {
   return apiClient.post('/users/me/force-change-password', dto).then(() => undefined)
+}
+
+// ── Cuentas vinculadas ────────────────────────────────────────
+
+export function listMyLinkedAccounts(): Promise<LinkedAccount[]> {
+  return apiClient.get<LinkedAccount[]>('/users/me/linked-accounts').then((r) => r.data)
+}
+
+export function syncLinkedAccount(provider: string, dto: SyncLinkedAccountRequest): Promise<void> {
+  return apiClient.post(`/users/me/linked-accounts/${encodeURIComponent(provider)}/sync`, dto).then(() => undefined)
 }
 
 // ── All managed users – unified CRUD (ADMIN only) ────────────

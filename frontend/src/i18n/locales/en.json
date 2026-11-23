@@ -248,6 +248,28 @@
     "save_success": "Profile updated successfully",
     "password_success": "Password changed successfully"
   },
+  "linked_accounts": {
+    "title": "Linked accounts",
+    "username": "Username",
+    "open": "Open {provider}",
+    "sync": "Sync",
+    "sync_title": "Sync account",
+    "sync_help": "Enter your ReMaKET password. {provider} will use the same one.",
+    "sync_password": "ReMaKET password",
+    "sync_started": "Syncing your account. It will take a few seconds.",
+    "password_note": "Sign in with your ReMaKET username and password.",
+    "status": {
+      "linked": "Linked",
+      "needs_password": "Pending",
+      "error": "Error",
+      "disabled": "Disabled",
+      "syncing": "Syncing…"
+    },
+    "hint": {
+      "needs_password": "Your account will be linked the next time you sign in, or right now with “Sync”.",
+      "error": "Your account could not be synced. Try again with “Sync”; if the problem persists, contact the administrators."
+    }
+  },
   "vm_access": {
     "open": "Open the machine",
     "open_teacher": "Open the student's machine",

@@ -26,6 +26,7 @@ from app.schemas.user import (
     UpdateManagedUserRequest,
     UpdateProfileRequest,
 )
+from app.services import linked_accounts
 from app.services.auth_service import hash_password, verify_password
 
 
@@ -80,6 +81,7 @@ def change_password(db: Session, user: User, dto: ChangePasswordRequest) -> None
     user.password_hash = hash_password(dto.new_password)
     user.must_change_password = False
     db.commit()
+    linked_accounts.queue_password(db, user, dto.new_password)
 
 
 def force_change_password(db: Session, user: User, new_password: str) -> None:
@@ -89,6 +91,7 @@ def force_change_password(db: Session, user: User, new_password: str) -> None:
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
     db.commit()
+    linked_accounts.queue_password(db, user, new_password)
 
 
 def list_users_by_role(db: Session, role: Role) -> list[ManagedUserResponse]:
@@ -119,6 +122,7 @@ def create_managed_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+    linked_accounts.queue_password(db, user, dto.password)
     return _to_managed_response(user)
 
 
@@ -152,6 +156,7 @@ def change_user_password(
     user.password_hash = hash_password(dto.new_password)
     user.must_change_password = dto.force_change_password
     db.commit()
+    linked_accounts.queue_password(db, user, dto.new_password)
 
 
 def delete_user(db: Session, user_id: str) -> None:
@@ -352,4 +357,5 @@ def reset_password_with_token(db: Session, raw_token: str, new_password: str) ->
     user.password_reset_token_hash = None
     user.password_reset_token_expires_at = None
     db.commit()
+    linked_accounts.queue_password(db, user, new_password)
 

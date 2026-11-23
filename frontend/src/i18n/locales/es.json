@@ -248,6 +248,28 @@
     "save_success": "Perfil actualizado correctamente",
     "password_success": "Contraseña cambiada correctamente"
   },
+  "linked_accounts": {
+    "title": "Cuentas vinculadas",
+    "username": "Usuario",
+    "open": "Abrir {provider}",
+    "sync": "Sincronizar",
+    "sync_title": "Sincronizar la cuenta",
+    "sync_help": "Escribe tu contraseña de ReMaKET. {provider} usará la misma.",
+    "sync_password": "Contraseña de ReMaKET",
+    "sync_started": "Sincronizando la cuenta. Tardará unos segundos.",
+    "password_note": "Entra con tu usuario y contraseña de ReMaKET.",
+    "status": {
+      "linked": "Vinculada",
+      "needs_password": "Pendiente",
+      "error": "Error",
+      "disabled": "Desactivada",
+      "syncing": "Sincronizando…"
+    },
+    "hint": {
+      "needs_password": "Tu cuenta se vinculará la próxima vez que inicies sesión, o ahora mismo con «Sincronizar».",
+      "error": "No se ha podido sincronizar la cuenta. Vuelve a intentarlo con «Sincronizar»; si el problema continúa, avisa a la administración."
+    }
+  },
   "vm_access": {
     "open": "Acceder a la máquina",
     "open_teacher": "Abrir la máquina del alumno",

@@ -18,7 +18,8 @@ from app.schemas.user import (
     UpdateManagedUserRequest,
     UpdateProfileRequest,
 )
-from app.services import user_service
+from app.schemas.linked_account import LinkedAccountResponse, SyncLinkedAccountRequest
+from app.services import linked_accounts, user_service
 
 router = APIRouter()
 
@@ -53,6 +54,26 @@ def force_change_password(
     db: Session = Depends(get_db),
 ) -> None:
     user_service.force_change_password(db, current_user, dto.new_password)
+
+
+@router.get("/me/linked-accounts", response_model=list[LinkedAccountResponse])
+def list_my_linked_accounts(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[LinkedAccountResponse]:
+    """Cuentas del usuario en sistemas externos (hoy, IsardVDI) y su estado."""
+    return linked_accounts.list_for_user(db, current_user)
+
+
+@router.post("/me/linked-accounts/{provider}/sync", status_code=202)
+def sync_my_linked_account(
+    provider: str,
+    dto: SyncLinkedAccountRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Vuelve a sincronizar la contraseña; tiene que ser la de Remaket."""
+    linked_accounts.sync_with_password(db, current_user, provider, dto.password)
 
 
 # ─── Admin endpoints ──────────────────────────────────────────────────────────

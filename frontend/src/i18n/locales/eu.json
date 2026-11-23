@@ -246,6 +246,28 @@
     "save_success": "Profila ondo eguneratu da",
     "password_success": "Pasahitza ondo aldatu da"
   },
+  "linked_accounts": {
+    "title": "Lotutako kontuak",
+    "username": "Erabiltzailea",
+    "open": "Ireki {provider}",
+    "sync": "Sinkronizatu",
+    "sync_title": "Kontua sinkronizatu",
+    "sync_help": "Idatzi zure ReMaKET pasahitza. {provider}-k bera erabiliko du.",
+    "sync_password": "ReMaKET pasahitza",
+    "sync_started": "Kontua sinkronizatzen. Segundo batzuk beharko ditu.",
+    "password_note": "Sartu zure ReMaKET erabiltzaile eta pasahitzarekin.",
+    "status": {
+      "linked": "Lotuta",
+      "needs_password": "Zain",
+      "error": "Errorea",
+      "disabled": "Desaktibatuta",
+      "syncing": "Sinkronizatzen…"
+    },
+    "hint": {
+      "needs_password": "Zure kontua saioa hasten duzun hurrengo aldian lotuko da, edo orain bertan «Sinkronizatu» sakatuta.",
+      "error": "Ezin izan da kontua sinkronizatu. Saiatu berriro «Sinkronizatu» sakatuta; arazoak jarraitzen badu, jakinarazi administrazioari."
+    }
+  },
   "vm_access": {
     "open": "Makinara sartu",
     "open_teacher": "Ikaslearen makina ireki",

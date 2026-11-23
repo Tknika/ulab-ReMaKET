@@ -621,6 +621,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/linked-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Linked Accounts
+         * @description Cuentas del usuario en sistemas externos (hoy, IsardVDI) y su estado.
+         */
+        get: operations["list_my_linked_accounts_users_me_linked_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/linked-accounts/{provider}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync My Linked Account
+         * @description Vuelve a sincronizar la contraseña; tiene que ser la de Remaket.
+         */
+        post: operations["sync_my_linked_account_users_me_linked_accounts__provider__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/me/password": {
         parameters: {
             query?: never;
@@ -1110,6 +1150,29 @@ export interface components {
          * @enum {string}
          */
         Language: "EU" | "ES" | "EN";
+        /**
+         * LinkedAccountResponse
+         * @description Cuenta del usuario en un sistema externo, tal como se muestra en el perfil.
+         */
+        LinkedAccountResponse: {
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Login Url */
+            login_url: string | null;
+            /** Provider */
+            provider: string;
+            status: components["schemas"]["LinkedAccountStatus"];
+            /** Syncing */
+            syncing: boolean;
+            /** Username */
+            username: string | null;
+        };
+        /**
+         * LinkedAccountStatus
+         * @description Estado de la cuenta de un usuario en un sistema externo (IsardVDI).
+         * @enum {string}
+         */
+        LinkedAccountStatus: "NEEDS_PASSWORD" | "LINKED" | "ERROR" | "DISABLED";
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -1601,6 +1664,14 @@ export interface components {
         SendVmEmailResponse: {
             /** Message */
             message: string;
+        };
+        /**
+         * SyncLinkedAccountRequest
+         * @description Contraseña de Remaket, para sincronizarla con la cuenta vinculada.
+         */
+        SyncLinkedAccountRequest: {
+            /** Password */
+            password: string;
         };
         /** TeacherReservationListItem */
         TeacherReservationListItem: {
@@ -3048,6 +3119,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_linked_accounts_users_me_linked_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedAccountResponse"][];
+                };
+            };
+        };
+    };
+    sync_my_linked_account_users_me_linked_accounts__provider__sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncLinkedAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
