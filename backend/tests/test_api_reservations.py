@@ -23,9 +23,7 @@ def _mockup_payload(name: str = "Maqueta Demo") -> dict:
                 "description": "Larga",
             }
         ],
-        "virtual_machine_url": None,
-        "vm_username": None,
-        "vm_password": None,
+        "isard_template_id": None,
         "is_published": True,
         "images": [{"url": "https://img.local/a.png", "alt_text": None, "position": 0}],
         "materials": [

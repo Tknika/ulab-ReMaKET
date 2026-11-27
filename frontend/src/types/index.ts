@@ -62,6 +62,12 @@ export type AdminMockupSummary = Schemas['AdminMockupSummary']
 export type ReservationByMockupRow = Schemas['ReservationByMockupRow']
 export type ReservationByCenterRow = Schemas['ReservationByCenterRow']
 export type AdminStatistics = Schemas['AdminStatisticsResponse']
+export type IsardTemplate = Schemas['IsardTemplateResponse']
+
+// Cuentas vinculadas (IsardVDI)
+export type LinkedAccount = Schemas['LinkedAccountResponse']
+export type LinkedAccountStatus = Schemas['LinkedAccountStatus']
+export type SyncLinkedAccountRequest = Schemas['SyncLinkedAccountRequest']
 
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']
@@ -76,4 +82,5 @@ export type ReservationSlotInfo = Schemas['ReservationSlotInfo']
 export type ReservationStudentInfo = Schemas['ReservationStudentInfo']
 export type ReservationListItem = Schemas['ReservationListItem']
 export type TeacherReservationListItem = Schemas['TeacherReservationListItem']
+export type ReservationVmInfo = Schemas['ReservationVmInfo']
 export type CreateReservationRequest = Schemas['CreateReservationRequest']

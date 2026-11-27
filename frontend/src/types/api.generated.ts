@@ -166,6 +166,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mockups/manage/isard-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Isard Templates
+         * @description Plantillas de IsardVDI del profesorado del centro, asignables a una maqueta.
+         *
+         *     Se declara antes que ``/manage/{mockup_id}`` para que no lo capture.
+         */
+        get: operations["list_isard_templates_mockups_manage_isard_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mockups/manage/{mockup_id}": {
         parameters: {
             query?: never;
@@ -593,6 +615,46 @@ export interface paths {
         put?: never;
         /** Force Change Password */
         post: operations["force_change_password_users_me_force_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/linked-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Linked Accounts
+         * @description Cuentas del usuario en sistemas externos (hoy, IsardVDI) y su estado.
+         */
+        get: operations["list_my_linked_accounts_users_me_linked_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/linked-accounts/{provider}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync My Linked Account
+         * @description Vuelve a sincronizar la contraseña; tiene que ser la de Remaket.
+         */
+        post: operations["sync_my_linked_account_users_me_linked_accounts__provider__sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1070,10 +1132,47 @@ export interface components {
             skipped_emails: string[];
         };
         /**
+         * IsardTemplateResponse
+         * @description Plantilla de IsardVDI ofrecida en el selector de una maqueta.
+         */
+        IsardTemplateResponse: {
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
+        };
+        /**
          * Language
          * @enum {string}
          */
         Language: "EU" | "ES" | "EN";
+        /**
+         * LinkedAccountResponse
+         * @description Cuenta del usuario en un sistema externo, tal como se muestra en el perfil.
+         */
+        LinkedAccountResponse: {
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Login Url */
+            login_url: string | null;
+            /** Provider */
+            provider: string;
+            status: components["schemas"]["LinkedAccountStatus"];
+            /** Syncing */
+            syncing: boolean;
+            /** Username */
+            username: string | null;
+        };
+        /**
+         * LinkedAccountStatus
+         * @description Estado de la cuenta de un usuario en un sistema externo (IsardVDI).
+         * @enum {string}
+         */
+        LinkedAccountStatus: "NEEDS_PASSWORD" | "LINKED" | "ERROR" | "DISABLED";
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -1131,6 +1230,10 @@ export interface components {
             images: components["schemas"]["MockupImageResponse"][];
             /** Is Published */
             is_published: boolean;
+            /** Isard Template Id */
+            isard_template_id: string | null;
+            /** Isard Template Name */
+            isard_template_name: string | null;
             /** Materials */
             materials: components["schemas"]["PublicMaterialResponse"][];
             /** Practices */
@@ -1145,12 +1248,6 @@ export interface components {
             training_center_name: string;
             /** Translations */
             translations: components["schemas"]["MockupTranslationResponse"][];
-            /** Virtual Machine Url */
-            virtual_machine_url: string | null;
-            /** Vm Password */
-            vm_password: string | null;
-            /** Vm Username */
-            vm_username: string | null;
         };
         /** ManagedMockupInput */
         ManagedMockupInput: {
@@ -1169,6 +1266,8 @@ export interface components {
              * @default false
              */
             is_published?: boolean;
+            /** Isard Template Id */
+            isard_template_id?: string | null;
             /**
              * Materials
              * @default []
@@ -1186,12 +1285,6 @@ export interface components {
             teaching_resources?: components["schemas"]["DocumentInput"][];
             /** Translations */
             translations: components["schemas"]["MockupTranslationInput"][];
-            /** Virtual Machine Url */
-            virtual_machine_url?: string | null;
-            /** Vm Password */
-            vm_password?: string | null;
-            /** Vm Username */
-            vm_username?: string | null;
         };
         /** ManagedMockupSummary */
         ManagedMockupSummary: {
@@ -1479,6 +1572,7 @@ export interface components {
             mockup: components["schemas"]["ReservationMockupInfo"];
             slot: components["schemas"]["ReservationSlotInfo"];
             status: components["schemas"]["ReservationStatus"];
+            vm: components["schemas"]["ReservationVmInfo"] | null;
         };
         /** ReservationMockupInfo */
         ReservationMockupInfo: {
@@ -1524,6 +1618,26 @@ export interface components {
             /** Training Center Name */
             training_center_name: string | null;
         };
+        /**
+         * ReservationVmInfo
+         * @description Máquina virtual de la reserva.
+         *
+         *     ``status``: ``scheduled`` (se preparará antes de la franja), ``preparing``,
+         *     ``waiting`` (lista, el acceso se abre en ``access_from``), ``ready`` (con
+         *     ``access_url``), ``failed`` o ``ended``. ``access_from`` nunca es una hora
+         *     pasada: si ya ha llegado, es ``None`` (el acceso se está abriendo).
+         */
+        ReservationVmInfo: {
+            /** Access From */
+            access_from: string | null;
+            /** Access Url */
+            access_url: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "preparing" | "waiting" | "ready" | "failed" | "ended";
+        };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
             /** New Password */
@@ -1551,6 +1665,14 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * SyncLinkedAccountRequest
+         * @description Contraseña de Remaket, para sincronizarla con la cuenta vinculada.
+         */
+        SyncLinkedAccountRequest: {
+            /** Password */
+            password: string;
+        };
         /** TeacherReservationListItem */
         TeacherReservationListItem: {
             /** Cancellation Reason */
@@ -1566,6 +1688,7 @@ export interface components {
             slot: components["schemas"]["ReservationSlotInfo"];
             status: components["schemas"]["ReservationStatus"];
             student: components["schemas"]["ReservationStudentInfo"];
+            vm: components["schemas"]["ReservationVmInfo"] | null;
         };
         /** UpdateManagedUserRequest */
         UpdateManagedUserRequest: {
@@ -1921,6 +2044,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedMockupDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_isard_templates_mockups_manage_isard_templates_get: {
+        parameters: {
+            query?: {
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsardTemplateResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -2965,6 +3119,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_linked_accounts_users_me_linked_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedAccountResponse"][];
+                };
+            };
+        };
+    };
+    sync_my_linked_account_users_me_linked_accounts__provider__sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncLinkedAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

@@ -218,6 +218,10 @@ VM_READY = {
             "Puedes consultar los materiales y la descripción de la maqueta en el enlace de información "
             "antes de comenzar la sesión."
         ),
+        "closing_note": (
+            "Al terminar la reserva la máquina se apagará y se eliminará: guarda tu trabajo antes. "
+            "Si nadie ha reservado la maqueta a continuación, dispondrás de unos minutos de margen."
+        ),
     },
     "EU": {
         "subject": "Remaket — Zure saioa «{mockup_name}» maketarako hasi berriko da",
@@ -236,6 +240,10 @@ VM_READY = {
         "footer_note": (
             "Saioa hasi aurretik maketaren materialak eta deskribapena kontsulta ditzakezu "
             "informazio-estekaren bidez."
+        ),
+        "closing_note": (
+            "Erreserba amaitzean makina itzali eta ezabatu egingo da: gorde zure lana aurretik. "
+            "Inork ez badu maketa jarraian erreserbatu, minutu batzuk gehiago izango dituzu."
         ),
     },
     "EN": {
@@ -256,9 +264,172 @@ VM_READY = {
             "You can check the materials and description of the mockup at the information link "
             "before starting the session."
         ),
+        "closing_note": (
+            "When the reservation ends the machine will be shut down and deleted: save your work "
+            "before then. If nobody has booked the mockup right after you, you'll have a few extra minutes."
+        ),
     },
 }
 
+
+# ─── Máquina virtual no disponible (alumno) ──────────────────────────────────
+
+VM_FAILED_STUDENT = {
+    "ES": {
+        "subject": "Remaket — No se ha podido preparar tu máquina para «{mockup_name}»",
+        "heading": "No se ha podido preparar tu máquina virtual",
+        "hello": "Hola <strong>{student_name}</strong>,",
+        "body": (
+            "Ha habido un problema técnico y no hemos podido preparar la máquina virtual de tu "
+            "reserva en <strong>{mockup_name}</strong>. El profesorado ya está avisado y se pondrá "
+            "en contacto contigo."
+        ),
+        "start": "Inicio",
+        "end": "Fin",
+    },
+    "EU": {
+        "subject": "Remaket — Ezin izan da zure makina prestatu «{mockup_name}» maketarako",
+        "heading": "Ezin izan da zure makina birtuala prestatu",
+        "hello": "Kaixo <strong>{student_name}</strong>,",
+        "body": (
+            "Arazo tekniko bat egon da eta ezin izan dugu <strong>{mockup_name}</strong> maketako "
+            "zure erreserbaren makina birtuala prestatu. Irakasleei abisatu zaie eta zurekin "
+            "harremanetan jarriko dira."
+        ),
+        "start": "Hasiera",
+        "end": "Amaiera",
+    },
+    "EN": {
+        "subject": "Remaket — We couldn't prepare your machine for «{mockup_name}»",
+        "heading": "We couldn't prepare your virtual machine",
+        "hello": "Hello <strong>{student_name}</strong>,",
+        "body": (
+            "A technical problem prevented us from preparing the virtual machine for your "
+            "reservation on <strong>{mockup_name}</strong>. The teaching staff have been notified "
+            "and will get in touch with you."
+        ),
+        "start": "Start",
+        "end": "End",
+    },
+}
+
+# ─── Incidencia con la máquina de una reserva (profesorado y administración) ──
+
+VM_PROBLEM_STAFF = {
+    "ES": {
+        "subject_failed": "Remaket — Fallo al preparar la máquina de una reserva en «{mockup_name}»",
+        "subject_undelivered": "Remaket — No se pudo enviar el acceso a una reserva en «{mockup_name}»",
+        "heading_failed": "No se ha podido preparar una máquina virtual",
+        "heading_undelivered": "No se ha podido enviar el acceso a una máquina virtual",
+        "hello": "Hola <strong>{name}</strong>,",
+        "body_failed": (
+            "La máquina virtual de esta reserva en <strong>{mockup_name}</strong> no se ha podido "
+            "preparar. Ya se ha avisado al alumno."
+        ),
+        "body_undelivered": (
+            "La máquina virtual de esta reserva en <strong>{mockup_name}</strong> está lista, pero "
+            "no se ha podido enviar el enlace de acceso al alumno."
+        ),
+        "student_label": "Alumno/a",
+        "email_label": "Email",
+        "start": "Inicio",
+        "end": "Fin",
+        "reason_label": "Detalle técnico",
+    },
+    "EU": {
+        "subject_failed": "Remaket — Errore bat erreserba baten makina prestatzean «{mockup_name}»",
+        "subject_undelivered": "Remaket — Ezin izan da erreserba baten sarbidea bidali «{mockup_name}»",
+        "heading_failed": "Ezin izan da makina birtual bat prestatu",
+        "heading_undelivered": "Ezin izan da makina birtual baten sarbidea bidali",
+        "hello": "Kaixo <strong>{name}</strong>,",
+        "body_failed": (
+            "<strong>{mockup_name}</strong> maketako erreserba honen makina birtuala ezin izan da "
+            "prestatu. Ikasleari abisatu zaio."
+        ),
+        "body_undelivered": (
+            "<strong>{mockup_name}</strong> maketako erreserba honen makina birtuala prest dago, "
+            "baina ezin izan zaio ikasleari sarbide-esteka bidali."
+        ),
+        "student_label": "Ikaslea",
+        "email_label": "Emaila",
+        "start": "Hasiera",
+        "end": "Amaiera",
+        "reason_label": "Xehetasun teknikoa",
+    },
+    "EN": {
+        "subject_failed": "Remaket — Failed to prepare the machine for a reservation on «{mockup_name}»",
+        "subject_undelivered": "Remaket — Couldn't send the access link for a reservation on «{mockup_name}»",
+        "heading_failed": "A virtual machine could not be prepared",
+        "heading_undelivered": "The access link to a virtual machine could not be sent",
+        "hello": "Hello <strong>{name}</strong>,",
+        "body_failed": (
+            "The virtual machine for this reservation on <strong>{mockup_name}</strong> could not "
+            "be prepared. The student has been notified."
+        ),
+        "body_undelivered": (
+            "The virtual machine for this reservation on <strong>{mockup_name}</strong> is ready, "
+            "but the access link could not be sent to the student."
+        ),
+        "student_label": "Student",
+        "email_label": "Email",
+        "start": "Start",
+        "end": "End",
+        "reason_label": "Technical detail",
+    },
+}
+
+# ─── IsardVDI no disponible / restablecido (administración) ──────────────────
+
+ISARD_STATUS_ADMIN = {
+    "ES": {
+        "subject_down": "Remaket — IsardVDI no está disponible",
+        "subject_up": "Remaket — IsardVDI vuelve a estar disponible",
+        "heading_down": "IsardVDI no está disponible",
+        "heading_up": "IsardVDI vuelve a estar disponible",
+        "hello": "Hola <strong>{name}</strong>,",
+        "body_down": (
+            "Remaket no puede comunicarse con IsardVDI desde {since}. Mientras dure la incidencia "
+            "no se prepararán ni se eliminarán máquinas virtuales."
+        ),
+        "body_up": (
+            "La comunicación con IsardVDI se ha restablecido (incidencia desde {since}). "
+            "Las máquinas pendientes se están preparando."
+        ),
+        "reason_label": "Último error",
+    },
+    "EU": {
+        "subject_down": "Remaket — IsardVDI ez dago erabilgarri",
+        "subject_up": "Remaket — IsardVDI berriro erabilgarri dago",
+        "heading_down": "IsardVDI ez dago erabilgarri",
+        "heading_up": "IsardVDI berriro erabilgarri dago",
+        "hello": "Kaixo <strong>{name}</strong>,",
+        "body_down": (
+            "Remaket ezin da IsardVDIrekin komunikatu {since}(e)tik. Gorabeherak irauten duen "
+            "bitartean ez da makina birtualik prestatuko ez ezabatuko."
+        ),
+        "body_up": (
+            "IsardVDIrekiko komunikazioa berreskuratu da ({since}(e)tik zegoen gorabehera). "
+            "Zain zeuden makinak prestatzen ari dira."
+        ),
+        "reason_label": "Azken errorea",
+    },
+    "EN": {
+        "subject_down": "Remaket — IsardVDI is unavailable",
+        "subject_up": "Remaket — IsardVDI is available again",
+        "heading_down": "IsardVDI is unavailable",
+        "heading_up": "IsardVDI is available again",
+        "hello": "Hello <strong>{name}</strong>,",
+        "body_down": (
+            "Remaket has been unable to reach IsardVDI since {since}. While the incident lasts, "
+            "no virtual machines will be prepared or deleted."
+        ),
+        "body_up": (
+            "Communication with IsardVDI has been restored (incident since {since}). "
+            "Pending machines are being prepared."
+        ),
+        "reason_label": "Last error",
+    },
+}
 
 def get_reservation_confirmation(locale: str) -> dict:
     return _t(RESERVATION_CONFIRMATION, locale)
@@ -282,3 +453,15 @@ def get_password_reset(locale: str) -> dict:
 
 def get_vm_ready(locale: str) -> dict:
     return _t(VM_READY, locale)
+
+
+def get_vm_failed_student(locale: str) -> dict:
+    return _t(VM_FAILED_STUDENT, locale)
+
+
+def get_vm_problem_staff(locale: str) -> dict:
+    return _t(VM_PROBLEM_STAFF, locale)
+
+
+def get_isard_status_admin(locale: str) -> dict:
+    return _t(ISARD_STATUS_ADMIN, locale)

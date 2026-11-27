@@ -43,9 +43,9 @@
           class="calendar-day w-full"
           :class="{
             'calendar-day--today': isToday(day),
-            'calendar-day--free': !isToday(day) && statusOfDay(day) === 'free',
-            'calendar-day--partial': !isToday(day) && statusOfDay(day) === 'partial',
-            'calendar-day--full': !isToday(day) && statusOfDay(day) === 'full',
+            'calendar-day--free': statusOfDay(day) === 'free',
+            'calendar-day--partial': statusOfDay(day) === 'partial',
+            'calendar-day--full': statusOfDay(day) === 'full',
           }"
           @click="toggleDay(day)"
         >

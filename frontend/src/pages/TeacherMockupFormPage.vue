@@ -75,17 +75,12 @@
         <!-- VM settings -->
         <div class="panel stack" style="gap: 1rem; padding: 1.5rem">
           <div class="form-grid">
-            <div class="stack" style="gap: 0.5rem">
-              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_url') }}</label>
-              <input v-model="form.virtual_machine_url" type="url" class="field" />
-            </div>
-            <div class="stack" style="gap: 0.5rem">
-              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_username') }}</label>
-              <input v-model="form.vm_username" type="text" class="field" />
-            </div>
-            <div class="stack" style="gap: 0.5rem; grid-column: 1 / -1">
-              <label class="text-sm font-medium" style="color: var(--muted)">{{ t('teacher_mockups.vm_password') }}</label>
-              <input v-model="form.vm_password" type="text" class="field" />
+            <div class="stack" style="grid-column: 1 / -1">
+              <TemplateSelect
+                :template-id="form.isard_template_id"
+                :template-name="form.isard_template_name"
+                @select="onTemplateSelect"
+              />
             </div>
             <div class="stack" style="gap: 0.5rem; grid-column: 1 / -1">
               <label class="flex items-center gap-2 cursor-pointer text-sm font-medium" style="color: var(--muted)">
@@ -192,8 +187,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/composables/useLocale'
 import { getManagedMockup, createMockup, updateMockup } from '@/api/mockups'
-import type { Language } from '@/types'
+import type { IsardTemplate, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import TemplateSelect from '@/components/TemplateSelect.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import ResourceTranslationsEditor, {
   type ResourceTranslation,
@@ -219,9 +215,8 @@ type MockupTr = { language: Language; name: string; short_description: string; d
 
 const emptyForm = () => ({
   translations: [] as MockupTr[],
-  virtual_machine_url: null as string | null,
-  vm_username: null as string | null,
-  vm_password: null as string | null,
+  isard_template_id: null as string | null,
+  isard_template_name: null as string | null,
   is_published: false,
   images: [] as { url: string; alt_text: string | null; position: number }[],
   materials: [] as { translations: ResourceTranslation[] }[],
@@ -243,9 +238,8 @@ onMounted(async () => {
     const detail = await getManagedMockup(mockupId.value!)
     form.value = {
       translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
-      virtual_machine_url: detail.virtual_machine_url,
-      vm_username: detail.vm_username,
-      vm_password: detail.vm_password,
+      isard_template_id: detail.isard_template_id,
+      isard_template_name: detail.isard_template_name,
       is_published: detail.is_published,
       images: detail.images.map((i) => ({ url: i.url, alt_text: i.alt_text, position: i.position })),
       materials: detail.materials.map((m) => ({
@@ -280,6 +274,11 @@ function addMockupTranslation() {
 }
 function removeMockupTranslation(ti: number) { if (form.value.translations.length > 1) form.value.translations.splice(ti, 1) }
 
+function onTemplateSelect(template: IsardTemplate | null) {
+  form.value.isard_template_id = template?.id ?? null
+  form.value.isard_template_name = template?.name ?? null
+}
+
 function addImage() { form.value.images.push({ url: '', alt_text: null, position: form.value.images.length }) }
 function removeImage(index: number) { form.value.images.splice(index, 1) }
 
@@ -288,9 +287,7 @@ function buildPayload() {
     translations: form.value.translations
       .filter((tr) => tr.name.trim())
       .map((tr) => ({ ...tr, name: tr.name.trim(), short_description: tr.short_description.trim(), description: tr.description.trim() })),
-    virtual_machine_url: form.value.virtual_machine_url?.trim() || null,
-    vm_username: form.value.vm_username?.trim() || null,
-    vm_password: form.value.vm_password?.trim() || null,
+    isard_template_id: form.value.isard_template_id?.trim() || null,
     is_published: form.value.is_published,
     images: form.value.images
       .filter((i) => i.url.trim().length > 0)

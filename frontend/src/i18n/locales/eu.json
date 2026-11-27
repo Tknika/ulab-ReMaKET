@@ -152,9 +152,14 @@
     "name": "Izena",
     "short_description": "Deskripzio laburra",
     "description": "Deskripzioa",
-    "vm_url": "Makina birtualaren URLa",
-    "vm_username": "VM erabiltzailea",
-    "vm_password": "VM pasahitza",
+    "isard_template": "IsardVDI txantiloia",
+    "template_placeholder": "Bilatu txantiloi bat izenez…",
+    "template_hint": "Zure ikastetxeko irakasleek IsardVDIn sortutako txantiloiak bakarrik agertzen dira; txantiloi berri batek minutu bat behar du agertzeko. Erreserba bakoitzak bere makina izango du, aukeratutako txantiloitik sortua.",
+    "template_clear": "Kendu txantiloia",
+    "template_loading": "Txantiloiak kargatzen…",
+    "template_no_results": "Ez dago bat datorren txantiloirik.",
+    "template_load_error": "Ezin izan dira txantiloiak kargatu.",
+    "template_retry": "Saiatu berriro",
     "images": "Irudiak",
     "add_image": "Irudia gehitu",
     "alt_text": "Testu alternatiboa",
@@ -240,6 +245,41 @@
     "password_changed": "Pasahitza eguneratu da",
     "save_success": "Profila ondo eguneratu da",
     "password_success": "Pasahitza ondo aldatu da"
+  },
+  "linked_accounts": {
+    "title": "Lotutako kontuak",
+    "username": "Erabiltzailea",
+    "open": "Ireki {provider}",
+    "sync": "Sinkronizatu",
+    "sync_title": "Kontua sinkronizatu",
+    "sync_help": "Idatzi zure ReMaKET pasahitza. {provider}-k bera erabiliko du.",
+    "sync_password": "ReMaKET pasahitza",
+    "sync_started": "Kontua sinkronizatzen. Segundo batzuk beharko ditu.",
+    "password_note": "Sartu zure ReMaKET erabiltzaile eta pasahitzarekin.",
+    "status": {
+      "linked": "Lotuta",
+      "needs_password": "Zain",
+      "error": "Errorea",
+      "disabled": "Desaktibatuta",
+      "syncing": "Sinkronizatzen…"
+    },
+    "hint": {
+      "needs_password": "Zure kontua saioa hasten duzun hurrengo aldian lotuko da, edo orain bertan «Sinkronizatu» sakatuta.",
+      "error": "Ezin izan da kontua sinkronizatu. Saiatu berriro «Sinkronizatu» sakatuta; arazoak jarraitzen badu, jakinarazi administrazioari."
+    }
+  },
+  "vm_access": {
+    "open": "Makinara sartu",
+    "open_teacher": "Ikaslearen makina ireki",
+    "scheduled": "Makina {time}(e)tatik aurrera erabilgarri",
+    "preparing": "Makina prestatzen ({time}(e)tan sarbidea)",
+    "waiting": "Makina prest: {time}(e)tatik aurrera sar zaitezke",
+    "failed": "Ezin izan da makina prestatu",
+    "scheduled_on_day": "Makina erabilgarri: {date}, {time}(e)tatik aurrera",
+    "preparing_on_day": "Makina prestatzen (sarbidea: {date}, {time})",
+    "waiting_on_day": "Makina prest: sarbidea {date}, {time}(e)tatik aurrera",
+    "preparing_now": "Makina prestatzen…",
+    "waiting_now": "Makinarako sarbidea irekitzen…"
   },
   "common": {
     "save": "Gorde",

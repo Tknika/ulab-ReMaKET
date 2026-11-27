@@ -7,11 +7,13 @@ import TeacherMockupFormPage from '@/pages/TeacherMockupFormPage.vue'
 const getManagedMockup = vi.fn()
 const updateMockup = vi.fn()
 const createMockup = vi.fn()
+const listIsardTemplates = vi.fn()
 
 vi.mock('@/api/mockups', () => ({
   getManagedMockup: (...a: unknown[]) => getManagedMockup(...a),
   updateMockup: (...a: unknown[]) => updateMockup(...a),
   createMockup: (...a: unknown[]) => createMockup(...a),
+  listIsardTemplates: (...a: unknown[]) => listIsardTemplates(...a),
 }))
 
 const detail = {
@@ -20,9 +22,8 @@ const detail = {
   translations: [
     { language: 'ES', name: 'Prueba', short_description: 's', description: 'd' },
   ],
-  virtual_machine_url: null,
-  vm_username: null,
-  vm_password: null,
+  isard_template_id: null,
+  isard_template_name: null,
   is_published: true,
   training_center_id: 'c1',
   training_center_name: 'Centro',
@@ -177,5 +178,69 @@ describe('TeacherMockupFormPage – guardar una práctica', () => {
     expect(updateMockup).toHaveBeenCalledTimes(1)
     const [, payload] = updateMockup.mock.calls[0]
     expect(payload.practices).toHaveLength(0)
+  })
+})
+
+describe('TeacherMockupFormPage – plantilla de IsardVDI', () => {
+  beforeEach(() => {
+    getManagedMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    updateMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    listIsardTemplates.mockReset().mockResolvedValue([])
+  })
+
+  async function submit(wrapper: Awaited<ReturnType<typeof mountPage>>) {
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    return updateMockup.mock.calls[0][1]
+  }
+
+  it('conserva la plantilla guardada y no envía el nombre', async () => {
+    getManagedMockup.mockResolvedValue({
+      ...structuredClone(detail),
+      isard_template_id: 't-plc',
+      isard_template_name: 'PLC Siemens',
+    })
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'TemplateSelect' })
+    expect((select.find('input').element as HTMLInputElement).value).toBe('PLC Siemens')
+
+    const payload = await submit(wrapper)
+    expect(payload.isard_template_id).toBe('t-plc')
+    expect(payload).not.toHaveProperty('isard_template_name')
+  })
+
+  it('envía el identificador de la plantilla elegida', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'TemplateSelect' }).vm.$emit('select', {
+      id: 't-cnc',
+      name: 'CNC Fanuc',
+      description: null,
+      owner: null,
+      group: null,
+    })
+    await flushPromises()
+
+    const payload = await submit(wrapper)
+    expect(payload.isard_template_id).toBe('t-cnc')
+    expect(payload).not.toHaveProperty('isard_template_name')
+  })
+
+  it('envía null al quitar la plantilla', async () => {
+    getManagedMockup.mockResolvedValue({
+      ...structuredClone(detail),
+      isard_template_id: 't-plc',
+      isard_template_name: 'PLC Siemens',
+    })
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'TemplateSelect' }).vm.$emit('select', null)
+    await flushPromises()
+
+    expect((await submit(wrapper)).isard_template_id).toBeNull()
   })
 })

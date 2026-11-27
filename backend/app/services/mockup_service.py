@@ -15,6 +15,7 @@ from app.models import (
     MockupResourceTranslation,
     MockupTranslation,
     Reservation,
+    TrainingCenter,
     User,
 )
 from app.models.enums import ResourceKind
@@ -42,6 +43,7 @@ from app.schemas.mockup import (
     PublicMockupListItem,
 )
 from app.models.enums import Language, ReservationStatus
+from app.services import isard_catalog
 
 
 def _pick_canonical_name(translations) -> str:
@@ -215,9 +217,8 @@ def _build_managed_detail(db: Session, m: Mockup) -> ManagedMockupDetail:
         id=m.id,
         slug=m.slug,
         translations=m.translations,
-        virtual_machine_url=m.virtual_machine_url,
-        vm_username=m.vm_username,
-        vm_password=m.vm_password,
+        isard_template_id=m.isard_template_id,
+        isard_template_name=m.isard_template_name,
         is_published=m.is_published,
         training_center_id=m.training_center_id,
         training_center_name=m.training_center.name,
@@ -278,16 +279,47 @@ def _sync_children(db: Session, mockup: Mockup, dto: ManagedMockupInput) -> None
                 )
 
 
-def create_mockup(db: Session, dto: ManagedMockupInput, teacher: User) -> ManagedMockupDetail:
+def _resolve_template(
+    db: Session,
+    dto: ManagedMockupInput,
+    center: TrainingCenter | None,
+    current_id: str | None,
+    current_name: str | None,
+) -> tuple[str | None, str | None]:
+    """Valida la plantilla elegida contra el catálogo del centro y obtiene su nombre.
+
+    El catálogo lo mantiene el worker; la API no habla con IsardVDI. Si la
+    plantilla no cambia se conserva aunque ya no esté en el catálogo, para que
+    editar otros campos de la maqueta no dependa de IsardVDI. El nombre lo fija
+    siempre el servidor, nunca el cliente.
+    """
+    wanted = dto.isard_template_id
+    if wanted is None:
+        return None, None
+    if wanted == current_id:
+        return current_id, current_name
+    template = isard_catalog.find_for_center(db, center, wanted)
+    if template is None:
+        raise ValidationError("La plantilla seleccionada no está disponible")
+    return template.id, template.name
+
+
+def create_mockup(
+    db: Session,
+    dto: ManagedMockupInput,
+    teacher: User,
+) -> ManagedMockupDetail:
+    template_id, template_name = _resolve_template(
+        db, dto, teacher.training_center, None, None
+    )
     canonical_name = _pick_canonical_name(dto.translations) if dto.translations else "maqueta"
     slug = _unique_slug(db, canonical_name)
     mockup = Mockup(
         id=str(uuid4()),
         name=canonical_name,
         slug=slug,
-        virtual_machine_url=dto.virtual_machine_url,
-        vm_username=dto.vm_username,
-        vm_password=dto.vm_password,
+        isard_template_id=template_id,
+        isard_template_name=template_name,
         is_published=dto.is_published,
         training_center_id=teacher.training_center_id,
         created_by_id=teacher.id,
@@ -302,14 +334,19 @@ def create_mockup(db: Session, dto: ManagedMockupInput, teacher: User) -> Manage
 
 
 def update_mockup(
-    db: Session, mockup_id: str, dto: ManagedMockupInput, teacher: User
+    db: Session,
+    mockup_id: str,
+    dto: ManagedMockupInput,
+    teacher: User,
 ) -> ManagedMockupDetail:
     mockup = _get_managed_or_403(db, mockup_id, teacher)
 
+    template_id, template_name = _resolve_template(
+        db, dto, mockup.training_center, mockup.isard_template_id, mockup.isard_template_name
+    )
     mockup.name = _pick_canonical_name(dto.translations) if dto.translations else mockup.name
-    mockup.virtual_machine_url = dto.virtual_machine_url
-    mockup.vm_username = dto.vm_username
-    mockup.vm_password = dto.vm_password
+    mockup.isard_template_id = template_id
+    mockup.isard_template_name = template_name
     mockup.is_published = dto.is_published
 
     _sync_children(db, mockup, dto)

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -39,6 +40,20 @@ class ReservationStudentInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ReservationVmInfo(BaseModel):
+    """Máquina virtual de la reserva.
+
+    ``status``: ``scheduled`` (se preparará antes de la franja), ``preparing``,
+    ``waiting`` (lista, el acceso se abre en ``access_from``), ``ready`` (con
+    ``access_url``), ``failed`` o ``ended``. ``access_from`` nunca es una hora
+    pasada: si ya ha llegado, es ``None`` (el acceso se está abriendo).
+    """
+
+    status: Literal["scheduled", "preparing", "waiting", "ready", "failed", "ended"]
+    access_url: str | None
+    access_from: datetime | None
+
+
 class ReservationListItem(BaseModel):
     id: str
     status: ReservationStatus
@@ -46,6 +61,8 @@ class ReservationListItem(BaseModel):
     created_at: datetime
     mockup: ReservationMockupInfo
     slot: ReservationSlotInfo
+    # Máquina de IsardVDI de la reserva (None si la maqueta no tiene plantilla).
+    vm: ReservationVmInfo | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -58,6 +75,7 @@ class TeacherReservationListItem(BaseModel):
     mockup: ReservationMockupInfo
     slot: ReservationSlotInfo
     student: ReservationStudentInfo
+    vm: ReservationVmInfo | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

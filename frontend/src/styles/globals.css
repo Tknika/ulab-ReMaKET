@@ -133,6 +133,18 @@ body {
   cursor: not-allowed;
 }
 
+/* Abrir o acceder a algo (p. ej. la máquina de una reserva): el color de la
+   marca se reserva para acciones principales y no debe parecer destructivo. */
+.button-access {
+  @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl cursor-pointer transition-all duration-200;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+}
+.button-access:hover {
+  filter: brightness(1.15);
+}
+
 .button-secondary {
   @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl cursor-pointer transition-all duration-200;
   background: transparent;
@@ -362,8 +374,9 @@ body {
 }
 
 .calendar-day--today {
+  /* Un borde, no un color: hoy también muestra si tiene huecos libres. */
   font-weight: 700;
-  color: var(--brand);
+  box-shadow: inset 0 0 0 2px var(--brand);
 }
 
 .calendar-day--selected {

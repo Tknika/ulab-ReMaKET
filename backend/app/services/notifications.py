@@ -6,12 +6,16 @@ está centralizado aquí, de modo que los services solo emiten el evento.
 """
 
 import logging
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
 from app.models import Reservation, User
-from app.queries import full_name, teachers_of_center
+from app.queries import active_admins, full_name, teachers_of_center
 from app.services.email_service import (
+    send_isard_status_email,
+    send_vm_failed_email,
+    send_vm_problem_staff_email,
     send_cancellation_notification_to_student,
     send_cancellation_notification_to_teachers,
     send_reservation_confirmation_email,
@@ -129,3 +133,93 @@ def notify_vm_ready(
         mockup_url=mockup_url,
         locale=student.locale.value,
     )
+
+
+# ── Máquinas virtuales de IsardVDI (worker) ──────────────────────────────────
+
+
+def send_vm_access(reservation: Reservation, vm_url: str, mockup_url: str) -> None:
+    """Envía al alumno el enlace de su máquina.
+
+    A diferencia del resto, propaga los errores: el worker reintenta el envío
+    y, si no lo consigue, avisa al profesorado y a la administración. El enlace
+    es una credencial: solo viaja en este correo y no se registra.
+    """
+    student = reservation.student
+    send_vm_ready_email(
+        to=student.email,
+        student_name=full_name(student),
+        mockup_name=reservation.mockup.name,
+        starts_at=reservation.slot.starts_at,
+        ends_at=reservation.slot.ends_at,
+        vm_url=vm_url,
+        mockup_url=mockup_url,
+        locale=student.locale.value,
+    )
+
+
+def _notify_staff(
+    db: Session, reservation: Reservation, kind: str, detail: str | None
+) -> None:
+    """Profesorado del centro de la maqueta (sin detalle técnico) y administración."""
+    student = reservation.student
+    common = {
+        "kind": kind,
+        "mockup_name": reservation.mockup.name,
+        "student_name": full_name(student),
+        "student_email": student.email,
+        "starts_at": reservation.slot.starts_at,
+        "ends_at": reservation.slot.ends_at,
+    }
+    recipients = [(t, None) for t in teachers_of_center(db, reservation.mockup.training_center_id)]
+    recipients += [(a, detail) for a in active_admins(db)]
+    for user, user_detail in recipients:
+        _safe_send(
+            f"incidencia VM ({kind})",
+            send_vm_problem_staff_email,
+            to=user.email,
+            name=full_name(user),
+            detail=user_detail,
+            locale=user.locale.value,
+            **common,
+        )
+
+
+def notify_vm_failed(db: Session, reservation: Reservation, detail: str | None) -> None:
+    """La máquina de una reserva no se pudo preparar: alumno, profesorado y administración."""
+    student = reservation.student
+    _safe_send(
+        "VM no disponible a alumno",
+        send_vm_failed_email,
+        to=student.email,
+        student_name=full_name(student),
+        mockup_name=reservation.mockup.name,
+        starts_at=reservation.slot.starts_at,
+        ends_at=reservation.slot.ends_at,
+        locale=student.locale.value,
+    )
+    _notify_staff(db, reservation, "failed", detail)
+
+
+def notify_vm_access_undelivered(
+    db: Session, reservation: Reservation, detail: str | None
+) -> None:
+    """La máquina está lista pero no se pudo enviar el acceso al alumno."""
+    _notify_staff(db, reservation, "undelivered", detail)
+
+
+def notify_isard_status(
+    db: Session, *, available: bool, since: datetime, detail: str | None = None
+) -> None:
+    """Avisa a la administración de una caída de IsardVDI o de su recuperación."""
+    for admin in active_admins(db):
+        _safe_send(
+            "estado de IsardVDI",
+            send_isard_status_email,
+            to=admin.email,
+            name=full_name(admin),
+            available=available,
+            since=since,
+            detail=detail,
+            locale=admin.locale.value,
+        )

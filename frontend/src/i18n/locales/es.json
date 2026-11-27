@@ -154,9 +154,14 @@
     "name": "Nombre",
     "short_description": "Descripción corta",
     "description": "Descripción",
-    "vm_url": "URL máquina virtual",
-    "vm_username": "Usuario VM",
-    "vm_password": "Contraseña VM",
+    "isard_template": "Plantilla de IsardVDI",
+    "template_placeholder": "Busca una plantilla por nombre…",
+    "template_hint": "Solo aparecen las plantillas creadas en IsardVDI por el profesorado de tu centro; una plantilla nueva tarda hasta un minuto en aparecer. Cada reserva dispondrá de su propia máquina creada a partir de la plantilla elegida.",
+    "template_clear": "Quitar la plantilla",
+    "template_loading": "Cargando plantillas…",
+    "template_no_results": "No hay plantillas que coincidan.",
+    "template_load_error": "No se pudieron cargar las plantillas.",
+    "template_retry": "Reintentar",
     "images": "Imágenes",
     "add_image": "Añadir imagen",
     "alt_text": "Texto alternativo",
@@ -242,6 +247,41 @@
     "password_changed": "Contraseña actualizada",
     "save_success": "Perfil actualizado correctamente",
     "password_success": "Contraseña cambiada correctamente"
+  },
+  "linked_accounts": {
+    "title": "Cuentas vinculadas",
+    "username": "Usuario",
+    "open": "Abrir {provider}",
+    "sync": "Sincronizar",
+    "sync_title": "Sincronizar la cuenta",
+    "sync_help": "Escribe tu contraseña de ReMaKET. {provider} usará la misma.",
+    "sync_password": "Contraseña de ReMaKET",
+    "sync_started": "Sincronizando la cuenta. Tardará unos segundos.",
+    "password_note": "Entra con tu usuario y contraseña de ReMaKET.",
+    "status": {
+      "linked": "Vinculada",
+      "needs_password": "Pendiente",
+      "error": "Error",
+      "disabled": "Desactivada",
+      "syncing": "Sincronizando…"
+    },
+    "hint": {
+      "needs_password": "Tu cuenta se vinculará la próxima vez que inicies sesión, o ahora mismo con «Sincronizar».",
+      "error": "No se ha podido sincronizar la cuenta. Vuelve a intentarlo con «Sincronizar»; si el problema continúa, avisa a la administración."
+    }
+  },
+  "vm_access": {
+    "open": "Acceder a la máquina",
+    "open_teacher": "Abrir la máquina del alumno",
+    "scheduled": "Máquina disponible a partir de las {time}",
+    "preparing": "Preparando la máquina (acceso a las {time})",
+    "waiting": "Máquina lista: acceso a partir de las {time}",
+    "failed": "No se ha podido preparar la máquina",
+    "scheduled_on_day": "Máquina disponible el {date} a partir de las {time}",
+    "preparing_on_day": "Preparando la máquina (acceso el {date} a las {time})",
+    "waiting_on_day": "Máquina lista: acceso el {date} a partir de las {time}",
+    "preparing_now": "Preparando la máquina…",
+    "waiting_now": "Abriendo el acceso a la máquina…"
   },
   "common": {
     "save": "Guardar",

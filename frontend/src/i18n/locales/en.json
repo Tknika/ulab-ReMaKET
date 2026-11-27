@@ -154,9 +154,14 @@
     "name": "Name",
     "short_description": "Short description",
     "description": "Description",
-    "vm_url": "Virtual machine URL",
-    "vm_username": "VM username",
-    "vm_password": "VM password",
+    "isard_template": "IsardVDI template",
+    "template_placeholder": "Search a template by name…",
+    "template_hint": "Only templates created in IsardVDI by your centre's teachers are listed; a new template takes up to a minute to appear. Each reservation gets its own machine created from the chosen template.",
+    "template_clear": "Remove the template",
+    "template_loading": "Loading templates…",
+    "template_no_results": "No templates match.",
+    "template_load_error": "Templates could not be loaded.",
+    "template_retry": "Retry",
     "images": "Images",
     "add_image": "Add image",
     "alt_text": "Alt text",
@@ -242,6 +247,41 @@
     "password_changed": "Password updated",
     "save_success": "Profile updated successfully",
     "password_success": "Password changed successfully"
+  },
+  "linked_accounts": {
+    "title": "Linked accounts",
+    "username": "Username",
+    "open": "Open {provider}",
+    "sync": "Sync",
+    "sync_title": "Sync account",
+    "sync_help": "Enter your ReMaKET password. {provider} will use the same one.",
+    "sync_password": "ReMaKET password",
+    "sync_started": "Syncing your account. It will take a few seconds.",
+    "password_note": "Sign in with your ReMaKET username and password.",
+    "status": {
+      "linked": "Linked",
+      "needs_password": "Pending",
+      "error": "Error",
+      "disabled": "Disabled",
+      "syncing": "Syncing…"
+    },
+    "hint": {
+      "needs_password": "Your account will be linked the next time you sign in, or right now with “Sync”.",
+      "error": "Your account could not be synced. Try again with “Sync”; if the problem persists, contact the administrators."
+    }
+  },
+  "vm_access": {
+    "open": "Open the machine",
+    "open_teacher": "Open the student's machine",
+    "scheduled": "Machine available from {time}",
+    "preparing": "Preparing the machine (access at {time})",
+    "waiting": "Machine ready: access from {time}",
+    "failed": "The machine could not be prepared",
+    "scheduled_on_day": "Machine available on {date} from {time}",
+    "preparing_on_day": "Preparing the machine (access on {date} at {time})",
+    "waiting_on_day": "Machine ready: access on {date} from {time}",
+    "preparing_now": "Preparing the machine…",
+    "waiting_now": "Opening access to the machine…"
   },
   "common": {
     "save": "Save",

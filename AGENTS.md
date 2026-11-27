@@ -7,7 +7,7 @@ Proyecto con separación backend / frontend:
 - `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM, Alembic
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
-Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn) y `web` (Nginx).
+Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`) y `web` (Nginx).
 No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona y best-effort desde `app/services/notifications.py`.
 
 ## Code Style
@@ -30,7 +30,10 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 ## Conventions
 
 - Soporte multidioma obligatorio: euskera (eu), castellano (es), inglés (en). Toda cadena visible al usuario pasa por `src/i18n/locales/{eu,es,en}.json` mediante `const { t } = useI18n()`.
-- No exponer URL ni credenciales de la VM a alumnos fuera del flujo controlado de reserva y email (solo viajan por email, vía `app/services/notifications.py`).
+- Enlace de acceso a la VM: lo obtiene el worker cuando se abre el acceso del alumno y solo se entrega por dos vías: el correo (vía `app/services/notifications.py`) y el botón de la reserva en ReMaKET, que solo ven el alumno de la reserva y el profesorado del centro de la maqueta. Se guarda en `vm_deployments.access_url` solo mientras dura el acceso y se borra al cortarlo (a partir de ahí tampoco funcionaría: la máquina se oculta y se elimina).
+- Workers: uno por integración o tarea, en `app/workers/<nombre>.py` y con servicio `<nombre>-worker`; se nombran por el sistema con el que hablan o por lo que hacen, y cada uno carga solo sus credenciales.
+- IsardVDI: solo `isard-worker` habla con IsardVDI y solo él carga sus credenciales (`isard.env`). La API nunca construye un `IsardClient`: lee lo que el worker deja en la base de datos (p. ej. `isard_templates`, `linked_accounts`). El worker es Manager de la categoría de ReMaKET y mantiene sus grupos y cuentas (`app/services/isard_directory.py`); ReMaKET es la fuente de verdad.
+- Contraseñas: nunca se guardan en claro. Para sincronizarlas con IsardVDI, la API las cifra con la clave pública del worker (`app/sealing.py`, `linked_accounts.queue_password`) en los puntos donde las ve en claro; un flujo nuevo que fije contraseñas debe hacer lo mismo.
 - CORS configurado con `allow_origins=[settings.web_url]`; nunca `"*"` en producción.
 - Priorizar cambios pequeños, coherentes con el dominio y listos para Docker Compose.
 - Seed demo: admin@remaket.local, teacher@remaket.local, student@remaket.local / ChangeMe123!
@@ -57,7 +60,7 @@ make up     # storage-init + migrate + seed se ejecutan solos
 make smoke  # prueba de humo a través de nginx
 ```
 
-`docker-compose.yml` es el stack de producción (incluye los servicios de un solo uso `storage-init` y `migrate`). `compose.dev.yml` añade Mailpit (SMTP falso, UI en :8025) y `seed`; se usa con `make up` bajo el proyecto `remaket-dev` y nunca en producción. Un servicio nuevo que use la imagen del backend (p. ej. un worker) debe reutilizar el ancla `x-backend` y depender de `migrate` con `condition: service_completed_successfully`.
+`docker-compose.yml` es el stack de producción (incluye los servicios de un solo uso `storage-init` y `migrate`). `compose.dev.yml` añade Mailpit (SMTP falso, UI en :8025) y `seed`; se usa con `make up` bajo el proyecto `remaket-dev` y nunca en producción. Un servicio nuevo que use la imagen del backend (p. ej. un worker nuevo) debe reutilizar el ancla `x-backend` y depender de `migrate` con `condition: service_completed_successfully`.
 
 ## Calidad y CI
 

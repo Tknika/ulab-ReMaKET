@@ -30,6 +30,10 @@ BASE_URL = os.environ.get(
     "INTEGRATION_BASE_URL",
     f"http://127.0.0.1:{os.environ.get('WEB_BIND_PORT', '3003')}",
 )
+FAKE_ISARD_URL = os.environ.get(
+    "INTEGRATION_FAKE_ISARD_URL",
+    f"http://127.0.0.1:{os.environ.get('FAKE_ISARD_PORT', '8099')}",
+)
 MAILPIT_URL = os.environ.get(
     "INTEGRATION_MAILPIT_URL",
     f"http://127.0.0.1:{os.environ.get('MAILPIT_UI_PORT', '8025')}",
@@ -243,8 +247,9 @@ class World:
         capacity: int = 1,
         days: int = 3,
         allowed_center_ids: list[str] | None = None,
+        window: tuple[str, str] | None = None,
     ) -> dict:
-        starts_at, ends_at = future_window(days=days)
+        starts_at, ends_at = window or future_window(days=days)
         return expect(
             teacher.api.post(
                 f"/mockups/manage/{mockup_id}/slots",

@@ -7,6 +7,10 @@
 #   http://localhost:8025 sin entregarlos a nadie. La API se conecta a él en
 #   lugar de al relay SMTP real configurado en .env.
 # - seed: carga una vez los datos demo (usuarios admin/teacher/student).
+# - fake-isard: IsardVDI simulado (tests/integration/fake_isard.py). El worker se
+#   conecta a él como Manager, así que el ciclo completo funciona sin un IsardVDI
+#   real: grupos y cuentas del profesorado (con su contraseña), catálogo,
+#   creación de máquinas, correo con el enlace y corte del acceso.
 #
 # No se llama docker-compose.override.yml a propósito: Docker Compose carga ese
 # nombre automáticamente, también en el servidor de producción.
@@ -25,9 +29,48 @@ services:
       SMTP_USER: ""
       SMTP_PASS: ""
       SMTP_FROM: no-reply@remaket.local
+      ISARD_LOGIN_URL: http://127.0.0.1:${FAKE_ISARD_PORT:-8099}/login/form/remaket
     depends_on:
       mailpit:
         condition: service_healthy
+
+  isard-worker:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: no-reply@remaket.local
+      ISARD_ENABLED: "true"
+      ISARD_BASE_URL: http://fake-isard:8099
+      ISARD_USERNAME: remaket-dev
+      ISARD_PASSWORD: solo-para-el-simulador
+      ISARD_CATEGORY_ID: remaket
+      ISARD_PUBLIC_URL: http://127.0.0.1:${FAKE_ISARD_PORT:-8099}
+      ISARD_POLL_INTERVAL_SECONDS: 2
+      ISARD_CATALOG_INTERVAL_SECONDS: 3
+      ISARD_DIRECTORY_INTERVAL_SECONDS: 3
+    depends_on:
+      mailpit:
+        condition: service_healthy
+      fake-isard:
+        condition: service_healthy
+
+  fake-isard:
+    image: python:3.12.16-slim
+    restart: unless-stopped
+    command: python /fake_isard.py
+    environment:
+      FAKE_ISARD_PUBLIC_URL: http://127.0.0.1:${FAKE_ISARD_PORT:-8099}
+    volumes:
+      - ./tests/integration/fake_isard.py:/fake_isard.py:ro
+    ports:
+      - "127.0.0.1:${FAKE_ISARD_PORT:-8099}:8099"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   seed:
     extends:

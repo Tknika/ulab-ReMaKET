@@ -50,8 +50,9 @@
           {{ res.cancellation_reason }}
         </div>
 
-        <!-- Cancel button -->
-        <div v-if="res.status !== 'CANCELLED'" class="flex justify-end">
+        <!-- Machine access (to help the student) + cancel button -->
+        <div v-if="res.status !== 'CANCELLED'" class="flex flex-wrap items-center justify-end gap-3">
+          <VmAccess :vm="res.vm" for-teacher />
           <button
             class="button-danger text-xs px-3 py-1.5"
             @click="openCancelModal(res)"
@@ -102,6 +103,7 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TeacherReservationListItem, ReservationStatus } from '@/types'
 import { getTeacherReservations, teacherCancelReservation } from '@/api/reservations'
+import VmAccess from './VmAccess.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import ModalShell from '@/components/ModalShell.vue'
 import { formatMadridTime, formatMadridDateTime } from '@/utils/datetime'
