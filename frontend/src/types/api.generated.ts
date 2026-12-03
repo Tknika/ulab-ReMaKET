@@ -137,6 +137,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gateways */
+        get: operations["list_gateways_gateways_get"];
+        put?: never;
+        /** Create Gateway */
+        post: operations["create_gateway_gateways_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Center Gateways
+         * @description Gateways asignados al centro del profesor, con su estado y su maqueta.
+         */
+        get: operations["list_center_gateways_gateways_center_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/center/{gateway_id}/mockup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Center Gateway
+         * @description Asigna el gateway a una maqueta del centro (o lo deja libre con ``mockup_id`` nulo).
+         */
+        put: operations["assign_center_gateway_gateways_center__gateway_id__mockup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/enroll/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Enroll
+         * @description Script de alta para el gateway (lo descarga y lo ejecuta con ``/import``).
+         */
+        get: operations["enroll_gateways_enroll__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat
+         * @description Estado que envía el agente del gateway periódicamente.
+         */
+        post: operations["heartbeat_gateways_heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Gateway */
+        delete: operations["delete_gateway_gateways__gateway_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Gateway */
+        patch: operations["update_gateway_gateways__gateway_id__patch"];
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Enrollment
+         * @description Genera un código de alta nuevo (invalida el anterior si no se había usado).
+         */
+        post: operations["renew_enrollment_gateways__gateway_id__enrollment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/isard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Isard Setup
+         * @description Datos para crear la Remote VPN del gateway en IsardVDI y estado de la conexión.
+         */
+        get: operations["get_isard_setup_gateways__gateway_id__isard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/isard/vpn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Vpn Conf
+         * @description Guarda (cifrado) el .conf de la Remote VPN que ha creado un admin de IsardVDI.
+         */
+        put: operations["upload_vpn_conf_gateways__gateway_id__isard_vpn_put"];
+        post?: never;
+        /**
+         * Remove Vpn Conf
+         * @description Olvida el .conf (p. ej. si se ha borrado la Remote VPN en IsardVDI).
+         */
+        delete: operations["remove_vpn_conf_gateways__gateway_id__isard_vpn_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1010,6 +1190,26 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * CenterGatewayResponse
+         * @description Gateway del centro, con la maqueta a la que lo ha asignado el profesorado.
+         */
+        CenterGatewayResponse: {
+            connection: components["schemas"]["GatewayConnection"];
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Mockup Id */
+            mockup_id: string | null;
+            /** Mockup Name */
+            mockup_name: string | null;
+            /** Name */
+            name: string;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -1148,6 +1348,202 @@ export interface components {
             /** Email */
             email: string;
         };
+        /**
+         * GatewayAssignment
+         * @description Maqueta del centro a la que se asigna el gateway (nula: sin asignar).
+         */
+        GatewayAssignment: {
+            /** Mockup Id */
+            mockup_id?: string | null;
+        };
+        /**
+         * GatewayConnection
+         * @description Conexión del gateway con ReMaKET, según sus heartbeats.
+         * @enum {string}
+         */
+        GatewayConnection: "PENDING" | "ONLINE" | "OFFLINE";
+        /**
+         * GatewayEnrollmentResponse
+         * @description Código de alta recién generado. Solo se muestra una vez.
+         */
+        GatewayEnrollmentResponse: {
+            /** Command */
+            command: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            gateway: components["schemas"]["GatewayResponse"];
+        };
+        /**
+         * GatewayHeartbeat
+         * @description Estado que envía el agente del gateway (claves con guiones, al estilo RouterOS).
+         */
+        GatewayHeartbeat: {
+            /** Agent-Version */
+            "agent-version"?: number | null;
+            /** Cpu-Load */
+            "cpu-load"?: number | null;
+            /** Free-Memory */
+            "free-memory"?: number | null;
+            /**
+             * Model
+             * @default
+             */
+            model?: string;
+            /**
+             * Serial
+             * @default
+             */
+            serial?: string;
+            /** Uptime */
+            uptime?: number | null;
+            /**
+             * Version
+             * @default
+             */
+            version?: string;
+            /**
+             * Wan-Address
+             * @default
+             */
+            "wan-address"?: string;
+            /** Wireguard */
+            wireguard?: components["schemas"]["WireguardPeerReport"][];
+        };
+        /** GatewayHeartbeatResponse */
+        GatewayHeartbeatResponse: {
+            /** Interval */
+            interval: number;
+        };
+        /**
+         * GatewayInput
+         * @description Lo que decide la administración: nombre y centro (la maqueta, el centro).
+         */
+        GatewayInput: {
+            /** Name */
+            name: string;
+            /** Training Center Id */
+            training_center_id?: string | null;
+        };
+        /**
+         * GatewayIsardSetup
+         * @description Lo que tiene que hacer un admin de IsardVDI para conectar el gateway, y su estado.
+         */
+        GatewayIsardSetup: {
+            /** Gateway Id */
+            gateway_id: string;
+            /** Gateway Name */
+            gateway_name: string;
+            /** Isard Group Name */
+            isard_group_name: string;
+            /** Isard Group Ready */
+            isard_group_ready: boolean;
+            /** Isard Synced */
+            isard_synced: boolean;
+            /** Published Subnet */
+            published_subnet: string;
+            /** Vpn Address */
+            vpn_address: string | null;
+            /** Vpn Configured */
+            vpn_configured: boolean;
+            /** Vpn Configured At */
+            vpn_configured_at: string | null;
+            /** Vpn Endpoint */
+            vpn_endpoint: string | null;
+            /** Vpn Name */
+            vpn_name: string;
+        };
+        /**
+         * GatewayResponse
+         * @description Todos los datos de un gateway, para la administración.
+         */
+        GatewayResponse: {
+            /** Agent Outdated */
+            agent_outdated: boolean;
+            /** Agent Version */
+            agent_version: number | null;
+            connection: components["schemas"]["GatewayConnection"];
+            /** Cpu Load */
+            cpu_load: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enrolled At */
+            enrolled_at: string | null;
+            /** Enrollment Expires At */
+            enrollment_expires_at: string | null;
+            /** Free Memory */
+            free_memory: number | null;
+            /** Id */
+            id: string;
+            /** Isard Synced */
+            isard_synced: boolean;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Mockup Id */
+            mockup_id: string | null;
+            /** Mockup Name */
+            mockup_name: string | null;
+            /** Model */
+            model: string | null;
+            /** Name */
+            name: string;
+            /** Published Subnet */
+            published_subnet: string | null;
+            /** Routeros Version */
+            routeros_version: string | null;
+            /** Serial */
+            serial: string | null;
+            /** Training Center Id */
+            training_center_id: string | null;
+            /** Training Center Name */
+            training_center_name: string | null;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+            /** Tunnel Peers */
+            tunnel_peers: number | null;
+            /** Uptime Seconds */
+            uptime_seconds: number | null;
+            /** Vpn Configured */
+            vpn_configured: boolean;
+            /** Wan Address */
+            wan_address: string | null;
+        };
+        /**
+         * GatewayStatusResponse
+         * @description Estado de un gateway, para el profesorado de su centro.
+         */
+        GatewayStatusResponse: {
+            connection: components["schemas"]["GatewayConnection"];
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Name */
+            name: string;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+        };
+        /**
+         * GatewayTunnel
+         * @description Túnel WireGuard del gateway hacia IsardVDI.
+         * @enum {string}
+         */
+        GatewayTunnel: "NOT_CONFIGURED" | "UP" | "DOWN" | "UNKNOWN";
+        /**
+         * GatewayVpnConfInput
+         * @description El .conf que descarga IsardVDI para la Remote VPN del gateway.
+         */
+        GatewayVpnConfInput: {
+            /** Conf */
+            conf: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1278,6 +1674,7 @@ export interface components {
             created_at: string;
             /** Examples */
             examples: components["schemas"]["DocumentItemResponse"][];
+            gateway: components["schemas"]["GatewayStatusResponse"] | null;
             /** Id */
             id: string;
             /** Images */
@@ -1310,6 +1707,8 @@ export interface components {
              * @default []
              */
             examples?: components["schemas"]["DocumentInput"][];
+            /** Gateway Id */
+            gateway_id?: string | null;
             /**
              * Images
              * @default []
@@ -1347,6 +1746,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            gateway: components["schemas"]["GatewayStatusResponse"] | null;
             /** Id */
             id: string;
             /** Image Url */
@@ -1792,6 +2192,16 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WireguardPeerReport */
+        WireguardPeerReport: {
+            /**
+             * Interface
+             * @default
+             */
+            interface?: string;
+            /** Last-Handshake */
+            "last-handshake"?: number | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1996,6 +2406,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_gateways_gateways_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"][];
+                };
+            };
+        };
+    };
+    create_gateway_gateways_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayEnrollmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_center_gateways_gateways_center_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CenterGatewayResponse"][];
+                };
+            };
+        };
+    };
+    assign_center_gateway_gateways_center__gateway_id__mockup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayAssignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CenterGatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enroll_gateways_enroll__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Script de RouterOS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    heartbeat_gateways_heartbeat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayHeartbeatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_gateway_gateways__gateway_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_gateway_gateways__gateway_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_enrollment_gateways__gateway_id__enrollment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayEnrollmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_isard_setup_gateways__gateway_id__isard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_vpn_conf_gateways__gateway_id__isard_vpn_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayVpnConfInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_vpn_conf_gateways__gateway_id__isard_vpn_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
                 };
             };
             /** @description Validation Error */

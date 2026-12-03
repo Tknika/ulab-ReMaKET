@@ -7,15 +7,16 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.integrations.isard import IsardRequestError, IsardSettings, IsardTemplate, IsardUnavailable
-from app.models import LinkedAccount, Mockup, PasswordOutbox, User
+from app.models import Gateway, LinkedAccount, Mockup, PasswordOutbox, User
 from app.models.enums import LinkedAccountStatus as L
 from app.models.enums import Role
 from app.sealing import generate_keypair, seal
-from app.services import linked_accounts
+from app.services import gateway_vpn, linked_accounts
 from app.services.isard_directory import (
     ADMINS_GID,
     Directory,
     center_gid,
+    directory_needs_attention,
     mockup_gid,
     mockup_username,
     sync_directory,
@@ -367,3 +368,128 @@ class TestAttention:
         ana = world.teacher()
         world.password(ana)
         assert directory.needs_attention() is True
+
+
+class TestGatewayGroups:
+    """Grupo de IsardVDI por gateway, con el usuario de su maqueta como grupo secundario."""
+
+    def _mockup(self, world: World, slug: str, template: str | None = "tpl-1") -> Mockup:
+        teacher = world.teacher(email=f"{slug}@usurbil.eus")
+        mockup = Mockup(id=str(uuid4()), name=slug.upper(), slug=slug, training_center_id=world.center.id,
+                        created_by_id=teacher.id, isard_template_id=template)
+        world.db.add(mockup)
+        world.db.commit()
+        return mockup
+
+    def _gateway(self, world: World, mockup: Mockup | None, name: str = "hex-01") -> Gateway:
+        gateway = Gateway(name=name, training_center_id=world.center.id,
+                          mockup_id=mockup.id if mockup else None)
+        world.db.add(gateway)
+        world.db.commit()
+        return gateway
+
+    def _group(self, world: World, gateway: Gateway):
+        return world.isard.group(gateway_vpn.isard_group_gid(gateway.id))
+
+    def test_el_usuario_de_la_maqueta_entra_en_el_grupo_del_gateway(self, world: World) -> None:
+        mockup = self._mockup(world, "plc")
+        gateway = self._gateway(world, mockup)
+        world.run(full=False)  # basta la pasada rápida
+        group = self._group(world, gateway)
+        assert group.name == "Gateway hex-01"
+        assert world.isard.members(group.id) == ["plc"]
+        world.db.refresh(gateway)
+        assert gateway.isard_group_id == group.id
+        assert gateway_vpn.isard_synced(gateway)
+        # Ya no queda nada urgente: no se repite en cada vuelta.
+        assert not directory_needs_attention(world.db, world.isard, world.settings, NOW)
+        calls = world.isard.count("add_secondary_group")
+        world.run(full=False)
+        assert world.isard.count("add_secondary_group") == calls
+
+    def test_al_reasignar_el_gateway_cambia_el_miembro(self, world: World) -> None:
+        plc, robot = self._mockup(world, "plc"), self._mockup(world, "robot")
+        gateway = self._gateway(world, plc)
+        world.run(full=False)
+        gateway.mockup_id = robot.id
+        world.db.commit()
+        assert directory_needs_attention(world.db, world.isard, world.settings, NOW)
+
+        world.run(full=False)
+        assert world.isard.members(self._group(world, gateway).id) == ["robot"]
+
+    def test_al_liberar_el_gateway_el_grupo_queda_vacio(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "plc"))
+        world.run(full=False)
+        gateway.mockup_id = None
+        world.db.commit()
+        world.run(full=False)
+        assert world.isard.members(self._group(world, gateway).id) == []
+        world.db.refresh(gateway)
+        assert gateway.isard_member_id is None and gateway_vpn.isard_synced(gateway)
+
+    def test_gateway_sin_maqueta_tiene_grupo_vacio(self, world: World) -> None:
+        gateway = self._gateway(world, None)
+        world.run(full=False)
+        assert world.isard.members(self._group(world, gateway).id) == []
+
+    def test_maqueta_sin_plantilla_no_tiene_usuario_que_meter(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "sin-plantilla", template=None))
+        world.run(full=False)
+        assert world.isard.members(self._group(world, gateway).id) == []
+        world.db.refresh(gateway)
+        assert gateway_vpn.isard_synced(gateway)
+
+    def test_quita_del_grupo_a_quien_no_debe_estar(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "plc"))
+        self._mockup(world, "otra")
+        world.run(full=False)
+        group = self._group(world, gateway)
+        # Alguien la añade a mano en IsardVDI: el repaso completo lo corrige.
+        world.isard.add_secondary_group(world.isard.user("otra").id, group.id)
+        world.run(full=True)
+        assert world.isard.members(group.id) == ["plc"]
+
+    def test_renombrar_el_gateway_renombra_el_grupo(self, world: World) -> None:
+        gateway = self._gateway(world, None)
+        world.run(full=True)
+        gateway.name = "hex-99"
+        world.db.commit()
+        world.run(full=True)
+        assert self._group(world, gateway).name == "Gateway hex-99"
+
+    def test_borrar_el_gateway_borra_su_grupo(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "plc"))
+        world.run(full=True)
+        gid = gateway_vpn.isard_group_gid(gateway.id)
+        group_id = world.isard.group(gid).id
+        world.db.delete(gateway)
+        world.db.commit()
+        world.run(full=True)
+        assert world.isard.group(gid) is None
+        # IsardVDI no quita el grupo borrado a quien lo tiene como secundario: lo hace ReMaKET.
+        assert group_id not in world.isard.user("plc").secondary_groups
+
+    def test_si_no_puede_quitar_el_grupo_secundario_no_lo_borra_aun(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "plc"))
+        world.run(full=True)
+        gid = gateway_vpn.isard_group_gid(gateway.id)
+        group_id = world.isard.group(gid).id
+        world.db.delete(gateway)
+        world.db.commit()
+        world.isard.failures["remove_secondary_group"] = [IsardRequestError(500, "boom")]
+        world.run(full=True)
+        assert world.isard.group(gid) is not None
+        world.run(full=True)
+        assert world.isard.group(gid) is None
+        assert group_id not in world.isard.user("plc").secondary_groups
+
+    def test_un_fallo_de_isard_no_marca_el_gateway_como_sincronizado(self, world: World) -> None:
+        gateway = self._gateway(world, self._mockup(world, "plc"))
+        world.isard.failures["add_secondary_group"] = [IsardRequestError(500, "boom")]
+        world.run(full=False)
+        world.db.refresh(gateway)
+        assert not gateway_vpn.isard_synced(gateway)
+        world.run(full=False)
+        world.db.refresh(gateway)
+        assert gateway_vpn.isard_synced(gateway)

@@ -12,6 +12,7 @@ from app.routers import (
     mockups_router,
     reservations_router,
     server_hooks_router,
+    gateways_router,
     training_centers_router,
     uploads_router,
     users_router,
@@ -54,6 +55,7 @@ app.include_router(mockups_router,          prefix="/mockups",          tags=["m
 app.include_router(reservations_router,     prefix="/reservations",     tags=["reservations"])
 app.include_router(uploads_router,          prefix="/files",            tags=["files"])
 app.include_router(server_hooks_router,     prefix="/server",           tags=["server-hooks"])
+app.include_router(gateways_router,         prefix="/gateways",         tags=["gateways"])
 
 
 @app.get("/health", tags=["health"])

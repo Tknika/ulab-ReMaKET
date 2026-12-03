@@ -11,7 +11,7 @@ from app.integrations.isard import (
     IsardSettings,
     IsardUnavailable,
 )
-from app.models import AvailabilitySlot, Reservation, VmDeployment
+from app.models import AvailabilitySlot, Gateway, Reservation, VmDeployment
 from app.models.enums import DeploymentStatus as S
 from app.models.enums import ReservationStatus, Role
 from app.services import deployment_service, notifications
@@ -868,6 +868,38 @@ class TestMockupOwner:
         drive(db_session, isard, START - timedelta(minutes=14), 2)
         [machine] = isard.deployments.values()
         assert machine.owner_id == "usr-maqueta"
+
+    def test_espera_a_que_el_grupo_del_gateway_este_al_dia(
+        self, lab: Lab, isard: FakeIsard, db_session: Session
+    ) -> None:
+        # IsardVDI aplica el permiso de la VPN al arrancar la máquina: sin él, la
+        # máquina no llegaría a la maqueta en toda la sesión.
+        gateway = Gateway(name="hex-01", mockup_id=lab.mockup.id)
+        db_session.add(gateway)
+        db_session.commit()
+        reservation = lab.reserve(lab.alice)
+        run_cycle(db_session, isard, SETTINGS, START - timedelta(minutes=14))
+        dep = lab.deployment(reservation)
+        assert dep.status == S.PENDING and "gateway" in dep.last_error
+        assert isard.deployments == {}
+
+        gateway.isard_group_id = "grp-1"
+        gateway.isard_member_id = "usr-maqueta"  # el directorio lo pone al día
+        db_session.commit()
+        drive(db_session, isard, START - timedelta(minutes=13), 6)
+        assert lab.deployment(reservation).status == S.READY
+
+    def test_sin_el_grupo_del_gateway_al_dia_crea_la_maquina_al_empezar(
+        self, lab: Lab, isard: FakeIsard, db_session: Session
+    ) -> None:
+        db_session.add(Gateway(name="hex-01", mockup_id=lab.mockup.id))
+        db_session.commit()
+        reservation = lab.reserve(lab.alice)
+        drive(db_session, isard, START - timedelta(minutes=14), 3)
+        assert isard.deployments == {}
+        # Al empezar la franja, mejor la máquina sin acceso a la maqueta que sin máquina.
+        drive(db_session, isard, START, 6)
+        assert lab.deployment(reservation).status == S.READY
 
     def test_sin_usuario_de_maqueta_espera_y_luego_crea(
         self, lab: Lab, isard: FakeIsard, db_session: Session

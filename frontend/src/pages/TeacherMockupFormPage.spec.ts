@@ -8,6 +8,11 @@ const getManagedMockup = vi.fn()
 const updateMockup = vi.fn()
 const createMockup = vi.fn()
 const listIsardTemplates = vi.fn()
+const listCenterGateways = vi.fn()
+
+vi.mock('@/api/gateways', () => ({
+  listCenterGateways: (...a: unknown[]) => listCenterGateways(...a),
+}))
 
 vi.mock('@/api/mockups', () => ({
   getManagedMockup: (...a: unknown[]) => getManagedMockup(...a),
@@ -60,6 +65,7 @@ describe('TeacherMockupFormPage – guardar una práctica', () => {
     getManagedMockup.mockReset().mockResolvedValue(structuredClone(detail))
     updateMockup.mockReset().mockResolvedValue(structuredClone(detail))
     createMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    listCenterGateways.mockReset().mockResolvedValue([])
   })
 
   it('envía la práctica recién añadida en el payload', async () => {
@@ -242,5 +248,38 @@ describe('TeacherMockupFormPage – plantilla de IsardVDI', () => {
     await flushPromises()
 
     expect((await submit(wrapper)).isard_template_id).toBeNull()
+  })
+})
+
+describe('TeacherMockupFormPage – gateway de la maqueta', () => {
+  const base = { tunnel: 'UP', last_seen_at: null, tunnel_handshake_at: null, connection: 'ONLINE' }
+
+  beforeEach(() => {
+    getManagedMockup.mockReset().mockResolvedValue({
+      ...structuredClone(detail),
+      gateway: { ...base, id: 'g1', name: 'hex-01' },
+    })
+    updateMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    listCenterGateways.mockReset().mockResolvedValue([
+      { ...base, id: 'g1', name: 'hex-01', mockup_id: 'm1', mockup_name: 'Prueba' },
+      { ...base, id: 'g2', name: 'hex-02', mockup_id: null, mockup_name: null },
+      { ...base, id: 'g3', name: 'hex-03', mockup_id: 'otra', mockup_name: 'Otra' },
+    ])
+  })
+
+  it('ofrece el gateway actual y los libres, y lo envía al guardar', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    const select = wrapper.get('#mockup-gateway')
+    const options = select.findAll('option').map((o) => o.attributes('value') ?? '')
+    expect(options.filter(Boolean)).toEqual(['g1', 'g2'])
+    expect((select.element as HTMLSelectElement).value).toBe('g1')
+
+    await select.setValue('g2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const [, payload] = updateMockup.mock.calls[0]
+    expect(payload.gateway_id).toBe('g2')
   })
 })

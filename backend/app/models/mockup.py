@@ -84,6 +84,10 @@ class Mockup(Base):
     reservations: Mapped[list["Reservation"]] = relationship(  # noqa: F821
         "Reservation", back_populates="mockup"
     )
+    # Gateway que conecta la maqueta con IsardVDI (si lo tiene).
+    gateway: Mapped["Gateway | None"] = relationship(  # noqa: F821
+        "Gateway", back_populates="mockup", uselist=False
+    )
 
     # ── Vistas por tipo sobre la tabla unificada de recursos ────────────────
     # Mantienen el contrato del API (materials/practices/examples/

@@ -38,7 +38,7 @@ from app.integrations.isard import (
 from app.models import AvailabilitySlot, Mockup, Reservation, VmDeployment
 from app.models.enums import DeploymentStatus as Status
 from app.models.enums import ReservationStatus
-from app.services import isard_catalog, notifications
+from app.services import gateway_vpn, isard_catalog, notifications
 from app.services.vm_schedule import Margins, access_from, access_until, aware
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,12 @@ class DeploymentError(IsardError):
     """Fallo no reintentable de la orquestación (p. ej. maqueta sin plantilla)."""
 
     retryable = False
+
+
+class GatewayAccessPending(IsardError):
+    """El grupo del gateway de la maqueta aún no está al día en IsardVDI (el permiso de su VPN)."""
+
+    retryable = True
 
 
 class MockupUserPending(IsardError):
@@ -283,6 +289,17 @@ class DeploymentCycle:
             raise DeploymentError("La maqueta no tiene plantilla de IsardVDI")
         if not mockup.isard_user_id:
             raise MockupUserPending("La maqueta todavía no tiene usuario en IsardVDI")
+        gateway = mockup.gateway
+        if gateway is not None and not gateway_vpn.isard_synced(gateway):
+            # IsardVDI aplica el permiso de la Remote VPN al arrancar la máquina: sin él, no
+            # llegaría a la maqueta en toda la sesión. Se espera a que el directorio ponga al
+            # día el grupo del gateway, pero no más allá del inicio de la franja.
+            if self.now < aware(reservation.slot.starts_at):
+                raise GatewayAccessPending("El grupo del gateway de la maqueta aún no está al día en IsardVDI")
+            logger.warning(
+                "Deployment %s: se crea sin el permiso del gateway %s (su grupo no está al día)",
+                dep.id, gateway.name,
+            )
 
         name = deployment_name(reservation.id)
         # Si un intento anterior creó la máquina pero no llegó a anotarlo, se reutiliza.

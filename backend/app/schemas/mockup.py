@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.enums import Language, MaterialType
 from app.schemas.availability_slot import AllowedCenterResponse
+from app.schemas.gateway import GatewayStatusResponse
 
 
 class MockupImageResponse(BaseModel):
@@ -190,6 +191,8 @@ class ManagedMockupSummary(BaseModel):
     image_url: str | None
     reservations_count: int
     created_at: datetime
+    # Gateway que conecta la maqueta con IsardVDI (nulo si no tiene).
+    gateway: GatewayStatusResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -210,6 +213,7 @@ class ManagedMockupDetail(BaseModel):
     teaching_resources: list[TeacherResourceResponse]
     availability_slots: list[ManagedAvailabilitySlotResponse]
     created_at: datetime
+    gateway: GatewayStatusResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -217,6 +221,8 @@ class ManagedMockupDetail(BaseModel):
 class ManagedMockupInput(BaseModel):
     translations: list[MockupTranslationInput]
     isard_template_id: str | None = Field(default=None, max_length=255)
+    # Gateway del centro que conecta la maqueta con IsardVDI (nulo: ninguno).
+    gateway_id: str | None = Field(default=None, max_length=64)
     is_published: bool = False
     images: list[MockupImageInput] = []
     materials: list[MaterialInput] = []

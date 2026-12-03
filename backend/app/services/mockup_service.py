@@ -43,7 +43,7 @@ from app.schemas.mockup import (
     PublicMockupListItem,
 )
 from app.models.enums import Language, ReservationStatus
-from app.services import isard_catalog
+from app.services import gateway_service, isard_catalog
 
 
 def _pick_canonical_name(translations) -> str:
@@ -157,7 +157,7 @@ def list_managed_mockups(db: Session, teacher: User) -> list[ManagedMockupSummar
     mockups = (
         db.query(Mockup)
         .filter(Mockup.training_center_id == teacher.training_center_id)
-        .options(*MOCKUP_EAGER_LIST)
+        .options(*MOCKUP_EAGER_LIST, selectinload(Mockup.gateway))
         .all()
     )
     counts = reservations_count_by_mockup(db, [m.id for m in mockups])
@@ -171,6 +171,7 @@ def list_managed_mockups(db: Session, teacher: User) -> list[ManagedMockupSummar
             image_url=first_image_url(m.images),
             reservations_count=counts.get(m.id, 0),
             created_at=m.created_at,
+            gateway=gateway_service.status_for_mockup(m),
         )
         for m in mockups
     ]
@@ -229,6 +230,7 @@ def _build_managed_detail(db: Session, m: Mockup) -> ManagedMockupDetail:
         teaching_resources=m.teaching_resources,
         availability_slots=slots,
         created_at=m.created_at,
+        gateway=gateway_service.status_for_mockup(m),
     )
 
 
@@ -328,6 +330,7 @@ def create_mockup(
     db.flush()
 
     _sync_children(db, mockup, dto)
+    gateway_service.set_mockup_gateway(db, mockup, dto.gateway_id)
     db.commit()
     db.refresh(mockup)
     return _build_managed_detail(db, mockup)
@@ -350,6 +353,7 @@ def update_mockup(
     mockup.is_published = dto.is_published
 
     _sync_children(db, mockup, dto)
+    gateway_service.set_mockup_gateway(db, mockup, dto.gateway_id)
     db.commit()
     db.refresh(mockup)
     return _build_managed_detail(db, mockup)

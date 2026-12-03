@@ -5,6 +5,7 @@ from app.routers.mockups import router as mockups_router
 from app.routers.reservations import router as reservations_router
 from app.routers.uploads import router as uploads_router
 from app.routers.server_hooks import router as server_hooks_router
+from app.routers.gateways import router as gateways_router
 
 __all__ = [
     "auth_router",
@@ -14,4 +15,5 @@ __all__ = [
     "reservations_router",
     "uploads_router",
     "server_hooks_router",
+    "gateways_router",
 ]

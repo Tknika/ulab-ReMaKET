@@ -13,7 +13,8 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 1. Gestiona centros formativos.
 2. Gestiona usuarios.
 3. Consulta el catálogo administrativo de maquetas y estadísticas.
-4. No puede crear, editar ni gestionar franjas de maquetas de profesor.
+4. Da de alta los gateways de las maquetas, los asigna a un centro y ve su estado (`docs/GATEWAYS.md`).
+5. No puede crear, editar ni gestionar franjas de maquetas de profesor.
 
 ### Profesor
 
@@ -22,6 +23,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 3. Sube imágenes y documentación PDF.
 4. Gestiona franjas horarias y cancelaciones.
 5. Gestiona alumnado e importación CSV y Excel.
+6. Ve los gateways de su centro y su estado, y asigna cada uno a una de sus maquetas.
 
 ### Alumno
 
@@ -192,6 +194,7 @@ Variables documentadas en `.env.example`:
 20. `GARAGE_CAPACITY`
 21. `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES`, `ISARD_MAX_CONCURRENT_VMS` (calendario y capacidad de las máquinas virtuales)
 22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)
+23. `GATEWAY_API_URL`, `GATEWAY_HEARTBEAT_SECONDS`, `GATEWAY_ENROLLMENT_HOURS`, `GATEWAY_PUBLISHED_POOL`, `GATEWAY_PUBLISHED_PREFIX`, `GATEWAY_SECRETS_KEY` (gateways de las maquetas, ver `docs/GATEWAYS.md`)
 
 Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME`,
 `ISARD_PASSWORD`, `ISARD_PASSWORD_PRIVATE_KEY`…) no van en `.env` sino en

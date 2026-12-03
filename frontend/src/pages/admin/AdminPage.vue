@@ -15,6 +15,10 @@
           <span class="eyebrow">{{ t('admin.mockups') }}</span>
           <p class="text-sm mt-1" style="color: var(--muted)">{{ t('admin.mockups_desc') }}</p>
         </RouterLink>
+        <RouterLink :to="`/${locale}/admin/gateways`" class="stat-card no-underline hover:shadow-xl transition-all duration-200">
+          <span class="eyebrow">{{ t('admin.gateways') }}</span>
+          <p class="text-sm mt-1" style="color: var(--muted)">{{ t('admin.gateways_desc') }}</p>
+        </RouterLink>
         <RouterLink :to="`/${locale}/admin/statistics`" class="stat-card no-underline hover:shadow-xl transition-all duration-200">
           <span class="eyebrow">{{ t('admin.statistics') }}</span>
           <p class="text-sm mt-1" style="color: var(--muted)">{{ t('admin.statistics_desc') }}</p>

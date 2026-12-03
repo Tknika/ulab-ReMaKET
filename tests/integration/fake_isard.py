@@ -142,7 +142,9 @@ class Handler(BaseHTTPRequestHandler):
                 if user is None:
                     return self._not_found()
                 group = _groups.get(user["group"], {})
-                return self._send(200, _public_user(user) | {"group_external_gid": group.get("external_gid")})
+                secondary = [_groups[g].get("external_gid") for g in user.get("secondary_groups", []) if g in _groups]
+                return self._send(200, _public_user(user) | {"group_external_gid": group.get("external_gid"),
+                                                             "secondary_external_gids": secondary})
         if not self._authorized():
             return None
         with _lock:
@@ -230,7 +232,8 @@ class Handler(BaseHTTPRequestHandler):
                 user_id = _new_id("usr")
                 _users[user_id] = {"id": user_id, "username": body["username"], "name": body.get("name", ""),
                                    "email": body.get("email", ""), "role": body["role"],
-                                   "group": body["group"], "active": True, "password": body["password"]}
+                                   "group": body["group"], "active": True, "password": body["password"],
+                                   "secondary_groups": []}
                 return self._send(200, _public_user(_users[user_id]))
             if path == "/api/v4/item/deployment":
                 template_id = body["desktops"][0]["template_id"]
@@ -253,6 +256,19 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path
         body = self._json()
         with _lock:
+            if m := re.fullmatch(r"/api/v4/admin/item/user/secondary-groups/(add|delete)", path):
+                for user_id in body["ids"]:
+                    if user_id not in _users:
+                        return self._not_found()
+                    current = _users[user_id].setdefault("secondary_groups", [])
+                    for group_id in body["secondary_groups"]:
+                        if group_id not in _groups:
+                            return self._not_found()
+                        if m.group(1) == "add" and group_id not in current:
+                            current.append(group_id)
+                        elif m.group(1) == "delete" and group_id in current:
+                            current.remove(group_id)
+                return self._send(204)
             if m := re.fullmatch(r"/api/v4/admin/item/user/([\w-]+)", path):
                 user = _users.get(m.group(1))
                 if user is None:

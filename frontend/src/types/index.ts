@@ -70,6 +70,17 @@ export type LinkedAccount = Schemas['LinkedAccountResponse']
 export type LinkedAccountStatus = Schemas['LinkedAccountStatus']
 export type SyncLinkedAccountRequest = Schemas['SyncLinkedAccountRequest']
 
+// Gateways de las maquetas
+export type Gateway = Schemas['GatewayResponse']
+export type CenterGateway = Schemas['CenterGatewayResponse']
+export type GatewayAssignment = Schemas['GatewayAssignment']
+export type GatewayStatus = Schemas['GatewayStatusResponse']
+export type GatewayConnection = Schemas['GatewayConnection']
+export type GatewayTunnel = Schemas['GatewayTunnel']
+export type GatewayEnrollment = Schemas['GatewayEnrollmentResponse']
+export type GatewayInput = Schemas['GatewayInput']
+export type GatewayIsardSetup = Schemas['GatewayIsardSetup']
+
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']
 export type BatchAvailabilityRequest = Schemas['BatchAvailabilityRequest']

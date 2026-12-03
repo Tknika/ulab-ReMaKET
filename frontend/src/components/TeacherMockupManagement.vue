@@ -30,6 +30,10 @@
           </span>
         </div>
         <p class="text-sm flex-1" style="color: var(--muted)">{{ pickTranslation(mockup.translations, currentLocale)?.short_description ?? '' }}</p>
+        <div v-if="mockup.gateway" class="flex items-center gap-2 flex-wrap text-xs" style="color: var(--muted)">
+          {{ t('gateways.label') }}
+          <GatewayStatusBadge :status="mockup.gateway" />
+        </div>
         <div class="flex gap-2 flex-wrap">
           <button class="button-secondary text-xs px-3 py-1.5" @click="editMockup(mockup.id)">
             {{ t('common.edit') }}
@@ -64,6 +68,7 @@ import { useLocale } from '@/composables/useLocale'
 import { listManagedMockups, deleteMockup } from '@/api/mockups'
 import type { ManagedMockupSummary } from '@/types'
 import LoadingSpinner from './LoadingSpinner.vue'
+import GatewayStatusBadge from './GatewayStatusBadge.vue'
 import { pickTranslation } from '@/utils/i18n'
 import { apiErrorMessage } from '@/utils/apiError'
 

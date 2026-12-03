@@ -74,6 +74,17 @@
         </div>
         <!-- VM settings -->
         <div class="panel stack" style="gap: 1rem; padding: 1.5rem">
+          <div class="field-row">
+            <label for="mockup-gateway" class="text-sm font-medium" style="color: var(--muted)">{{ t('gateways.mockup_gateway') }}</label>
+            <div class="flex items-center gap-3 flex-wrap">
+              <select id="mockup-gateway" v-model="gatewayId" class="field" style="max-width: 20rem">
+                <option :value="null">{{ t('gateways.no_gateway') }}</option>
+                <option v-for="g in assignableGateways" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+              <GatewayStatusBadge v-if="selectedGateway" :status="selectedGateway" />
+            </div>
+            <p class="text-xs" style="color: var(--muted)">{{ gatewayHelp }}</p>
+          </div>
           <div class="form-grid">
             <div class="stack" style="grid-column: 1 / -1">
               <TemplateSelect
@@ -187,9 +198,11 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/composables/useLocale'
 import { getManagedMockup, createMockup, updateMockup } from '@/api/mockups'
-import type { IsardTemplate, Language } from '@/types'
+import { listCenterGateways } from '@/api/gateways'
+import type { CenterGateway, IsardTemplate, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import TemplateSelect from '@/components/TemplateSelect.vue'
+import GatewayStatusBadge from '@/components/GatewayStatusBadge.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import ResourceTranslationsEditor, {
   type ResourceTranslation,
@@ -226,8 +239,27 @@ const emptyForm = () => ({
 })
 
 const form = ref(emptyForm())
+// Gateway que conecta la maqueta con IsardVDI: uno de los del centro que esté
+// libre (o el que ya tiene). Se guarda con el resto de la ficha.
+const centerGateways = ref<CenterGateway[]>([])
+const gatewayId = ref<string | null>(null)
+const assignableGateways = computed(() =>
+  centerGateways.value.filter((g) => !g.mockup_id || g.mockup_id === mockupId.value),
+)
+const selectedGateway = computed(() => centerGateways.value.find((g) => g.id === gatewayId.value) ?? null)
+const gatewayHelp = computed(() => {
+  const g = selectedGateway.value
+  if (!g) {
+    return assignableGateways.value.length ? t('gateways.mockup_gateway_hint') : t('gateways.no_free_gateways')
+  }
+  if (g.connection !== 'ONLINE') return t('gateways.teacher_help.offline')
+  return g.tunnel === 'UP' ? t('gateways.teacher_help.ok') : t('gateways.teacher_help.tunnel')
+})
 
 onMounted(async () => {
+  listCenterGateways()
+    .then((list) => (centerGateways.value = list))
+    .catch(() => (centerGateways.value = []))
   if (!isEdit.value) {
     // New mockup: start with one translation in the user's language
     form.value.translations.push({ language: (currentLocale.value.toUpperCase() as Language), name: '', short_description: '', description: '' })
@@ -236,6 +268,7 @@ onMounted(async () => {
   fetchLoading.value = true
   try {
     const detail = await getManagedMockup(mockupId.value!)
+    gatewayId.value = detail.gateway?.id ?? null
     form.value = {
       translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
       isard_template_id: detail.isard_template_id,
@@ -288,6 +321,7 @@ function buildPayload() {
       .filter((tr) => tr.name.trim())
       .map((tr) => ({ ...tr, name: tr.name.trim(), short_description: tr.short_description.trim(), description: tr.description.trim() })),
     isard_template_id: form.value.isard_template_id?.trim() || null,
+    gateway_id: gatewayId.value,
     is_published: form.value.is_published,
     images: form.value.images
       .filter((i) => i.url.trim().length > 0)

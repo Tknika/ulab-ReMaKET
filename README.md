@@ -93,6 +93,7 @@ Dependabot abre PRs de actualización de dependencias los días 1 y 15 de cada m
 
 1. [docs/APLICACION.md](docs/APLICACION.md)
 2. [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)
+3. [docs/GATEWAYS.md](docs/GATEWAYS.md): gateways (MikroTik) de las maquetas remotas
 
 ## Comandos útiles
 

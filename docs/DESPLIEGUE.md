@@ -128,6 +128,18 @@ Cuando se abre el acceso, el alumno recibe el enlace por correo y lo tiene adem�
 sudo docker compose logs -f isard-worker
 ```
 
+## Gateways de las maquetas
+
+Los gateways (MikroTik) de las maquetas remotas llaman a la API (`/api/gateways/*`) por HTTPS: no hace falta abrir ningún puerto nuevo, pero `WEB_URL` (o `GATEWAY_API_URL`, si los gateways deben usar otra URL) tiene que ser accesible desde la red de los centros y con un certificado que RouterOS reconozca (Let's Encrypt sirve). El alta y el funcionamiento están en `docs/GATEWAYS.md`.
+
+`GATEWAY_SECRETS_KEY` cifra los secretos de los gateways (la configuración WireGuard de su Remote VPN). `make env` la genera en instalaciones nuevas; en una existente hay que añadirla a `.env` a mano y reiniciar la API:
+
+```bash
+echo "GATEWAY_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> .env
+```
+
+Inclúyela en las copias de seguridad de los secretos: sin ella no se pueden descifrar las configuraciones guardadas y habría que volver a subir el `.conf` de cada gateway. `GATEWAY_PUBLISHED_POOL` debe quedar dentro de `WG_MAIN_NET` de IsardVDI y fuera de sus redes de usuarios, hipervisores y escritorios (con la configuración por defecto de IsardVDI, `10.3.0.0/16`).
+
 ## Nginx del host
 
 Ejemplo mínimo para un dominio único:
