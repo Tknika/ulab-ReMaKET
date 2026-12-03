@@ -79,6 +79,21 @@ def test_enrollment_stores_the_secret_apart_and_installs_the_agent() -> None:
     assert not PLACEHOLDER.search(script)
 
 
+def test_enrollment_runs_the_first_heartbeat_in_the_background() -> None:
+    # Si corriera en la sesión del terminal, el cambio de contraseña de admin que trae la
+    # configuración cerraría la sesión y mataría el agente a mitad de la aplicación.
+    script = routeros.render_enrollment(api_url="https://x/api", secret=SECRET, interval_seconds=60)
+    assert ':execute script="/system script run remaket-heartbeat"' in script
+    assert "\n/system script run remaket-heartbeat" not in script
+
+
+def test_the_agent_never_runs_twice_at_once() -> None:
+    agent = routeros.render_agent(api_url="https://x/api")
+    guard = ':if ([:len [/system script job find where script="remaket-heartbeat"]] > 1) do={ :return "" }'
+    first_command = next(line for line in agent.splitlines() if line and not line.startswith("#"))
+    assert first_command == guard
+
+
 def test_quote_escapes_routeros_specials() -> None:
     assert routeros.quote('a"b$c?d\\e\nf') == 'a\\"b\\$c\\?d\\\\e\\nf'
 

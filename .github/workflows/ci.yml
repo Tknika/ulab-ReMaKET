@@ -13,6 +13,10 @@
 #   stack       Levanta el stack completo con Docker Compose (make up), pasa la
 #               prueba de humo (make smoke) y los tests de integración
 #               (make test-integration), siempre a través de nginx.
+#   chr         Como stack, pero con un gateway de verdad: dos MikroTik virtuales
+#               (CHR) en QEMU, el gateway y un equipo de la maqueta en su LAN
+#               (make chr), y el test de punta a punta (make test-chr). Usa KVM
+#               si el runner lo tiene; si no, QEMU emula (más lento).
 
 name: CI
 
@@ -187,3 +191,70 @@ jobs:
         run: |
           make ps
           make logs FOLLOW=
+
+  chr:
+    name: Gateway · MikroTik CHR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Versión de RouterOS de los gateways virtuales (la imagen se guarda en caché).
+      CHR_VERSION: "7.25.2"
+      GATEWAY_HEARTBEAT_SECONDS: "10"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Instalar QEMU y habilitar KVM (si el runner lo tiene)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 > /dev/null
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            echo "KVM disponible"
+          else
+            echo "::notice::Sin KVM: QEMU emula los CHR (más lento)"
+          fi
+
+      - name: Imagen de CHR en caché
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/remaket/chr/chr.img
+          key: chr-${{ env.CHR_VERSION }}
+
+      - name: Generar .env para el gateway virtual
+        # Dentro de QEMU, 10.0.2.2 es el runner: por ahí llega el gateway a ReMaKET y entra
+        # el test en el gateway (su REST). Heartbeats cada 10 s para que vaya rápido.
+        run: |
+          make env
+          sed -i \
+            -e 's|^GATEWAY_API_URL=.*|GATEWAY_API_URL=http://10.0.2.2:3003/api|' \
+            -e "s|^GATEWAY_HEARTBEAT_SECONDS=.*|GATEWAY_HEARTBEAT_SECONDS=$GATEWAY_HEARTBEAT_SECONDS|" \
+            -e 's|^GATEWAY_MANAGEMENT_NETWORKS=.*|GATEWAY_MANAGEMENT_NETWORKS=10.0.2.2/32|' \
+            .env
+          grep '^GATEWAY_' .env | grep -v SECRETS
+
+      - name: Levantar el stack
+        run: make up
+
+      - name: Arrancar los gateways virtuales (gateway y equipo de la maqueta)
+        run: make chr
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: tests/integration/requirements.txt
+
+      - name: Test de punta a punta con el gateway virtual
+        run: |
+          python -m pip install -r tests/integration/requirements.txt
+          make test-chr PYTHON=python
+
+      - name: Estado, logs de los servicios y consola de los CHR
+        if: failure()
+        run: |
+          make ps
+          make logs FOLLOW=
+          tail -n 50 ~/.cache/remaket/chr/*.log || true

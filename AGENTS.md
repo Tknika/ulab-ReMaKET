@@ -77,6 +77,7 @@ make check-contract   # los tipos TS del frontend coinciden con el OpenAPI del b
 make ci               # todo lo anterior
 make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo…
 make test-integration # …y tests de integración contra ese stack
+make chr && make test-chr  # lo que hace el job `chr`: de punta a punta con MikroTik virtuales (ver docs/GATEWAYS.md)
 ```
 
 Reglas:

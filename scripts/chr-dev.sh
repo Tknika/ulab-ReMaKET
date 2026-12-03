@@ -24,7 +24,8 @@
 #
 # Variables: CHR_VERSION (por defecto, la estable actual), CHR_REST_PORT (8780),
 # CHR_PLC_REST_PORT (8781), CHR_LAN_PORT (12346), CHR_PASSWORD (contraseña de admin del
-# gateway; vacía por defecto), CHR_DIR (~/.cache/remaket/chr).
+# gateway; vacía por defecto), CHR_DIR (~/.cache/remaket/chr), CHR_KVM (0 para emular sin KVM,
+# mucho más lento; por defecto usa KVM si /dev/kvm es accesible).
 set -euo pipefail
 
 CHR_DIR="${CHR_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/remaket/chr}"
@@ -58,7 +59,7 @@ boot() {  # boot <nombre> <puerto REST> <netdev LAN> <MAC base>
   image
   [[ -f "$CHR_DIR/$name.img" ]] || cp "$CHR_DIR/chr.img" "$CHR_DIR/$name.img"
   local accel=(-accel tcg)
-  [[ -w /dev/kvm ]] && accel=(-enable-kvm)
+  [[ -w /dev/kvm && "${CHR_KVM:-1}" != 0 ]] && accel=(-enable-kvm)
   # ether1: red de usuario (gestión e Internet); ether2: LAN de la maqueta.
   qemu-system-x86_64 "${accel[@]}" -m 256 -smp 1 -display none -monitor none \
     -serial "file:$CHR_DIR/$name.log" -daemonize -pidfile "$(pidfile "$name")" \
@@ -66,7 +67,7 @@ boot() {  # boot <nombre> <puerto REST> <netdev LAN> <MAC base>
     -netdev "user,id=wan,hostfwd=tcp:127.0.0.1:$port-:80" -device "virtio-net-pci,netdev=wan,mac=${mac}01" \
     -netdev "socket,id=lan,$lan" -device "virtio-net-pci,netdev=lan,mac=${mac}02" 2>&1 | grep -v "svm" >&2 || true
   echo -n "Arrancando $name"
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 150); do
     if curl -fs -m 2 -u admin: -o /dev/null "http://127.0.0.1:$port/rest/system/resource"; then
       echo; echo "$name listo: REST en http://127.0.0.1:$port/rest"; return
     fi
@@ -79,8 +80,15 @@ run() {  # run <puerto REST> '<orden>'  (en el gateway, con CHR_PASSWORD)
   local body auth="admin:"
   [[ "$1" == "$CHR_REST_PORT" ]] && auth="admin:$CHR_PASSWORD"
   body="$(python3 -c 'import json,sys; print(json.dumps({"script": sys.argv[1], "as-string": ""}))' "$2")"
-  curl -fsS -u "$auth" -H 'content-type: application/json' -d "$body" "http://127.0.0.1:$1/rest/execute" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin).get("ret", ""))'
+  local out
+  out="$(curl -sS -u "$auth" -H 'content-type: application/json' -d "$body" "http://127.0.0.1:$1/rest/execute")"
+  # La orden de alta aplica ya la configuración, que cambia la contraseña de admin: RouterOS
+  # cierra la sesión que la ejecutaba. A partir de ahí, la contraseña va en CHR_PASSWORD.
+  if [[ "$out" == *"Session closed"* ]]; then
+    echo "Hecho. La contraseña de admin ha cambiado: es la que custodia ReMaKET (pásala en CHR_PASSWORD)."
+    return
+  fi
+  python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d.get("message") or d.get("detail")) if "error" in d else print(d.get("ret", ""))' <<<"$out"
 }
 
 stop() {

@@ -67,6 +67,16 @@ test-frontend:
 test-integration: ## Tests de integración contra el stack levantado (requiere `make up`)
 	cd $(BACKEND) && $(PYTHON) -m pytest -p no:asyncio -c ../tests/integration/pytest.ini ../tests/integration
 
+.PHONY: chr test-chr
+chr: ## Arranca de fábrica los MikroTik virtuales (gateway y equipo de la maqueta) para test-chr
+	scripts/chr-dev.sh reset
+	scripts/chr-dev.sh start
+	scripts/chr-dev.sh lan
+	scripts/chr-dev.sh plc
+
+test-chr: ## De punta a punta con los MikroTik virtuales (requiere `make chr` y el stack, ver tests/integration/test_chr.py)
+	cd $(BACKEND) && $(PYTHON) -m pytest -p no:asyncio -c ../tests/integration/pytest.ini ../tests/integration -m chr
+
 .PHONY: test-migrations
 test-migrations: ## Migraciones contra PostgreSQL real (usa Docker si no hay MIGRATIONS_DATABASE_URL)
 	PYTHON=$(PYTHON) scripts/check-migrations.sh

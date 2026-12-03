@@ -10,5 +10,7 @@
 /system script add name=remaket-secret policy=read comment="ReMaKET: no editar" source="{{SECRET}}"
 /system script add name=remaket-heartbeat policy=read,write,test,policy,sensitive,reboot comment="ReMaKET: no editar" source="{{AGENT_SOURCE}}"
 /system scheduler add name=remaket-heartbeat interval={{INTERVAL}}s start-time=startup comment="ReMaKET: no editar" on-event="/system script run remaket-heartbeat"
-/system script run remaket-heartbeat
+# En segundo plano: el primer heartbeat ya aplica la configuración, que cambia la contraseña de
+# admin, y RouterOS cierra la sesión desde la que se ha pegado la orden (y lo que se ejecute en ella).
+:execute script="/system script run remaket-heartbeat"
 :put "ReMaKET: gateway dado de alta"

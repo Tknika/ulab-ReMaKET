@@ -7,6 +7,11 @@ respuesta del heartbeat:
 - en cuanto aplica una configuración nueva;
 - cuando la administración lo pide (*Hacer una copia ahora*).
 
+Además, el agente lo envía justo antes y justo después de aplicar una
+configuración nueva: lo tocado a mano desde la copia anterior se compara antes
+de que la configuración lo mezcle, y lo que se toque después ya se compara con
+la copia de la configuración aplicada.
+
 El gateway lo envía a ``POST /gateways/backup``. Se guarda sin los scripts de
 ReMaKET y solo si la configuración ha cambiado. Se conservan las últimas
 ``GATEWAY_BACKUP_KEEP``.
@@ -69,8 +74,10 @@ def record(db: Session, gateway: Gateway, text: str, secret: str, now: datetime)
 
     applied = _aware(gateway.config_applied_at)
     applied_in_between = applied is not None and (checked is None or applied > checked)
+    changed = export.changed_sections(previous.content, content) if previous else None
     manual = (
         previous is not None
+        and bool(changed)  # solo cambió lo que RouterOS cambia por su cuenta: no es manual
         and not applied_in_between
         and previous.routeros_version == gateway.routeros_version
     )
@@ -81,7 +88,7 @@ def record(db: Session, gateway: Gateway, text: str, secret: str, now: datetime)
         digest=digest,
         content=content,
         manual_change=manual,
-        changed_sections=export.changed_sections(previous.content, content) if previous else None,
+        changed_sections=changed,
     )
     db.add(backup)
     db.flush()

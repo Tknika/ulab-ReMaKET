@@ -16,6 +16,10 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
+#: Secciones que RouterOS cambia por su cuenta (p. ej. la 7.25 añade la entrada por
+#: defecto de keymat-provider poco después de arrancar): se guardan en las copias,
+#: pero no cuentan como cambios.
+NOISY_SECTIONS = {"/system keymat-provider"}
 #: Secciones de las que se quitan las entradas de ReMaKET.
 _OWN_SECTIONS = {"/system script", "/system scheduler"}
 _OWN_PREFIX = "remaket-"
@@ -108,7 +112,7 @@ def digest(text: str) -> str:
 
 
 def changed_sections(old: str, new: str) -> list[str]:
-    """Secciones cuyo contenido cambia de una copia a otra, en orden."""
+    """Secciones cuyo contenido cambia de una copia a otra, en orden (sin las que cambia RouterOS)."""
     before, after = _entries(old), _entries(new)
     headers = list(dict.fromkeys([*before, *after]))
-    return [h for h in headers if before.get(h) != after.get(h)]
+    return [h for h in headers if before.get(h) != after.get(h) and h not in NOISY_SECTIONS]

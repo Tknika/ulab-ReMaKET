@@ -76,6 +76,10 @@ def test_the_digest_ignores_the_header_and_spots_changes() -> None:
     assert export.changed_sections(a, changed) == ["/ip address"]
     added = a + "/ip firewall filter\nadd action=accept chain=input\n"
     assert export.changed_sections(a, added) == ["/ip firewall filter"]
+    # Lo que RouterOS añade por su cuenta no cuenta.
+    noise = a + "/system keymat-provider\nadd disabled=yes name=default type=qkd\n"
+    assert export.digest(a) != export.digest(noise)
+    assert export.changed_sections(a, noise) == []
 
 
 # ── Con la API ────────────────────────────────────────────────────────────────
@@ -213,6 +217,38 @@ def test_changes_after_applying_a_config_or_upgrading_are_not_manual(
     assert [b["manual_change"] for b in _backups(client, gw)] == [False, False, False]
 
 
+def test_the_export_before_applying_a_config_separates_manual_changes(
+    client: TestClient, gw: dict, db_session: Session
+) -> None:
+    # El agente envía su /export justo antes de aplicar una configuración nueva: lo
+    # tocado a mano desde la última copia no se confunde con la configuración.
+    wanted = _beat(client, gw["secret"]).json()["config"]
+    text = EXPORT.format(secret=gw["secret"])
+    _send(client, gw, text)
+    _shift(db_session, gw, 60)
+    by_hand = text.replace("ether2", "ether3")
+    _send(client, gw, by_hand)  # antes de aplicar
+    client.post(
+        "/gateways/config/applied", json={"config": wanted}, headers={"Authorization": f"Bearer {gw['secret']}"}
+    )
+    _send(client, gw, by_hand.replace("192.168.0.254/24", "192.168.0.1/24"))  # después
+    after, before, first = _backups(client, gw)
+    assert (first["manual_change"], before["manual_change"], after["manual_change"]) == (False, True, False)
+    assert before["changed_sections"] == ["/interface bridge port"]
+
+
+def test_changes_routeros_makes_by_itself_are_not_manual(
+    client: TestClient, gw: dict, db_session: Session
+) -> None:
+    _beat(client, gw["secret"])
+    text = EXPORT.format(secret=gw["secret"])
+    _send(client, gw, text)
+    _shift(db_session, gw, 60)
+    _send(client, gw, text + "/system keymat-provider\nadd disabled=yes name=default type=qkd\n")
+    newest, _ = _backups(client, gw)
+    assert newest["manual_change"] is False and newest["changed_sections"] == []
+
+
 def test_only_the_latest_backups_are_kept(
     client: TestClient, gw: dict, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -242,6 +278,9 @@ def test_deleting_a_gateway_deletes_its_backups(client: TestClient, gw: dict, db
 def test_the_agent_sends_its_export() -> None:
     agent = routeros.render_agent(api_url="https://remaket.example/api")
     assert '/export file=remaket-export' in agent
+    # También justo antes y justo después de aplicar una configuración nueva.
+    assert "$backup api=$api auth=$auth\n$put \"remaket-pending\"" in agent
+    assert "aplicada\")\n  $backup api=$api auth=$auth\n" in agent
     assert '($api . "/gateways/backup")' in agent
     assert '"export"=$c' in agent
 

@@ -8,11 +8,28 @@
 #    Los ficheros van en flash/ si el equipo la tiene (hEX): fuera de ella están en RAM.
 # 3) Si ReMaKET le pide una acción (reiniciar, reintentar la configuración que falló, enviar su
 #    registro o una copia de su configuración), la ejecuta. Llega una vez, en la respuesta del heartbeat.
+# 4) Justo antes y justo después de aplicar una configuración nueva, envía su /export: así ReMaKET
+#    distingue los cambios hechos a mano de los de la configuración.
 # El estado se guarda en scripts remaket-*: secret, applied, pending, failed, error, devices.
+# Una sola ejecución a la vez (el alta y el scheduler pueden coincidir).
+:if ([:len [/system script job find where script="remaket-heartbeat"]] > 1) do={ :return "" }
 :local api "{{API_URL}}"
 :local st do={ :local v ""; :do { :set v [/system script get [find where name=$1] source] } on-error={}; :return $v }
 :local put do={ :if ([:len [/system script find where name=$1]] = 0) do={ /system script add name=$1 policy=read comment="ReMaKET: no editar" source=$2 } else={ /system script set [find where name=$1] source=$2 } }
 :local del do={ /system script remove [find where name=$1] }
+# Copia de la configuracion (/export no incluye contrasenas ni claves privadas).
+:local backup do={
+  :do {
+    /export file=remaket-export
+    :local f [/file find where name="remaket-export.rsc"]
+    :local c [/file get $f contents]
+    /file remove $f
+    /tool fetch{{FETCH_OPTIONS}} url=($api . "/gateways/backup") http-method=post http-header-field=$auth http-data=[:serialize to=json value={"export"=$c}] output=none
+  } on-error={
+    :log warning "remaket: no se ha podido enviar la copia de la configuracion a ReMaKET"
+    /file remove [find where name="remaket-export.rsc"]
+  }
+}
 :local secret [$st "remaket-secret"]
 :if ([:len $secret] = 0) do={ :log error "remaket: falta el secreto del gateway (repite el alta)"; :return "" }
 :local auth ("Authorization: Bearer " . $secret . ",Content-Type: application/json")
@@ -113,19 +130,7 @@
     /tool fetch{{FETCH_OPTIONS}} url=($api . "/gateways/log") http-method=post http-header-field=$auth http-data=[:serialize to=json value={"lines"=$lines}] output=none
   } on-error={ :log warning "remaket: no se ha podido enviar el registro a ReMaKET" }
 }
-:if ($act = "backup") do={
-  # Copia de la configuracion (/export no incluye contrasenas ni claves privadas).
-  :do {
-    /export file=remaket-export
-    :local f [/file find where name="remaket-export.rsc"]
-    :local c [/file get $f contents]
-    /file remove $f
-    /tool fetch{{FETCH_OPTIONS}} url=($api . "/gateways/backup") http-method=post http-header-field=$auth http-data=[:serialize to=json value={"export"=$c}] output=none
-  } on-error={
-    :log warning "remaket: no se ha podido enviar la copia de la configuracion a ReMaKET"
-    /file remove [find where name="remaket-export.rsc"]
-  }
-}
+:if ($act = "backup") do={ $backup api=$api auth=$auth }
 :local want ($d->"config")
 :if (([:typeof $want] != "str") or ($want = [$st "remaket-applied"]) or ($want = [$st "remaket-failed"])) do={ :return "" }
 :log info ("remaket: aplicando la configuracion " . $want)
@@ -136,6 +141,7 @@
   :return ""
 }
 :delay 1s
+$backup api=$api auth=$auth
 $put "remaket-pending" $want
 :local ok true
 :local why ""
@@ -151,6 +157,7 @@ $put "remaket-pending" $want
   $put "remaket-applied" $want
   $del "remaket-failed"
   :log info ("remaket: configuracion " . $want . " aplicada")
+  $backup api=$api auth=$auth
 } else={
   :log error ("remaket: configuracion " . $want . " no aplicada (" . $why . "); se vuelve a la anterior")
   $rollback good=$good

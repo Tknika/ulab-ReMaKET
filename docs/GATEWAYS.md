@@ -7,13 +7,18 @@ LAN de la maqueta con IsardVDI mediante una **Remote VPN** (WireGuard), y las
 máquinas de las reservas llegan por ella a la maqueta.
 
 Este documento recoge el diseño, las decisiones tomadas y su porqué, y cómo
-se trabaja con los gateways. Se actualiza junto con el código.
+se trabaja con los gateways. Se actualiza junto con el código. Para el día a
+día hay dos guías sin detalles técnicos: la de
+[aprovisionamiento](GUIA-GATEWAYS-APROVISIONAMIENTO.md), para la administración que
+prepara y atiende los gateways, y la del
+[profesorado](GUIA-GATEWAYS-PROFESORADO.md), para quien los conecta y los
+asigna en el centro.
 
 ## Estado
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 | Pruebas de laboratorio | Hechas con gateways virtuales (CHR) e IsardVDI 17.81; faltan las del hEX físico (ver [Pendiente de probar](#pendiente-de-probar)) |
+| 0 | Pruebas previas | Hechas con gateways virtuales (CHR), un hEX físico e IsardVDI 17.81 (ver [Pendiente de probar](#pendiente-de-probar)) |
 | 1 | Inventario de gateways, alta con código, heartbeats, asignación (centro → maqueta) y estado visible | **Implementada** |
 | 2 | Remote VPN de cada gateway (paso manual del admin de IsardVDI), subred publicada y grupo de IsardVDI por gateway | **Implementada** |
 | 3 | Configuración completa del gateway desde ReMaKET (túnel, NAT 1:1, cortafuegos), con vuelta atrás | **Implementada** (probada con CHR e IsardVDI real) |
@@ -23,6 +28,8 @@ se trabaja con los gateways. Se actualiza junto con el código.
 | 7 | Acciones remotas: reiniciar, reintentar la configuración y pedir el registro | **Implementadas** (probadas con CHR) |
 | 8 | Copias de la configuración y detección de cambios manuales | **Implementadas** (probadas con CHR) |
 | 9 | Endurecimiento: servicios y cortafuegos del gateway, límites de peticiones en nginx | **Implementado** (probado con CHR) |
+| 10 | Test de punta a punta con MikroTik virtuales (CHR), también en el CI | **Implementado** |
+| 11 | Guías para personas: aprovisionamiento y profesorado | **Hechas** |
 
 ## Arquitectura
 
@@ -39,7 +46,8 @@ se trabaja con los gateways. Se actualiza junto con el código.
   └──────┴───────────────┘                             └──────────────┘
 ```
 
-- **El gateway llama a ReMaKET; nunca al revés.** Cada minuto envía su estado
+- **El gateway llama a ReMaKET; nunca al revés.** Cada minuto (o el intervalo
+  que se le haya elegido, ver *Estado que se muestra*) envía su estado
   (`POST /api/gateways/heartbeat`) y recibe en la respuesta lo que tiene que
   cambiar: la versión de la configuración, los equipos a los que hacer ping y
   las acciones que pida la administración. No hay túnel de gestión, ni servidor
@@ -58,7 +66,7 @@ se trabaja con los gateways. Se actualiza junto con el código.
 ## Decisiones
 
 **La administración asigna el gateway a un centro; el centro, a una maqueta.**
-El gateway puede prepararse en el laboratorio sin que la maqueta exista todavía
+El gateway puede prepararse sin que la maqueta exista todavía
 y pasar después de una maqueta a otra dentro del mismo centro. El profesorado
 lo asigna desde *Gateways* (la lista del centro) o desde la ficha de la maqueta,
 que solo ofrece los gateways libres del centro. Reglas: una maqueta tiene como
@@ -108,12 +116,12 @@ en el centro si hace falta (ver [Contraseña de admin](#contraseña-de-admin)).
 ## Alta de un gateway
 
 Sin endpoints anónimos: el gateway demuestra quién es con un secreto que se
-establece en el laboratorio.
+establece durante el aprovisionamiento.
 
 1. La administración crea el gateway en ReMaKET (*Administración → Gateways*) y
    obtiene una orden con un **código de un solo uso** que caduca en
    `GATEWAY_ENROLLMENT_HOURS` (72 h por defecto). Solo se muestra una vez.
-2. En el laboratorio se conecta `ether1` del gateway a una red con Internet, se
+2. Durante el aprovisionamiento se conecta `ether1` del gateway a una red con Internet, se
    abre su terminal (WinBox o WebFig → *New Terminal*) y se pega la orden:
 
    ```
@@ -138,7 +146,7 @@ guarda el SHA-256. La orden de alta y el agente validan el
 certificado de ReMaKET (`check-certificate=yes`, porque RouterOS no lo hace por
 defecto; con su almacén de CA integrado, Let's Encrypt funciona sin configurar
 nada). Para eso el gateway tiene que estar en hora: la configuración activa
-NTP. Con una URL `http://` (solo el laboratorio) no hay nada que validar. El
+NTP. Con una URL `http://` (solo en desarrollo) no hay nada que validar. El
 secreto viaja en la cabecera `Authorization`. El secreto queda en el script del
 gateway, legible para quien sea admin del gateway: por eso la contraseña de
 `admin` la custodia ReMaKET y el acceso de gestión desde el túnel de IsardVDI está
@@ -355,9 +363,9 @@ a `POST /gateways/backup`.
   secciones que cambiaron, la lista de gateways muestra *Cambio manual sin revisar* y
   `gateway-monitor-worker` avisa por correo a la administración. La marca
   desaparece cuando alguien la da por revisada.
-  - Límite: un cambio manual que se hace justo antes de que ReMaKET aplique
-    una configuración, sin una copia en medio, se atribuye a esa
-    configuración.
+  - El agente también envía su `/export` justo antes y justo después de
+    aplicar una configuración nueva. Así, un cambio hecho a mano poco antes o
+    poco después no se atribuye a la configuración.
 - **En la ficha** *Gateways → Copias de la configuración*, cada copia se puede
   descargar (`.rsc`) y comparar con la anterior (diff).
 
@@ -424,7 +432,7 @@ un gateway no pudiera actualizarse así, la lista lo marca como *Agente antiguo*
 (su versión, `AGENT_VERSION`, es anterior a la actual) y basta con repetir el
 alta (*Nuevo código de alta*).
 
-### Comprobado en el laboratorio
+### Comprobado en pruebas
 
 Con `scripts/chr-dev.sh` (gateway CHR con un "PLC" CHR en su LAN, en
 `192.168.88.10` y sin puerta de enlace) y una Remote VPN real de un IsardVDI
@@ -505,6 +513,58 @@ QEMU:
 4. **Gestión cerrada desde la VM:** web, SSH y WinBox del gateway cerradas por
    su IP del túnel y por la publicada de su LAN; solo responde al ping.
 
+### Comprobado con un MikroTik físico
+
+Con un hEX (RB750Gr3, RouterOS 7.24.5) reseteado a su configuración de fábrica,
+contra ReMaKET en staging (HTTPS con Let's Encrypt) y un IsardVDI 17.81.10 de
+pruebas:
+
+1. **Alta:** `device-mode` `advanced` con `scheduler` y `fetch` (tras un reset
+   no se sabe si venía así: el reset no lo cambia). La orden pegada en el
+   terminal de WebFig valida el certificado, instala el agente y el gateway
+   informa de modelo, versión y número de serie.
+2. **Primera configuración contra la de fábrica real.** Destapó tres fallos que
+   el CHR, sin configuración de fábrica, no podía mostrar; los tres están
+   corregidos y `scripts/chr-dev.sh lan` reproduce ahora la configuración de
+   fábrica de un hEX:
+   - la red DHCP de fábrica (`192.168.88.0/24`) chocaba con la que añadía
+     ReMaKET (RouterOS no admite dos iguales); ahora se reutiliza;
+   - al fallar la primera configuración no había una anterior a la que volver;
+     ahora el agente deshace lo que añadió y reactiva lo de fábrica;
+   - en el hEX los ficheros fuera de `flash/` están en RAM; ahora el agente
+     guarda ahí su copia buena.
+3. **Actualización sin repetir el alta:** con el arreglo desplegado, el agente
+   antiguo aplicó la configuración nueva (con el agente nuevo dentro) al
+   cambiar su versión; la siguiente la aplicó el agente nuevo, con su copia en
+   `flash/`. La rotación de la contraseña custodiada se confirmó en un
+   heartbeat.
+4. **Remote VPN real:** subida en la ficha, el túnel hace handshake en segundos.
+   El `Endpoint` del `.conf` tiene que ser alcanzable por UDP desde la red del
+   gateway. Si el nombre del IsardVDI resuelve a un proxy inverso que solo
+   reenvía TCP, el `Endpoint` debe apuntar directamente a IsardVDI (su IP o un
+   nombre que llegue a él).
+5. **Reserva real:** con el gateway asignado a la maqueta de demo, el
+   `isard-worker` metió a su usuario de IsardVDI en el grupo del gateway; una
+   reserva del alumnado creó su VM, y desde dentro (agente de invitado) llegó
+   por ping al gateway (`10.3.0.1`) y a un equipo de su LAN por la IP publicada
+   (`10.3.0.199` → `192.168.88.199`). Web, SSH y WinBox del gateway, cerradas
+   desde la VM.
+6. **Cambio manual:** unas pruebas hechas a mano en el gateway antes de aplicar
+   la configuración quedaron marcadas como *cambio manual* (`/ip service`,
+   `/ip ssh`, NTP…), como debía ser.
+7. **Cambio del intervalo de heartbeat:** de 1 a 2 minutos, los heartbeats
+   llegaron a los 57, 124 y 119 s. RouterOS no reprograma la ejecución que ya
+   tenía pendiente al cambiar el `interval` del scheduler: el primero tras el
+   cambio llega aún al ritmo anterior. Por eso ReMaKET espera el mayor de los
+   dos intervalos hasta recibirlo; el gateway no llegó a pasar a *Sin conexión*.
+8. **hEX S nuevo, de fábrica:** informa del modelo `E60iUGS` (`hEX S`), trae
+   RouterOS 7.20.8 (*long-term*) y viene en `device-mode` `home`, con
+   `scheduler` y `fetch` desactivados: el alta se detendría. Con
+   `/system device-mode update mode=advanced` y un toque al botón *reset*
+   quedan permitidos (junto con lo demás del modo `advanced`; `container`,
+   `traffic-gen`, `install-any-version`, `partitions` y `routerboard` siguen
+   desactivados).
+
 ## Estado que se muestra
 
 El agente envía número de serie, modelo, versión de RouterOS, versión del
@@ -512,7 +572,17 @@ agente, tiempo encendido, CPU, memoria libre, IP en `ether1` y, por cada peer
 WireGuard, los segundos desde su último handshake.
 
 - **Conexión**: *Pendiente de alta*, *En línea* o *Sin conexión* (tres
-  heartbeats sin llegar, `GATEWAY_HEARTBEAT_SECONDS` × 3).
+  heartbeats sin llegar: tres veces su intervalo).
+
+El intervalo es `GATEWAY_HEARTBEAT_SECONDS` (60 s por defecto) salvo que la
+administración elija otro para ese gateway en *Editar gateway → Opciones
+avanzadas*: 30 s, 1, 2 o 5 minutos. Un intervalo mayor ahorra tráfico (p. ej.
+con datos móviles), pero los cambios, las acciones y la falta de conexión
+tardan más en notarse; uno menor agiliza el aprovisionamiento. El nuevo llega
+al gateway en la respuesta de su siguiente heartbeat, y el agente ajusta su
+scheduler. Como ese siguiente puede llegar aún con el intervalo anterior,
+ReMaKET espera el mayor de los dos hasta recibirlo
+(`gateways.heartbeat_expected_gap`): acortarlo no da falsos *Sin conexión*.
 - **Túnel con IsardVDI** (solo si está en línea): *conectado* si el handshake
   más reciente tiene menos de 3 minutos (WireGuard lo renueva cada 2), *caído*
   si no, o *sin túnel* si el gateway no tiene peers WireGuard.
@@ -583,13 +653,51 @@ en ReMaKET y se pasa a los comandos en `CHR_PASSWORD`. Para probar contra un Isa
 dentro de la misma red, se puede cambiar el `Endpoint` del `.conf` por la IP
 local del servidor.
 
+### CHR en el CI
+
+`tests/integration/test_chr.py` prueba ReMaKET con un RouterOS de verdad, no
+haciendo de gateway por HTTP como el resto de tests de integración. Comprueba
+lo que los tests unitarios no pueden: que RouterOS acepta tal cual los scripts
+que genera ReMaKET. El recorrido:
+
+1. Pega la orden de alta en el gateway.
+2. Comprueba que el gateway queda en línea con la configuración aplicada, que
+   la contraseña de `admin` es la custodiada y que el gateway está endurecido.
+3. El profesorado asigna el gateway a la maqueta y define su red; el gateway
+   informa de que el "PLC" responde.
+4. Con una Remote VPN subida, RouterOS acepta el túnel, el NAT 1:1 y el
+   cortafuegos.
+5. Llega el registro.
+6. Un cambio hecho a mano se detecta como tal.
+7. El reinicio remoto funciona.
+
+```bash
+# en .env: GATEWAY_API_URL=http://10.0.2.2:3003/api, GATEWAY_MANAGEMENT_NETWORKS=10.0.2.2/32
+#          y GATEWAY_HEARTBEAT_SECONDS=10; luego make up
+make chr        # gateway y equipo de fábrica (borra los discos de los CHR anteriores)
+GATEWAY_HEARTBEAT_SECONDS=10 make test-chr
+```
+
+En el CI lo hace el job `chr`, con la versión de RouterOS fijada en
+`CHR_VERSION` y su imagen en caché. Tarda unos 90 s con KVM y unos 3 min y
+medio sin él (`CHR_KVM=0` lo simula en local); usa KVM si el runner lo tiene.
+`make test-integration` no lo ejecuta (marcador `chr`).
+
+Este test explica tres decisiones del agente y de las copias:
+
+- **El alta lanza el primer heartbeat en segundo plano** (`:execute`). La
+  configuración cambia la contraseña de `admin` y RouterOS cierra la sesión
+  desde la que se pegó la orden; un agente que corriera en esa sesión moriría a
+  mitad de la aplicación. Además, el agente no se ejecuta dos veces a la vez.
+- **El agente envía su `/export` justo antes y justo después de aplicar una
+  configuración**, para que un cambio hecho a mano poco antes o poco después
+  no se atribuya a la configuración.
+- **`/system keymat-provider` no cuenta como cambio**: RouterOS 7.25 añade ahí
+  una entrada por su cuenta poco después de arrancar.
+
 ## Pendiente de probar
 
-- **hEX S 2025 físico**: `device-mode` y versión de RouterOS de fábrica,
-  número de serie y modelo que informa, y la orden de alta en WebFig.
 - **NAT 1:1** con equipos reales (TIA Portal contra un PLC, RTSP de cámara).
 - **Plantillas Windows**: la ruta llega por la opción 121 de DHCP, que Windows
   admite; confirmarlo con la plantilla real de una maqueta.
 
-- **CHR en el CI**: si los runners de GitHub tienen KVM (sin él funciona, pero
-  más lento).
