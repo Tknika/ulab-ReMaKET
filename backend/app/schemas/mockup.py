@@ -182,6 +182,46 @@ class PublicMockupDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class MockupDeviceInput(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    ip: str = Field(min_length=7, max_length=15)
+
+    model_config = {"extra": "forbid"}
+
+
+class MockupNetworkInput(BaseModel):
+    """Red local de la maqueta, que aplica su gateway (por defecto, la de fábrica)."""
+
+    subnet: str = Field(default="192.168.88.0/24", max_length=18)
+    router_ip: str = Field(default="192.168.88.1", max_length=15)
+    dhcp_enabled: bool = True
+    dhcp_start: str = Field(default="192.168.88.100", max_length=15)
+    dhcp_end: str = Field(default="192.168.88.199", max_length=15)
+    devices: list[MockupDeviceInput] = Field(default_factory=list, max_length=50)
+
+    model_config = {"extra": "forbid"}
+
+
+class MockupDeviceResponse(BaseModel):
+    name: str
+    ip: str
+    # Cómo se ve desde las máquinas de IsardVDI (nulo si la maqueta no tiene gateway).
+    published_ip: str | None
+    # ¿Responde al ping del gateway? (nulo: sin datos recientes).
+    reachable: bool | None = None
+
+
+class MockupNetworkResponse(BaseModel):
+    subnet: str
+    router_ip: str
+    dhcp_enabled: bool
+    dhcp_start: str
+    dhcp_end: str
+    devices: list[MockupDeviceResponse]
+    # Subred que ven las máquinas de IsardVDI (la del gateway asignado).
+    published_subnet: str | None
+
+
 class ManagedMockupSummary(BaseModel):
     id: str
     slug: str
@@ -214,6 +254,7 @@ class ManagedMockupDetail(BaseModel):
     availability_slots: list[ManagedAvailabilitySlotResponse]
     created_at: datetime
     gateway: GatewayStatusResponse | None = None
+    network: MockupNetworkResponse
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -223,6 +264,7 @@ class ManagedMockupInput(BaseModel):
     isard_template_id: str | None = Field(default=None, max_length=255)
     # Gateway del centro que conecta la maqueta con IsardVDI (nulo: ninguno).
     gateway_id: str | None = Field(default=None, max_length=64)
+    network: MockupNetworkInput = Field(default_factory=MockupNetworkInput)
     is_published: bool = False
     images: list[MockupImageInput] = []
     materials: list[MaterialInput] = []

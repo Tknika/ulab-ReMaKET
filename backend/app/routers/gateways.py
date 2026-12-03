@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,9 @@ from app.models import Gateway, User
 from app.models.enums import Role
 from app.schemas.gateway import (
     CenterGatewayResponse,
+    GatewayAdminPassword,
     GatewayAssignment,
+    GatewayConfigApplied,
     GatewayEnrollmentResponse,
     GatewayHeartbeat,
     GatewayHeartbeatResponse,
@@ -95,6 +97,28 @@ def remove_vpn_conf(
     return gateway_service.remove_vpn_conf(db, gateway_id)
 
 
+@router.post("/{gateway_id}/admin-password", response_model=GatewayAdminPassword)
+def reveal_admin_password(
+    gateway_id: str,
+    response: Response,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayAdminPassword:
+    """Contraseña del usuario admin del gateway. La consulta queda registrada."""
+    response.headers["Cache-Control"] = "no-store"
+    return gateway_service.reveal_admin_password(db, gateway_id, current_user)
+
+
+@router.post("/{gateway_id}/admin-password/rotate", response_model=GatewayResponse)
+def rotate_admin_password(
+    gateway_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayResponse:
+    """Genera otra contraseña; el gateway la aplica con su siguiente configuración."""
+    return gateway_service.rotate_admin_password(db, gateway_id, current_user)
+
+
 @router.delete("/{gateway_id}", status_code=204)
 def delete_gateway(
     gateway_id: str,
@@ -164,5 +188,25 @@ def heartbeat(
     gateway: Gateway = Depends(_calling_gateway),
     db: Session = Depends(get_db),
 ) -> GatewayHeartbeatResponse:
-    """Estado que envía el agente del gateway periódicamente."""
-    return GatewayHeartbeatResponse(interval=gateway_service.record_heartbeat(db, gateway, report))
+    """Estado que envía el agente del gateway; responde la configuración que debe tener."""
+    return gateway_service.record_heartbeat(db, gateway, report)
+
+
+@router.get(
+    "/config",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {}}, "description": "Script de RouterOS"}},
+)
+def get_config(gateway: Gateway = Depends(_calling_gateway)) -> PlainTextResponse:
+    """Configuración completa que debe aplicar el gateway que llama."""
+    return PlainTextResponse(gateway_service.config_script(gateway))
+
+
+@router.post("/config/applied", status_code=204)
+def config_applied(
+    dto: GatewayConfigApplied,
+    gateway: Gateway = Depends(_calling_gateway),
+    db: Session = Depends(get_db),
+) -> None:
+    """El gateway confirma que ha aplicado una versión y que sigue hablando con ReMaKET."""
+    gateway_service.record_config_applied(db, gateway, dto.config)

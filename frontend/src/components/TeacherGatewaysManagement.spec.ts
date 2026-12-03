@@ -25,9 +25,9 @@ import * as api from '@/api/gateways'
 
 const i18n = createI18n({ legacy: false, locale: 'es', messages: { es } })
 
-const base = { tunnel: 'UP', last_seen_at: null, tunnel_handshake_at: null } as const
+const base = { tunnel: 'UP', last_seen_at: null, tunnel_handshake_at: null, devices_up: 0, devices_total: 0 } as const
 const GATEWAYS: CenterGateway[] = [
-  { ...base, id: 'g1', name: 'hex-01', connection: 'ONLINE', mockup_id: 'm1', mockup_name: 'PLC' },
+  { ...base, id: 'g1', name: 'hex-01', connection: 'ONLINE', mockup_id: 'm1', mockup_name: 'PLC', devices_up: 1, devices_total: 2 },
   { ...base, id: 'g2', name: 'hex-02', connection: 'OFFLINE', tunnel: 'UNKNOWN', mockup_id: null, mockup_name: null },
 ]
 
@@ -52,6 +52,7 @@ describe('TeacherGatewaysManagement', () => {
     expect(first).toContain('Asignado a')
     expect(first).toContain('PLC')
     expect(first).toContain('IsardVDI conectado')
+    expect(first).toContain('1 de 2 equipos responden')
     expect(second).toContain('Sin conexión')
     expect(second).toContain('Sin asignar')
   })

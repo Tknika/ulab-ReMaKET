@@ -15,7 +15,7 @@
         </div>
       </div>
 
-      <div v-if="error" class="alert">{{ error }}</div>
+      <div v-if="error" ref="errorBox" class="alert" role="alert" tabindex="-1">{{ error }}</div>
       <div v-if="success" class="alert-success">{{ success }}</div>
 
       <LoadingSpinner v-if="fetchLoading" :size="32" />
@@ -100,6 +100,11 @@
               </label>
             </div>
           </div>
+        </div>
+
+        <!-- Red local de la maqueta (la aplica su gateway) -->
+        <div class="panel" style="padding: 1.5rem">
+          <MockupNetworkEditor v-model="network" :published-subnet="publishedSubnet" :statuses="deviceStatuses" />
         </div>
 
         <!-- Images -->
@@ -193,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/composables/useLocale'
@@ -203,6 +208,7 @@ import type { CenterGateway, IsardTemplate, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import TemplateSelect from '@/components/TemplateSelect.vue'
 import GatewayStatusBadge from '@/components/GatewayStatusBadge.vue'
+import MockupNetworkEditor from '@/components/MockupNetworkEditor.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import ResourceTranslationsEditor, {
   type ResourceTranslation,
@@ -223,6 +229,16 @@ const fetchLoading = ref(false)
 const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
+
+// El error se muestra arriba y el botón de guardar está al final de un formulario
+// largo: sin esto, quien guarda no lo ve y parece que no ha pasado nada.
+const errorBox = ref<HTMLElement | null>(null)
+watch(error, async (message) => {
+  if (!message) return
+  await nextTick()
+  errorBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  errorBox.value?.focus({ preventScroll: true })
+})
 
 type MockupTr = { language: Language; name: string; short_description: string; description: string }
 
@@ -247,6 +263,23 @@ const assignableGateways = computed(() =>
   centerGateways.value.filter((g) => !g.mockup_id || g.mockup_id === mockupId.value),
 )
 const selectedGateway = computed(() => centerGateways.value.find((g) => g.id === gatewayId.value) ?? null)
+// Red local: por defecto, la de fábrica de MikroTik.
+const defaultNetwork = () => ({
+  subnet: '192.168.88.0/24',
+  router_ip: '192.168.88.1',
+  dhcp_enabled: true,
+  dhcp_start: '192.168.88.100',
+  dhcp_end: '192.168.88.199',
+  devices: [] as { name: string; ip: string }[],
+})
+const network = ref(defaultNetwork())
+// La subred publicada es la del gateway guardado; si se elige otro, se verá al guardar.
+const savedGatewayId = ref<string | null>(null)
+const savedPublishedSubnet = ref<string | null>(null)
+const deviceStatuses = ref<Record<string, boolean | null>>({})
+const publishedSubnet = computed(() =>
+  gatewayId.value && gatewayId.value === savedGatewayId.value ? savedPublishedSubnet.value : null,
+)
 const gatewayHelp = computed(() => {
   const g = selectedGateway.value
   if (!g) {
@@ -269,6 +302,17 @@ onMounted(async () => {
   try {
     const detail = await getManagedMockup(mockupId.value!)
     gatewayId.value = detail.gateway?.id ?? null
+    savedGatewayId.value = gatewayId.value
+    savedPublishedSubnet.value = detail.network.published_subnet ?? null
+    deviceStatuses.value = Object.fromEntries(detail.network.devices.map((d) => [d.ip, d.reachable ?? null]))
+    network.value = {
+      subnet: detail.network.subnet,
+      router_ip: detail.network.router_ip,
+      dhcp_enabled: detail.network.dhcp_enabled,
+      dhcp_start: detail.network.dhcp_start,
+      dhcp_end: detail.network.dhcp_end,
+      devices: detail.network.devices.map((d) => ({ name: d.name, ip: d.ip })),
+    }
     form.value = {
       translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
       isard_template_id: detail.isard_template_id,
@@ -322,6 +366,14 @@ function buildPayload() {
       .map((tr) => ({ ...tr, name: tr.name.trim(), short_description: tr.short_description.trim(), description: tr.description.trim() })),
     isard_template_id: form.value.isard_template_id?.trim() || null,
     gateway_id: gatewayId.value,
+    network: {
+      ...network.value,
+      subnet: network.value.subnet.trim(),
+      router_ip: network.value.router_ip.trim(),
+      devices: network.value.devices
+        .filter((d) => d.name.trim() || d.ip.trim())
+        .map((d) => ({ name: d.name.trim(), ip: d.ip.trim() })),
+    },
     is_published: form.value.is_published,
     images: form.value.images
       .filter((i) => i.url.trim().length > 0)

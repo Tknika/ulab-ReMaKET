@@ -39,6 +39,15 @@ const detail = {
   teaching_resources: [],
   availability_slots: [],
   created_at: '2026-01-01T00:00:00Z',
+  network: {
+    subnet: '192.168.88.0/24',
+    router_ip: '192.168.88.1',
+    dhcp_enabled: true,
+    dhcp_start: '192.168.88.100',
+    dhcp_end: '192.168.88.199',
+    devices: [],
+    published_subnet: null,
+  },
 }
 
 async function mountPage() {
@@ -281,5 +290,73 @@ describe('TeacherMockupFormPage – gateway de la maqueta', () => {
     await flushPromises()
     const [, payload] = updateMockup.mock.calls[0]
     expect(payload.gateway_id).toBe('g2')
+  })
+})
+
+describe('TeacherMockupFormPage – red de la maqueta', () => {
+  const base = { tunnel: 'UP', last_seen_at: null, tunnel_handshake_at: null, connection: 'ONLINE' }
+
+  beforeEach(() => {
+    getManagedMockup.mockReset().mockResolvedValue({
+      ...structuredClone(detail),
+      gateway: { ...base, id: 'g1', name: 'hex-01' },
+      network: {
+        ...structuredClone(detail.network),
+        subnet: '192.168.0.0/24',
+        router_ip: '192.168.0.254',
+        devices: [{ name: 'PLC', ip: '192.168.0.10', published_ip: '10.3.5.10' }],
+        published_subnet: '10.3.5.0/24',
+      },
+    })
+    updateMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    listCenterGateways.mockReset().mockResolvedValue([
+      { ...base, id: 'g1', name: 'hex-01', mockup_id: 'm1', mockup_name: 'Prueba' },
+    ])
+  })
+
+  it('muestra cómo se ve cada equipo desde IsardVDI y envía la red al guardar', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('10.3.5.10')
+    await wrapper.get('#net-router').setValue(' 192.168.0.1 ')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const [, payload] = updateMockup.mock.calls[0]
+    expect(payload.network).toEqual({
+      subnet: '192.168.0.0/24',
+      router_ip: '192.168.0.1',
+      dhcp_enabled: true,
+      dhcp_start: '192.168.88.100',
+      dhcp_end: '192.168.88.199',
+      devices: [{ name: 'PLC', ip: '192.168.0.10' }],
+    })
+  })
+})
+
+describe('TeacherMockupFormPage – error al guardar', () => {
+  beforeEach(() => {
+    getManagedMockup.mockReset().mockResolvedValue(structuredClone(detail))
+    updateMockup.mockReset()
+    listIsardTemplates.mockReset().mockResolvedValue([])
+    listCenterGateways.mockReset().mockResolvedValue([])
+  })
+
+  it('muestra el error de la API y lo lleva a la vista', async () => {
+    // El botón de guardar está al final del formulario y el aviso, arriba.
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const detailMsg = 'La IP del gateway (192.168.88.1) no está en la subred 192.168.90.0/24'
+    updateMockup.mockRejectedValue({ response: { data: { detail: detailMsg } } })
+
+    const wrapper = await mountPage()
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const alert = wrapper.find('.alert')
+    expect(alert.text()).toBe(detailMsg)
+    expect(alert.attributes('role')).toBe('alert')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
   })
 })

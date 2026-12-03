@@ -17,6 +17,8 @@ function render(status: Partial<GatewayStatus>) {
     tunnel: 'UP',
     last_seen_at: '2030-01-01T09:45:00Z',
     tunnel_handshake_at: '2030-01-01T09:44:30Z',
+    devices_up: 0,
+    devices_total: 0,
     ...status,
   }
   return mount(GatewayStatusBadge, { props: { status: full }, global: { plugins: [i18n] } })

@@ -21,13 +21,13 @@ import ipaddress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.exceptions import ConflictError, ServiceUnavailableError, ValidationError
+from app.exceptions import ConflictError, ValidationError
 from app.models import Gateway
+from app.services import gateway_secrets
 
 #: Tamaño máximo del .conf que se acepta (uno real ocupa unos 300 bytes).
 MAX_CONF_BYTES = 4096
@@ -179,31 +179,10 @@ def parse_conf(text: str) -> VpnConf:
     )
 
 
-# ── Cifrado ───────────────────────────────────────────────────────────────────
+# ── Cifrado (en gateway_secrets; se reexporta por comodidad) ───────────────────
 
-
-def _fernet() -> Fernet:
-    if not settings.gateway_secrets_key:
-        raise ServiceUnavailableError(
-            "Falta GATEWAY_SECRETS_KEY: sin ella no se pueden guardar los secretos de los gateways"
-        )
-    try:
-        return Fernet(settings.gateway_secrets_key.encode())
-    except (ValueError, TypeError):
-        raise ServiceUnavailableError("GATEWAY_SECRETS_KEY no es una clave Fernet válida") from None
-
-
-def encrypt(text: str) -> str:
-    return _fernet().encrypt(text.encode()).decode()
-
-
-def decrypt(token: str) -> str:
-    try:
-        return _fernet().decrypt(token.encode()).decode()
-    except InvalidToken:
-        raise ServiceUnavailableError(
-            "No se puede descifrar: GATEWAY_SECRETS_KEY no es la clave con la que se cifró"
-        ) from None
+encrypt = gateway_secrets.encrypt
+decrypt = gateway_secrets.decrypt
 
 
 def store_conf(db: Session, gateway: Gateway, text: str) -> VpnConf:

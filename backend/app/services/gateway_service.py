@@ -34,20 +34,23 @@ from app.config import settings
 from app.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.integrations import routeros
 from app.integrations.isard import get_isard_settings
-from app.models import AvailabilitySlot, Gateway, Mockup, Reservation, TrainingCenter, User
+from app.models import AvailabilitySlot, Gateway, Mockup, MockupDevice, Reservation, TrainingCenter, User
 from app.models.enums import ReservationStatus
+from app.queries import full_name
 from app.schemas.gateway import (
     CenterGatewayResponse,
     GatewayConnection,
     GatewayEnrollmentResponse,
+    GatewayAdminPassword,
     GatewayHeartbeat,
+    GatewayHeartbeatResponse,
     GatewayInput,
     GatewayIsardSetup,
     GatewayResponse,
     GatewayStatusResponse,
     GatewayTunnel,
 )
-from app.services import gateway_vpn
+from app.services import gateway_admin, gateway_config, gateway_vpn, mockup_network
 from app.services.vm_schedule import Margins
 
 #: Heartbeats que pueden faltar antes de dar el gateway por desconectado.
@@ -106,9 +109,24 @@ def tunnel(gateway: Gateway, now: datetime | None = None) -> GatewayTunnel:
     return GatewayTunnel.UP
 
 
+def device_reachable(device: MockupDevice, gateway: Gateway | None, now: datetime | None = None) -> bool | None:
+    """¿Responde el equipo? Nulo si el gateway no informa o el dato es antiguo."""
+    now = now or _now()
+    if gateway is None or connection(gateway, now) is not GatewayConnection.ONLINE:
+        return None
+    checked = _aware(device.checked_at)
+    limit = timedelta(seconds=heartbeat_interval() * _MISSED_HEARTBEATS)
+    if checked is None or device.reachable is None or now - checked > limit:
+        return None
+    return device.reachable
+
+
 def to_status(gateway: Gateway, now: datetime | None = None) -> GatewayStatusResponse:
     now = now or _now()
+    devices = gateway.mockup.devices if gateway.mockup is not None else []
     return GatewayStatusResponse(
+        devices_up=sum(1 for d in devices if device_reachable(d, gateway, now) is True),
+        devices_total=len(devices),
         id=gateway.id,
         name=gateway.name,
         connection=connection(gateway, now),
@@ -151,6 +169,18 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         published_subnet=gateway.published_subnet,
         vpn_configured=gateway.vpn_conf_encrypted is not None,
         isard_synced=gateway_vpn.isard_synced(gateway),
+        lan_interface=gateway.lan_interface,
+        local_subnet=mockup_network.for_gateway(gateway).subnet,
+        router_ip=mockup_network.for_gateway(gateway).router_ip,
+        config_state=gateway_config.state(gateway, api_url()),
+        config_applied_at=_aware(gateway.config_applied_at),
+        config_error=gateway.config_error,
+        admin_password_custodied=gateway.admin_password_encrypted is not None,
+        admin_password_set_at=_aware(gateway.admin_password_set_at),
+        admin_password_revealed_at=_aware(gateway.admin_password_revealed_at),
+        admin_password_revealed_by=(
+            full_name(gateway.admin_password_revealed_by) if gateway.admin_password_revealed_by else None
+        ),
         created_at=_aware(gateway.created_at) or now,
     )
 
@@ -169,6 +199,14 @@ def _get(db: Session, gateway_id: str) -> Gateway:
     return gateway
 
 
+def _get_locked(db: Session, gateway_id: str) -> Gateway:
+    """El gateway, con su fila bloqueada y recién leída, para cambiar algo que también cambia el heartbeat."""
+    gateway = db.get(Gateway, gateway_id, with_for_update=True, populate_existing=True)
+    if gateway is None:
+        raise NotFoundError("Gateway no encontrado")
+    return gateway
+
+
 def _apply_input(db: Session, gateway: Gateway, dto: GatewayInput) -> None:
     name = dto.name.strip()
     clash = db.query(Gateway).filter(Gateway.name == name, Gateway.id != gateway.id).first()
@@ -179,7 +217,7 @@ def _apply_input(db: Session, gateway: Gateway, dto: GatewayInput) -> None:
     if dto.training_center_id != gateway.training_center_id:
         # Al cambiar de centro, el gateway deja la maqueta del centro anterior.
         if gateway.mockup_id is not None:
-            _ensure_not_in_use(db, gateway.mockup_id)
+            ensure_not_in_use(db, gateway.mockup_id)
         gateway.mockup_id = None
     gateway.name = name
     gateway.training_center_id = dto.training_center_id
@@ -213,7 +251,10 @@ def _enrollment_response(
 def list_gateways(db: Session) -> list[GatewayResponse]:
     gateways = (
         db.query(Gateway)
-        .options(joinedload(Gateway.mockup), joinedload(Gateway.training_center))
+        .options(
+            joinedload(Gateway.mockup).selectinload(Mockup.devices),
+            joinedload(Gateway.training_center),
+        )
         .order_by(Gateway.name)
         .all()
     )
@@ -248,7 +289,7 @@ def delete_gateway(db: Session, gateway_id: str) -> None:
     """Borra el gateway: su secreto deja de valer y el gateway ya no puede informar."""
     gateway = _get(db, gateway_id)
     if gateway.mockup_id is not None:
-        _ensure_not_in_use(db, gateway.mockup_id)
+        ensure_not_in_use(db, gateway.mockup_id)
     db.delete(gateway)
     db.commit()
 
@@ -302,11 +343,41 @@ def remove_vpn_conf(db: Session, gateway_id: str) -> GatewayIsardSetup:
     return _isard_setup(gateway)
 
 
+# ── Administración: contraseña de admin del gateway ───────────────────────────
+
+
+def reveal_admin_password(db: Session, gateway_id: str, admin: User) -> GatewayAdminPassword:
+    gateway = _get(db, gateway_id)
+    value = gateway_admin.reveal(db, gateway, admin)
+    if value is None:
+        raise NotFoundError(
+            "Este gateway aún no tiene contraseña custodiada (se genera al darlo de alta)"
+        )
+    return GatewayAdminPassword(
+        username="admin",
+        password=value,
+        set_at=_aware(gateway.admin_password_set_at),
+        applied=gateway.admin_password_confirmed_at is not None,
+        previous_password=gateway_admin.previous_password(gateway),
+    )
+
+
+def rotate_admin_password(db: Session, gateway_id: str, admin: User) -> GatewayResponse:
+    gateway = _get_locked(db, gateway_id)
+    gateway_admin.rotate(db, gateway, admin)
+    db.refresh(gateway)
+    return to_response(gateway)
+
+
 # ── Profesorado: asignación a las maquetas del centro ─────────────────────────
 
 
-def _ensure_not_in_use(db: Session, mockup_id: str) -> None:
-    """Impide dejar sin conexión una maqueta mientras tiene una reserva en curso.
+def gateway_of_mockup(db: Session, mockup: Mockup) -> Gateway | None:
+    return db.query(Gateway).filter(Gateway.mockup_id == mockup.id).first()
+
+
+def ensure_not_in_use(db: Session, mockup_id: str) -> None:
+    """Impide cambiar la conexión de una maqueta mientras tiene una reserva en curso.
 
     En curso = desde que se crea la máquina de la reserva hasta que se elimina
     (márgenes ``ISARD_LEAD_MINUTES`` y ``ISARD_GRACE_MINUTES``).
@@ -328,7 +399,7 @@ def _ensure_not_in_use(db: Session, mockup_id: str) -> None:
     )
     if busy is not None:
         raise ConflictError(
-            "La maqueta tiene una reserva en curso: cambia su gateway cuando termine"
+            "La maqueta tiene una reserva en curso: haz este cambio cuando termine"
         )
 
 
@@ -345,7 +416,7 @@ def list_for_center(db: Session, teacher: User) -> list[CenterGatewayResponse]:
         return []
     gateways = (
         db.query(Gateway)
-        .options(joinedload(Gateway.mockup))
+        .options(joinedload(Gateway.mockup).selectinload(Mockup.devices))
         .filter(Gateway.training_center_id == teacher.training_center_id)
         .order_by(Gateway.name)
         .all()
@@ -365,9 +436,9 @@ def _assign(db: Session, gateway: Gateway, mockup: Mockup | None) -> None:
         if current is not None:
             raise ConflictError(f"La maqueta ya tiene el gateway «{current.name}»")
         # La máquina ya creada no recibiría el permiso de la VPN hasta reiniciarse.
-        _ensure_not_in_use(db, mockup.id)
+        ensure_not_in_use(db, mockup.id)
     if gateway.mockup_id is not None:
-        _ensure_not_in_use(db, gateway.mockup_id)
+        ensure_not_in_use(db, gateway.mockup_id)
     gateway.mockup_id = mockup.id if mockup else None
 
 
@@ -407,7 +478,7 @@ def set_mockup_gateway(db: Session, mockup: Mockup, gateway_id: str | None) -> N
         return
     if gateway_id is not None and mockup.id:
         # La máquina ya creada no recibiría el permiso de la VPN hasta reiniciarse.
-        _ensure_not_in_use(db, mockup.id)
+        ensure_not_in_use(db, mockup.id)
     if current is not None:
         _assign(db, current, None)
         db.flush()
@@ -434,6 +505,9 @@ def enroll(db: Session, token: str) -> str:
     gateway.enrolled_at = _now()
     gateway.enrollment_token_hash = None
     gateway.enrollment_expires_at = None
+    # Puede venir reseteado: la contraseña se confirma de nuevo al aplicarla.
+    gateway.admin_password_confirmed_at = None
+    gateway_admin.ensure_password(gateway)
     script = routeros.render_enrollment(
         api_url=api_url(), secret=secret, interval_seconds=heartbeat_interval()
     )
@@ -446,8 +520,10 @@ def authenticate(db: Session, secret: str) -> Gateway | None:
     return db.query(Gateway).filter(Gateway.secret_hash == _hash(secret)).first()
 
 
-def record_heartbeat(db: Session, gateway: Gateway, report: GatewayHeartbeat) -> int:
-    """Guarda el estado que envía el gateway y devuelve el intervalo del siguiente."""
+def record_heartbeat(
+    db: Session, gateway: Gateway, report: GatewayHeartbeat
+) -> GatewayHeartbeatResponse:
+    """Guarda el estado que envía el gateway; responde cuándo volver y qué configuración tener."""
     now = _now()
     gateway.last_seen_at = now
     gateway.serial = report.serial or None
@@ -461,5 +537,30 @@ def record_heartbeat(db: Session, gateway: Gateway, report: GatewayHeartbeat) ->
     gateway.tunnel_peers = len(report.wireguard)
     handshakes = [p.last_handshake for p in report.wireguard if p.last_handshake is not None]
     gateway.tunnel_handshake_at = now - timedelta(seconds=min(handshakes)) if handshakes else None
+    gateway_config.record_report(gateway, report.config, report.config_error)
+    devices = gateway.mockup.devices if gateway.mockup is not None else []
+    checks = {c.ip: c.up for c in report.devices}
+    for device in devices:
+        if device.ip in checks:
+            device.reachable = checks[device.ip]
+            device.checked_at = now
+    # Gateways dados de alta sin GATEWAY_SECRETS_KEY: reciben su contraseña al configurarla.
+    gateway_admin.ensure_password(gateway)
+    wanted = gateway_config.desired_version(gateway, api_url())
+    if wanted is not None and report.config == wanted:
+        gateway_admin.confirm(gateway)
     db.commit()
-    return heartbeat_interval()
+    return GatewayHeartbeatResponse(
+        interval=heartbeat_interval(),
+        config=wanted,
+        devices=[d.ip for d in devices],
+    )
+
+
+def config_script(gateway: Gateway) -> str:
+    """Configuración que debe aplicar el gateway (incluye su clave privada WireGuard)."""
+    return gateway_config.render(gateway, api_url())
+
+
+def record_config_applied(db: Session, gateway: Gateway, applied: str) -> None:
+    gateway_config.record_applied(db, gateway, applied)

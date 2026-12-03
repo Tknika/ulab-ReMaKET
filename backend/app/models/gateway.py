@@ -77,6 +77,45 @@ class Gateway(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Interfaz LAN del gateway (hacia la maqueta); depende del equipo. La red
+    # local (subred, IP, DHCP) es de la maqueta asignada (Mockup.lan_*).
+    lan_interface: Mapped[str] = mapped_column(
+        String, nullable=False, default="bridge", server_default="bridge"
+    )
+
+    # ── Configuración aplicada ────────────────────────────────────────────
+    # Versión (hash) de la configuración que el gateway confirma tener
+    # aplicada, y el último fallo al aplicar una versión (tras el que el
+    # gateway volvió a la anterior).
+    config_applied: Mapped[str | None] = mapped_column(String, nullable=True)
+    config_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    config_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config_error_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # ── Contraseña del usuario admin del gateway (custodiada) ─────────────
+    # La genera ReMaKET, la aplica la configuración del gateway y solo la
+    # administración puede consultarla; cada consulta queda registrada.
+    admin_password_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # La anterior, mientras el gateway no confirme que ya tiene la nueva: hasta
+    # entonces (sin conexión, fallo y vuelta atrás) puede ser la que funciona.
+    admin_password_previous_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    admin_password_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    admin_password_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    admin_password_revealed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    admin_password_revealed_by_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -85,4 +124,5 @@ class Gateway(Base):
     )
 
     training_center: Mapped["TrainingCenter | None"] = relationship("TrainingCenter")  # noqa: F821
+    admin_password_revealed_by: Mapped["User | None"] = relationship("User")  # noqa: F821
     mockup: Mapped["Mockup | None"] = relationship("Mockup", back_populates="gateway")  # noqa: F821

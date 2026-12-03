@@ -1,5 +1,12 @@
 import apiClient from './axios'
-import type { CenterGateway, Gateway, GatewayEnrollment, GatewayInput, GatewayIsardSetup } from '@/types'
+import type {
+  CenterGateway,
+  Gateway,
+  GatewayAdminPassword,
+  GatewayEnrollment,
+  GatewayInput,
+  GatewayIsardSetup,
+} from '@/types'
 
 export function listGateways(): Promise<Gateway[]> {
   return apiClient.get<Gateway[]>('/gateways').then((r) => r.data)
@@ -49,4 +56,16 @@ export function uploadGatewayVpnConf(id: string, conf: string): Promise<GatewayI
 
 export function removeGatewayVpnConf(id: string): Promise<GatewayIsardSetup> {
   return apiClient.delete<GatewayIsardSetup>(`/gateways/${id}/isard/vpn`).then((r) => r.data)
+}
+
+// ── Administración: contraseña de admin del gateway ───────────────────────────
+
+/** Muestra la contraseña custodiada (la consulta queda registrada). */
+export function revealGatewayAdminPassword(id: string): Promise<GatewayAdminPassword> {
+  return apiClient.post<GatewayAdminPassword>(`/gateways/${id}/admin-password`).then((r) => r.data)
+}
+
+/** Genera otra contraseña; el gateway la aplica con su siguiente configuración. */
+export function rotateGatewayAdminPassword(id: string): Promise<Gateway> {
+  return apiClient.post<Gateway>(`/gateways/${id}/admin-password/rotate`).then((r) => r.data)
 }

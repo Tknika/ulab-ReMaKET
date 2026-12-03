@@ -33,6 +33,9 @@
         <div v-if="mockup.gateway" class="flex items-center gap-2 flex-wrap text-xs" style="color: var(--muted)">
           {{ t('gateways.label') }}
           <GatewayStatusBadge :status="mockup.gateway" />
+          <span v-if="mockup.gateway.devices_total">
+            · {{ t('gateways.devices_summary', { up: mockup.gateway.devices_up, total: mockup.gateway.devices_total }) }}
+          </span>
         </div>
         <div class="flex gap-2 flex-wrap">
           <button class="button-secondary text-xs px-3 py-1.5" @click="editMockup(mockup.id)">

@@ -39,6 +39,24 @@ class Mockup(Base):
     # Usuario de IsardVDI de la maqueta (lo crea el worker): las máquinas de sus
     # reservas son suyas, para aislar la red de cada maqueta física.
     isard_user_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Red local de la maqueta física (la de sus equipos), que aplica su gateway.
+    # Por defecto, la de fábrica de MikroTik. El gateway la traduce 1:1 a su
+    # subred publicada, que es la que ven las máquinas de IsardVDI.
+    lan_subnet: Mapped[str] = mapped_column(
+        String, nullable=False, default="192.168.88.0/24", server_default="192.168.88.0/24"
+    )
+    lan_router_ip: Mapped[str] = mapped_column(
+        String, nullable=False, default="192.168.88.1", server_default="192.168.88.1"
+    )
+    lan_dhcp_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    lan_dhcp_start: Mapped[str] = mapped_column(
+        String, nullable=False, default="192.168.88.100", server_default="192.168.88.100"
+    )
+    lan_dhcp_end: Mapped[str] = mapped_column(
+        String, nullable=False, default="192.168.88.199", server_default="192.168.88.199"
+    )
     is_published: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
@@ -83,6 +101,12 @@ class Mockup(Base):
     )
     reservations: Mapped[list["Reservation"]] = relationship(  # noqa: F821
         "Reservation", back_populates="mockup"
+    )
+    devices: Mapped[list["MockupDevice"]] = relationship(
+        "MockupDevice",
+        back_populates="mockup",
+        cascade="all, delete-orphan",
+        order_by="MockupDevice.position",
     )
     # Gateway que conecta la maqueta con IsardVDI (si lo tiene).
     gateway: Mapped["Gateway | None"] = relationship(  # noqa: F821
@@ -199,3 +223,32 @@ class MockupResourceTranslation(Base):
         ),
     )
 
+
+class MockupDevice(Base):
+    """Equipo de la maqueta con IP fija (PLC, cámara…) en su red local.
+
+    Sirve para mostrar a profesorado y alumnado cómo se llega a cada equipo
+    desde las máquinas de IsardVDI (su IP en la subred publicada).
+    """
+
+    __tablename__ = "mockup_devices"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid4()))
+    mockup_id: Mapped[str] = mapped_column(
+        String, ForeignKey("mockups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    ip: Mapped[str] = mapped_column(String, nullable=False)
+    position: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    # Última comprobación del gateway (ping): ¿responde? y cuándo se comprobó.
+    reachable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="devices")
+
+    __table_args__ = (
+        UniqueConstraint("mockup_id", "ip", name="uq_mockup_device_ip"),
+        CheckConstraint("position >= 0", name="ck_mockup_devices_position_non_negative"),
+    )

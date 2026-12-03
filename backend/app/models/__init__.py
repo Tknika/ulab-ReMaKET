@@ -11,6 +11,7 @@ from app.models.training_center import TrainingCenter
 from app.models.user import User
 from app.models.mockup import (
     Mockup,
+    MockupDevice,
     MockupImage,
     MockupResource,
     MockupResourceTranslation,
@@ -33,6 +34,7 @@ __all__ = [
     "TrainingCenter",
     "User",
     "Mockup",
+    "MockupDevice",
     "MockupImage",
     "MockupTranslation",
     "MockupResource",

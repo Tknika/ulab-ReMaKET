@@ -138,7 +138,7 @@ Los gateways (MikroTik) de las maquetas remotas llaman a la API (`/api/gateways/
 echo "GATEWAY_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> .env
 ```
 
-Inclúyela en las copias de seguridad de los secretos: sin ella no se pueden descifrar las configuraciones guardadas y habría que volver a subir el `.conf` de cada gateway. `GATEWAY_PUBLISHED_POOL` debe quedar dentro de `WG_MAIN_NET` de IsardVDI y fuera de sus redes de usuarios, hipervisores y escritorios (con la configuración por defecto de IsardVDI, `10.3.0.0/16`).
+Inclúyela en las copias de seguridad de los secretos: sin ella no se pueden descifrar las configuraciones guardadas (habría que volver a subir el `.conf` de cada gateway y rotar sus contraseñas de `admin`). `GATEWAY_PUBLISHED_POOL` debe quedar dentro de `WG_MAIN_NET` de IsardVDI y fuera de sus redes de usuarios, hipervisores y escritorios (con la configuración por defecto de IsardVDI, `10.3.0.0/16`), y `GATEWAY_ISARD_NETWORK` debe ser el `WG_MAIN_NET` de IsardVDI (`10.0.0.0/14` por defecto): las redes locales de las maquetas no pueden solaparse con él.
 
 ## Nginx del host
 

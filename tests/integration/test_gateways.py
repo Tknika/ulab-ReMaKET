@@ -31,7 +31,7 @@ def _enroll(anonymous: Api, command: str) -> str:
     assert "/system scheduler add name=remaket-heartbeat" in response.text
     # El código solo vale una vez.
     assert anonymous.get(f"/gateways/enroll/{token}").status_code == 404
-    return extract(r':local secret \\"([A-Za-z0-9_-]+)\\"', response.text)
+    return extract(r'name=remaket-secret [^\n]*source="([A-Za-z0-9_-]+)"', response.text)
 
 
 def test_gateway_enrolls_reports_and_the_center_assigns_it(
@@ -47,11 +47,18 @@ def test_gateway_enrolls_reports_and_the_center_assigns_it(
     secret = _enroll(anonymous, created["command"])
 
     gateway = Api(secret)
-    assert expect(gateway.post("/gateways/heartbeat", json=HEARTBEAT), 200) == {"interval": 60}
+    beat = expect(gateway.post("/gateways/heartbeat", json=HEARTBEAT), 200)
+    assert beat["interval"] == 60 and beat["config"]
+
+    # El gateway descarga su configuración, la aplica y lo confirma.
+    script = gateway.get("/gateways/config")
+    assert script.status_code == 200 and script.headers["content-type"].startswith("text/plain")
+    assert 'address=192.168.88.1/24 interface="bridge"' in script.text
+    assert gateway.post("/gateways/config/applied", json={"config": beat["config"]}).status_code == 204
 
     listed = [g for g in expect(admin.get("/gateways"), 200) if g["name"] == name]
-    assert [(g["connection"], g["tunnel"], g["serial"]) for g in listed] == [
-        ("ONLINE", "UP", "HGX0000TEST")
+    assert [(g["connection"], g["tunnel"], g["serial"], g["config_state"]) for g in listed] == [
+        ("ONLINE", "UP", "HGX0000TEST", "APPLIED")
     ]
 
     # El profesorado del centro lo ve y lo asigna a su maqueta.
@@ -81,6 +88,8 @@ def test_gateway_endpoints_are_closed_to_strangers(world: World, anonymous: Api)
     assert anonymous.post("/gateways/heartbeat", json=HEARTBEAT).status_code == 401
     assert Api("inventado").post("/gateways/heartbeat", json=HEARTBEAT).status_code == 401
     assert anonymous.get("/gateways/enroll/inventado").status_code == 404
+    assert anonymous.get("/gateways/config").status_code == 401
+    assert Api("inventado").post("/gateways/config/applied", json={"config": "x"}).status_code == 401
 
 
 def test_other_centers_cannot_take_a_gateway(world: World, admin: Api) -> None:
@@ -141,3 +150,74 @@ def test_isard_access_follows_the_gateway_assignment(world: World, admin: Api) -
     # Al liberar el gateway, la maqueta pierde el acceso.
     expect(teacher.api.put(f"/gateways/center/{gateway['id']}/mockup", json={"mockup_id": None}), 200)
     eventually(lambda: not member(), "usuario fuera del grupo del gateway")
+
+
+def test_teachers_define_the_mockup_network_and_students_see_the_devices(
+    world: World, admin: Api
+) -> None:
+    center = world.center()
+    teacher = world.teacher(center)
+    mockup = world.mockup(teacher)
+    gateway = expect(admin.post("/gateways", json={"name": unique("hex"), "training_center_id": center}), 201)["gateway"]
+    network = {
+        "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
+        "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",
+        "devices": [{"name": "PLC", "ip": "192.168.0.10"}],
+    }
+    saved = expect(
+        teacher.api.patch(
+            f"/mockups/manage/{mockup['id']}",
+            json=mockup_body(mockup, gateway_id=gateway["id"], network=network),
+        ),
+        200,
+    )
+    published = gateway["published_subnet"].rsplit(".", 1)[0]
+    assert saved["network"]["devices"] == [
+        {"name": "PLC", "ip": "192.168.0.10", "published_ip": f"{published}.10", "reachable": None}
+    ]
+    # Una red no válida se rechaza.
+    bad = teacher.api.patch(
+        f"/mockups/manage/{mockup['id']}",
+        json=mockup_body(mockup, gateway_id=gateway["id"], network={**network, "subnet": "8.8.8.0/24"}),
+    )
+    assert bad.status_code == 400
+
+    slot = world.slot(teacher, mockup["id"])
+    student = world.student(world.center())
+    world.reserve(student, slot["id"])
+    [reservation] = [r for r in expect(student.api.get("/reservations/me"), 200) if r["mockup"]["id"] == mockup["id"]]
+    assert reservation["mockup"]["devices"] == [
+        {"name": "PLC", "address": f"{published}.10", "reachable": None}
+    ]
+
+
+def test_the_gateway_reports_which_devices_respond(world: World, admin: Api, anonymous: Api) -> None:
+    center = world.center()
+    teacher = world.teacher(center)
+    mockup = world.mockup(teacher)
+    created = expect(admin.post("/gateways", json={"name": unique("hex"), "training_center_id": center}), 201)
+    gateway = Api(_enroll(anonymous, created["command"]))
+    network = {
+        "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
+        "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",
+        "devices": [{"name": "PLC", "ip": "192.168.0.10"}, {"name": "HMI", "ip": "192.168.0.11"}],
+    }
+    expect(
+        teacher.api.patch(
+            f"/mockups/manage/{mockup['id']}",
+            json=mockup_body(mockup, gateway_id=created["gateway"]["id"], network=network),
+        ),
+        200,
+    )
+    # El heartbeat le dice a qué equipos hacer ping; el siguiente trae el resultado.
+    assert expect(gateway.post("/gateways/heartbeat", json=HEARTBEAT), 200)["devices"] == [
+        "192.168.0.10", "192.168.0.11",
+    ]
+    checks = [{"ip": "192.168.0.10", "up": True}, {"ip": "192.168.0.11", "up": False}]
+    expect(gateway.post("/gateways/heartbeat", json={**HEARTBEAT, "devices": checks}), 200)
+
+    detail = expect(teacher.api.get(f"/mockups/manage/{mockup['id']}"), 200)
+    assert [(d["name"], d["reachable"]) for d in detail["network"]["devices"]] == [
+        ("PLC", True), ("HMI", False),
+    ]
+    assert (detail["gateway"]["devices_up"], detail["gateway"]["devices_total"]) == (1, 2)

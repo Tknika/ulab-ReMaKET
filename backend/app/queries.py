@@ -46,6 +46,8 @@ MOCKUP_EAGER_TEACHING = (
 #: Relaciones necesarias para construir una reserva (con alumno y centro).
 RESERVATION_EAGER = (
     selectinload(Reservation.mockup).selectinload(Mockup.images),
+    selectinload(Reservation.mockup).selectinload(Mockup.gateway),
+    selectinload(Reservation.mockup).selectinload(Mockup.devices),
     selectinload(Reservation.slot),
     selectinload(Reservation.student).selectinload(User.training_center),
 )

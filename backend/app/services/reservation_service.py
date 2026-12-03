@@ -27,13 +27,14 @@ from app.schemas.reservation import (
     CancelReservationByTeacherRequest,
     CreateReservationRequest,
     ReservationListItem,
+    ReservationDeviceInfo,
     ReservationMockupInfo,
     ReservationSlotInfo,
     ReservationStudentInfo,
     ReservationVmInfo,
     TeacherReservationListItem,
 )
-from app.services import vm_access
+from app.services import gateway_service, mockup_network, vm_access
 from app.services.vm_capacity import ensure_vm_capacity
 from app.services.notifications import (
     notify_reservation_confirmed,
@@ -202,6 +203,20 @@ def bulk_cancel_slots(
     return [AvailabilitySlotResponse.model_validate(s) for s in results]
 
 
+def _devices(mockup: Mockup) -> list[ReservationDeviceInfo]:
+    """Equipos de la maqueta con su dirección desde IsardVDI (si tiene gateway)."""
+    published = mockup.gateway.published_subnet if mockup.gateway is not None else None
+    if not published:
+        return []
+    return [
+        ReservationDeviceInfo(
+            name=d.name, address=address, reachable=gateway_service.device_reachable(d, mockup.gateway)
+        )
+        for d in mockup.devices
+        if (address := mockup_network.published_ip(d.ip, mockup.lan_subnet, published))
+    ]
+
+
 def _build_reservation_list_item(
     r: Reservation, vm: ReservationVmInfo | None = None
 ) -> ReservationListItem:
@@ -215,6 +230,7 @@ def _build_reservation_list_item(
         mockup=ReservationMockupInfo(
             id=mockup.id, slug=mockup.slug, name=mockup.name,
             image_url=first_image_url(mockup.images),
+            devices=_devices(mockup),
         ),
         slot=ReservationSlotInfo(
             id=r.slot.id, starts_at=r.slot.starts_at, ends_at=r.slot.ends_at

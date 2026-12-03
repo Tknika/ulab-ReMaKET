@@ -30,6 +30,8 @@ const gateway: Gateway = {
   tunnel: 'UP',
   last_seen_at: '2030-01-01T09:45:00Z',
   tunnel_handshake_at: '2030-01-01T09:44:30Z',
+  devices_up: 0,
+  devices_total: 0,
   mockup_id: 'm1',
   mockup_name: 'PLC',
   training_center_id: 'c1',
@@ -49,6 +51,16 @@ const gateway: Gateway = {
   published_subnet: '10.3.0.0/24',
   vpn_configured: false,
   isard_synced: true,
+  lan_interface: 'bridge',
+  local_subnet: '192.168.88.0/24',
+  router_ip: '192.168.88.1',
+  config_state: 'APPLIED',
+  config_applied_at: '2030-01-01T09:00:00Z',
+  config_error: null,
+  admin_password_custodied: true,
+  admin_password_set_at: '2030-01-01T09:00:00Z',
+  admin_password_revealed_at: null,
+  admin_password_revealed_by: null,
   created_at: '2030-01-01T08:00:00Z',
 }
 
@@ -79,6 +91,7 @@ describe('AdminGatewaysManagement', () => {
     expect(row).toContain('encendido 1 d 1 h')
     expect(row).toContain('172.16.4.37/24')
     expect(row).toContain('VPN pendiente')
+    expect(row).toContain('Configuración aplicada')
   })
 
   it('al crear un gateway muestra la orden de alta una sola vez', async () => {
@@ -109,6 +122,18 @@ describe('AdminGatewaysManagement', () => {
     expect(api.createGateway).toHaveBeenCalledWith({ name: 'hex-02', training_center_id: 'c2' })
     expect(document.body.querySelector('pre')?.textContent).toBe(COMMAND)
     expect(document.body.textContent).toContain('solo sirve una vez')
+  })
+
+  it('muestra el fallo al aplicar la configuración sin el prefijo de versión', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([
+      { ...gateway, config_state: 'FAILED', config_error: 'd267567adcb0e8f8: error al importarla' },
+    ])
+    const wrapper = render()
+    await flushPromises()
+    const row = wrapper.get('tbody tr').text()
+    expect(row).toContain('Error al aplicar')
+    expect(row).toContain('volvió a la anterior: error al importarla')
+    expect(row).not.toContain('d267567adcb0e8f8')
   })
 
   it('no deja un temporizador si se sale durante la primera carga', async () => {

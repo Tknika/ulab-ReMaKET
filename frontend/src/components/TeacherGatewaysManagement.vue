@@ -29,6 +29,9 @@
                 </svg>
                 <span class="sr-only">{{ t('gateways.assigned') }}:</span>
                 {{ gw.mockup_name }}
+                <span v-if="gw.devices_total" class="text-xs" style="color: var(--muted)">
+                  · {{ t('gateways.devices_summary', { up: gw.devices_up, total: gw.devices_total }) }}
+                </span>
               </span>
               <span v-else class="inline-flex items-center gap-1.5" style="color: var(--muted)">
                 <svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" aria-hidden="true">

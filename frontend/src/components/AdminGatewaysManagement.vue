@@ -39,6 +39,16 @@
               <span :class="['badge mt-1', gw.vpn_configured ? 'badge--ok' : 'badge--warn']">
                 {{ gw.vpn_configured ? t('gateways.isard_vpn_ok') : t('gateways.isard_vpn_pending') }}
               </span>
+              <span
+                v-if="gw.connection !== 'PENDING'"
+                :class="['badge mt-1', CONFIG_BADGE[gw.config_state]]"
+                :title="gw.config_error ?? undefined"
+              >
+                {{ t(`gateways.config_state.${gw.config_state}`) }}
+              </span>
+              <div v-if="gw.config_state === 'FAILED' && gw.config_error" class="text-xs mt-1" style="color: #991b1b">
+                {{ t('gateways.config_failed', { error: gw.config_error.replace(/^[0-9a-f]+: /, '') }) }}
+              </div>
               <div v-if="gw.enrollment_expires_at" class="text-xs mt-1" style="color: var(--muted)">
                 {{ t('gateways.code_pending_until', { date: fmt(gw.enrollment_expires_at) }) }}
               </div>
@@ -65,6 +75,11 @@
                 <button class="btn-icon" :title="t('gateways.edit')" :aria-label="t('gateways.edit')" @click="openEdit(gw)">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+                <button class="btn-icon" :title="t('gateways.admin_access')" :aria-label="t('gateways.admin_access')" @click="adminFor = gw.id">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                   </svg>
                 </button>
                 <button class="btn-icon" :title="t('gateways.isard')" :aria-label="t('gateways.isard')" @click="isardFor = gw">
@@ -133,6 +148,9 @@
       @changed="load"
     />
 
+    <!-- Acceso de administración (contraseña custodiada) -->
+    <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" @changed="load" />
+
     <!-- Código de alta: solo se muestra una vez -->
     <ModalShell v-if="enrollment" :title="t('gateways.enroll_title', { name: enrollment.gateway.name })" max-width="44rem" @close="enrollment = null">
       <div class="stack">
@@ -153,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   createGateway,
@@ -163,10 +181,11 @@ import {
   updateGateway,
 } from '@/api/gateways'
 import { listCenters } from '@/api/trainingCenters'
-import type { Gateway, GatewayEnrollment, GatewayInput, ManagedTrainingCenter } from '@/types'
+import type { Gateway, GatewayConfigState, GatewayEnrollment, GatewayInput, ManagedTrainingCenter } from '@/types'
 import { useCrud } from '@/composables/useCrud'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
+import GatewayAdminAccess from './GatewayAdminAccess.vue'
 import GatewayIsardSetup from './GatewayIsardSetup.vue'
 import GatewayStatusBadge from './GatewayStatusBadge.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
@@ -176,6 +195,17 @@ const { t, locale } = useI18n()
 
 const enrollment = ref<GatewayEnrollment | null>(null)
 const isardFor = ref<Gateway | null>(null)
+// Por id: así la ficha muestra los datos recargados (p. ej. la última consulta).
+const adminFor = ref<string | null>(null)
+const adminGateway = computed(() => gateways.value.find((g) => g.id === adminFor.value) ?? null)
+
+// Estado de la configuración del gateway respecto a la que pide ReMaKET.
+const CONFIG_BADGE: Record<GatewayConfigState, string> = {
+  APPLIED: 'badge--ok',
+  PENDING: 'badge--neutral',
+  FAILED: 'badge--danger',
+  UNAVAILABLE: 'badge--warn',
+}
 const copied = ref(false)
 
 const {

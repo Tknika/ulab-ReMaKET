@@ -21,6 +21,15 @@ class GatewayTunnel(StrEnum):
     UNKNOWN = "UNKNOWN"  # el gateway no informa (pendiente o desconectado)
 
 
+class GatewayConfigState(StrEnum):
+    """Configuración del gateway respecto a la que pide ReMaKET."""
+
+    APPLIED = "APPLIED"  # el gateway tiene la versión deseada
+    PENDING = "PENDING"  # aún no la ha aplicado
+    FAILED = "FAILED"  # la intentó aplicar y volvió a la anterior
+    UNAVAILABLE = "UNAVAILABLE"  # ReMaKET no puede generarla (falta la clave, datos no válidos)
+
+
 class GatewayStatusResponse(BaseModel):
     """Estado de un gateway, para el profesorado de su centro."""
 
@@ -30,6 +39,9 @@ class GatewayStatusResponse(BaseModel):
     tunnel: GatewayTunnel
     last_seen_at: datetime | None
     tunnel_handshake_at: datetime | None
+    # Equipos de la maqueta asignada que responden al ping del gateway.
+    devices_up: int = 0
+    devices_total: int = 0
 
 
 class CenterGatewayResponse(GatewayStatusResponse):
@@ -61,6 +73,18 @@ class GatewayResponse(CenterGatewayResponse):
     published_subnet: str | None
     vpn_configured: bool
     isard_synced: bool
+    # Red local de la maqueta y configuración aplicada en el gateway.
+    lan_interface: str
+    local_subnet: str
+    router_ip: str
+    config_state: GatewayConfigState
+    config_applied_at: datetime | None
+    config_error: str | None
+    # Contraseña de admin custodiada (nunca se envía aquí) y su última consulta.
+    admin_password_custodied: bool
+    admin_password_set_at: datetime | None
+    admin_password_revealed_at: datetime | None
+    admin_password_revealed_by: str | None
     created_at: datetime
 
 
@@ -82,6 +106,18 @@ class GatewayIsardSetup(BaseModel):
     vpn_address: str | None
     vpn_endpoint: str | None
     vpn_configured_at: datetime | None
+
+
+class GatewayAdminPassword(BaseModel):
+    """Credenciales de administración del gateway (la consulta queda registrada)."""
+
+    username: str
+    password: str
+    set_at: datetime | None
+    # ¿Ha informado ya el gateway de que tiene esta contraseña? Si no, puede
+    # seguir con la anterior, que se conserva hasta entonces.
+    applied: bool
+    previous_password: str | None
 
 
 class GatewayVpnConfInput(BaseModel):
@@ -131,6 +167,15 @@ class WireguardPeerReport(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
 
 
+class DeviceCheck(BaseModel):
+    """Resultado del ping del gateway a un equipo de la maqueta."""
+
+    ip: str = Field(max_length=15)
+    up: bool = False
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class GatewayHeartbeat(BaseModel):
     """Estado que envía el agente del gateway (claves con guiones, al estilo RouterOS)."""
 
@@ -143,6 +188,10 @@ class GatewayHeartbeat(BaseModel):
     wan_address: str = Field(default="", alias="wan-address", max_length=64)
     wireguard: list[WireguardPeerReport] = Field(default_factory=list, max_length=32)
     agent_version: int | None = Field(default=None, alias="agent-version", ge=0)
+    # Versión de la configuración aplicada y último fallo al aplicar otra.
+    config: str = Field(default="", max_length=64)
+    config_error: str = Field(default="", alias="config-error", max_length=500)
+    devices: list[DeviceCheck] = Field(default_factory=list, max_length=64)
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
 
@@ -150,3 +199,15 @@ class GatewayHeartbeat(BaseModel):
 class GatewayHeartbeatResponse(BaseModel):
     # Segundos hasta el siguiente heartbeat; el gateway ajusta su scheduler.
     interval: int
+    # Versión de la configuración que debe tener (nula si no se puede generar).
+    config: str | None = None
+    # IP locales de los equipos de la maqueta a los que hacer ping en el siguiente.
+    devices: list[str] = []
+
+
+class GatewayConfigApplied(BaseModel):
+    """El gateway confirma que ha aplicado una versión de su configuración."""
+
+    config: str = Field(min_length=1, max_length=64)
+
+    model_config = ConfigDict(extra="ignore")

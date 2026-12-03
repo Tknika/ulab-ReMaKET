@@ -62,7 +62,7 @@ def _enroll(client: TestClient, command: str) -> str:
     response = client.get(f"/gateways/enroll/{_token(command)}")
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/plain")
-    match = re.search(r':local secret \\"([A-Za-z0-9_-]+)\\"', response.text)
+    match = re.search(r'name=remaket-secret [^\n]*source="([A-Za-z0-9_-]+)"', response.text)
     assert match, response.text
     return match.group(1)
 
@@ -106,7 +106,8 @@ def test_full_lifecycle_from_creation_to_online(client, world, auth_headers) -> 
     secret = _enroll(client, created["command"])
     response = _beat(client, secret)
     assert response.status_code == 200, response.text
-    assert response.json() == {"interval": 60}
+    assert response.json()["interval"] == 60
+    assert len(response.json()["config"]) == 16
 
     [gateway] = client.get("/gateways", headers=admin).json()
     assert gateway["connection"] == "ONLINE"
@@ -296,7 +297,7 @@ def test_teachers_list_only_their_center_gateways(client, world, auth_headers) -
     # Solo el estado: nada de serie, IP pública ni centro.
     assert set(listed[0]) == {
         "id", "name", "connection", "tunnel", "last_seen_at", "tunnel_handshake_at",
-        "mockup_id", "mockup_name",
+        "mockup_id", "mockup_name", "devices_up", "devices_total",
     }
     assert client.get("/gateways/center", headers=admin).status_code == 403
 
@@ -445,7 +446,8 @@ def test_teachers_of_the_center_see_the_gateway_status(client, world, auth_heade
     assert detail["gateway"]["connection"] == "ONLINE"
     assert detail["gateway"]["tunnel"] == "UP"
     assert set(detail["gateway"]) == {
-        "id", "name", "connection", "tunnel", "last_seen_at", "tunnel_handshake_at"
+        "id", "name", "connection", "tunnel", "last_seen_at", "tunnel_handshake_at",
+        "devices_up", "devices_total",
     }
     summaries = {s["id"]: s for s in client.get("/mockups/manage", headers=teacher).json()}
     assert summaries[mockup_id]["gateway"]["connection"] == "ONLINE"
@@ -470,4 +472,4 @@ def test_gateway_api_url_setting_is_used_in_commands_and_scripts(
     created = _create(client, auth_headers(world["admin"]))
     assert 'url="http://10.0.2.2:3003/api/gateways/enroll/' in created["command"]
     script = client.get(f"/gateways/enroll/{_token(created['command'])}").text
-    assert "http://10.0.2.2:3003/api/gateways/heartbeat" in script
+    assert ":local api \\\"http://10.0.2.2:3003/api\\\"" in script

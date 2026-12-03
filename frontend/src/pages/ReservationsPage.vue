@@ -25,6 +25,7 @@
             <p v-if="res.cancellation_reason" class="text-sm" style="color: var(--muted)">
               {{ t('reservations.reason') }}: {{ res.cancellation_reason }}
             </p>
+            <MockupDevicesList v-if="res.status === 'CONFIRMED'" :devices="res.mockup.devices ?? []" class="mt-2" />
           </div>
           <div v-if="res.status === 'CONFIRMED'" class="flex flex-wrap items-center justify-end gap-3">
             <VmAccess :vm="res.vm" />
@@ -54,6 +55,7 @@ import type { ReservationListItem, ReservationStatus } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import CancelReservationButton from '@/components/CancelReservationButton.vue'
 import VmAccess from '@/components/VmAccess.vue'
+import MockupDevicesList from '@/components/MockupDevicesList.vue'
 import { formatMadridTime, formatMadridDateTime } from '@/utils/datetime'
 
 const { t, locale } = useI18n()
@@ -72,10 +74,15 @@ async function load() {
 
 // Mientras una máquina se prepara o está a punto de abrirse, se refresca el
 // listado cada pocos segundos para que el botón de acceso aparezca sin
-// recargar la página. (Pendiente: avisos del servidor en tiempo real.)
+// recargar la página. Con la máquina ya lista, más despacio, para que el estado
+// de los equipos de la maqueta siga al día (el gateway lo comprueba cada
+// minuto). (Pendiente: avisos del servidor en tiempo real.)
 const REFRESH_MS = 5_000
+const DEVICES_REFRESH_MS = 30_000
 const SOON_MS = 20 * 60_000
 let timer: ReturnType<typeof setInterval> | undefined
+let unmounted = false
+let lastFetch = 0
 
 function machineComingSoon(): boolean {
   return reservations.value.some((r) => {
@@ -86,9 +93,17 @@ function machineComingSoon(): boolean {
   })
 }
 
+function sessionWithDevices(): boolean {
+  return reservations.value.some(
+    (r) => r.status === 'CONFIRMED' && r.vm?.status === 'ready' && (r.mockup.devices?.length ?? 0) > 0,
+  )
+}
+
 async function refresh() {
-  if (!machineComingSoon()) return
+  const devicesDue = sessionWithDevices() && Date.now() - lastFetch >= DEVICES_REFRESH_MS
+  if (!machineComingSoon() && !devicesDue) return
   try {
+    lastFetch = Date.now()
     reservations.value = await getMyReservations()
   } catch {
     // Silencioso: se reintentará en la siguiente vuelta.
@@ -96,10 +111,16 @@ async function refresh() {
 }
 
 onMounted(async () => {
+  lastFetch = Date.now()
   await load()
+  // Se puede salir de la página durante la primera carga.
+  if (unmounted) return
   timer = setInterval(refresh, REFRESH_MS)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  unmounted = true
+  clearInterval(timer)
+})
 
 function formatDateTime(iso: string) {
   return formatMadridDateTime(iso, locale.value, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # por DHCP sin tocar las plantillas.
     gateway_published_pool: str = "10.3.0.0/16"
     gateway_published_prefix: int = 24
+    # Redes de IsardVDI (WG_MAIN_NET): la red local de una maqueta no puede
+    # solaparse con ellas.
+    gateway_isard_network: str = "10.0.0.0/14"
     # Clave Fernet con la que la API cifra los secretos de los gateways (la
     # configuración WireGuard de su Remote VPN). La genera `make env`.
     gateway_secrets_key: str = ""
