@@ -48,6 +48,8 @@ const gateway: Gateway = {
   cpu_load: 2,
   free_memory: 1,
   tunnel_peers: 1,
+  heartbeat_interval: null,
+  heartbeat_interval_default: 60,
   published_subnet: '10.3.0.0/24',
   vpn_configured: false,
   isard_synced: true,
@@ -61,6 +63,14 @@ const gateway: Gateway = {
   admin_password_set_at: '2030-01-01T09:00:00Z',
   admin_password_revealed_at: null,
   admin_password_revealed_by: null,
+  pending_action: null,
+  pending_action_at: null,
+  pending_action_by: null,
+  last_action: null,
+  last_action_at: null,
+  log_received_at: null,
+  backup_checked_at: null,
+  manual_change_at: null,
   created_at: '2030-01-01T08:00:00Z',
 }
 
@@ -86,12 +96,53 @@ describe('AdminGatewaysManagement', () => {
     expect(row).toContain('hex-01')
     expect(row).toContain('IMH')
     expect(row).toContain('En «PLC»')
-    expect(row).toContain('En línea')
     expect(row).toContain('E60iUGS · RouterOS 7.25.2')
     expect(row).toContain('encendido 1 d 1 h')
     expect(row).toContain('172.16.4.37/24')
-    expect(row).toContain('VPN pendiente')
-    expect(row).toContain('Configuración aplicada')
+  })
+
+  it('muestra un solo estado, el más importante, con lo que hay que hacer', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([
+      { ...gateway, tunnel: 'NOT_CONFIGURED', manual_change_at: '2030-01-01T09:30:00Z' },
+    ])
+    const wrapper = render()
+    await flushPromises()
+    const cell = wrapper.findAll('tbody td')[2]
+    // Sin la Remote VPN: un estado, no un chip por dato ("En línea", "Sin túnel", "VPN pendiente"…).
+    expect(cell.findAll('.badge')).toHaveLength(0)
+    expect(cell.text()).toContain('Falta conectar con IsardVDI')
+    expect(cell.text()).not.toContain('En línea')
+    expect(cell.text()).toContain('Última señal')
+    // "Conectar" abre la ficha de IsardVDI; el aviso de cambio manual, las copias.
+    expect(cell.get('button.link-button').text()).toBe('Conectar')
+    expect(cell.get('button.warning-link').text()).toBe('Cambio manual sin revisar')
+  })
+
+  it('funcionando: el estado y la última señal, nada más', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([{ ...gateway, vpn_configured: true }])
+    const wrapper = render()
+    await flushPromises()
+    const cell = wrapper.findAll('tbody td')[2]
+    expect(cell.text()).toBe('FuncionandoÚltima señal: 1/1/30, 10:45')
+  })
+
+  it('las acciones van en un menú, salvo editar', async () => {
+    vi.mocked(api.renewGatewayEnrollment).mockResolvedValue({ gateway, command: COMMAND, expires_at: '2030-01-04T09:00:00Z' })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.findAll('tbody td:last-child button')).toHaveLength(2)
+
+    await wrapper.get('button[aria-haspopup="menu"]').trigger('click')
+    const items = [...document.body.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim())
+    expect(items).toEqual([
+      'Conexión con IsardVDI', 'Acceso de administración', 'Acciones remotas', 'Copias de la configuración',
+      'Nuevo código de alta', 'Eliminar',
+    ])
+    ;(document.body.querySelectorAll('[role="menuitem"]')[4] as HTMLButtonElement).click()
+    await flushPromises()
+    expect(api.renewGatewayEnrollment).toHaveBeenCalledWith('g1')
+    expect(document.body.querySelector('[role="menu"]')).toBeNull()
   })
 
   it('al crear un gateway muestra la orden de alta una sola vez', async () => {
@@ -119,9 +170,44 @@ describe('AdminGatewaysManagement', () => {
     modal.querySelector('form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
 
-    expect(api.createGateway).toHaveBeenCalledWith({ name: 'hex-02', training_center_id: 'c2' })
+    expect(api.createGateway).toHaveBeenCalledWith({ name: 'hex-02', training_center_id: 'c2', heartbeat_interval: null })
     expect(document.body.querySelector('pre')?.textContent).toBe(COMMAND)
     expect(document.body.textContent).toContain('solo sirve una vez')
+  })
+
+  it('el intervalo de heartbeat va en opciones avanzadas al editar', async () => {
+    vi.mocked(api.updateGateway).mockResolvedValue({ ...gateway, heartbeat_interval: 300 })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('button[title="Editar gateway"]').trigger('click')
+    await flushPromises()
+
+    const details = document.body.querySelector('details') as HTMLDetailsElement
+    // Plegado mientras el gateway use el valor predeterminado.
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')?.textContent).toBe('Opciones avanzadas')
+    const select = details.querySelector('#gw-heartbeat') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
+      'Predeterminado (1 minuto)', '30 segundos', '1 minuto', '2 minutos', '5 minutos',
+    ])
+    select.selectedIndex = 4
+    select.dispatchEvent(new Event('change'))
+    document.body.querySelector('form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+
+    expect(api.updateGateway).toHaveBeenCalledWith('g1', {
+      name: 'hex-01', training_center_id: 'c1', heartbeat_interval: 300,
+    })
+  })
+
+  it('las opciones avanzadas se abren si el gateway tiene un intervalo propio', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([{ ...gateway, heartbeat_interval: 120 }])
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('button[title="Editar gateway"]').trigger('click')
+    await flushPromises()
+    expect((document.body.querySelector('details') as HTMLDetailsElement).open).toBe(true)
+    expect((document.body.querySelector('#gw-heartbeat') as HTMLSelectElement).selectedIndex).toBe(3)
   })
 
   it('muestra el fallo al aplicar la configuración sin el prefijo de versión', async () => {

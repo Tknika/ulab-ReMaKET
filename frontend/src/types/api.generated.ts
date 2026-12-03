@@ -155,6 +155,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gateways/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Backup
+         * @description ``/export`` del gateway (copia de la configuración), cuando ReMaKET lo pide.
+         */
+        post: operations["send_backup_gateways_backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gateways/center": {
         parameters: {
             query?: never;
@@ -275,6 +295,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gateways/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Log
+         * @description Últimas líneas del registro del gateway, cuando la administración las pide.
+         */
+        post: operations["send_log_gateways_log_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gateways/{gateway_id}": {
         parameters: {
             query?: never;
@@ -291,6 +331,30 @@ export interface paths {
         head?: never;
         /** Update Gateway */
         patch: operations["update_gateway_gateways__gateway_id__patch"];
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Action
+         * @description Pide una acción remota; el gateway la recibe en su siguiente heartbeat.
+         */
+        post: operations["request_action_gateways__gateway_id__action_post"];
+        /**
+         * Cancel Action
+         * @description Anula la acción que aún no ha recogido el gateway.
+         */
+        delete: operations["cancel_action_gateways__gateway_id__action_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/gateways/{gateway_id}/admin-password": {
@@ -327,6 +391,83 @@ export interface paths {
          * @description Genera otra contraseña; el gateway la aplica con su siguiente configuración.
          */
         post: operations["rotate_admin_password_gateways__gateway_id__admin_password_rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description Copias de la configuración del gateway, la más reciente primero.
+         */
+        get: operations["list_backups_gateways__gateway_id__backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Backup */
+        get: operations["download_backup_gateways__gateway_id__backups__backup_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup Diff
+         * @description Cambios respecto a la copia anterior (vacío si es la primera).
+         */
+        get: operations["backup_diff_gateways__gateway_id__backups__backup_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Backup
+         * @description Da por revisado un cambio manual (deja de destacarse en la lista).
+         */
+        post: operations["review_backup_gateways__gateway_id__backups__backup_id__reviewed_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -392,6 +533,26 @@ export interface paths {
          * @description Olvida el .conf (p. ej. si se ha borrado la Remote VPN en IsardVDI).
          */
         delete: operations["remove_vpn_conf_gateways__gateway_id__isard_vpn_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log
+         * @description Últimas líneas del registro que envió el gateway (se piden con ``send-log``).
+         */
+        get: operations["get_log_gateways__gateway_id__log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1452,6 +1613,16 @@ export interface components {
             email: string;
         };
         /**
+         * GatewayAction
+         * @description Acciones remotas: viajan en la respuesta del heartbeat (el gateway no expone nada).
+         * @enum {string}
+         */
+        GatewayAction: "reboot" | "retry-config" | "send-log" | "backup";
+        /** GatewayActionInput */
+        GatewayActionInput: {
+            action: components["schemas"]["GatewayAction"];
+        };
+        /**
          * GatewayAdminPassword
          * @description Credenciales de administración del gateway (la consulta queda registrada).
          */
@@ -1474,6 +1645,39 @@ export interface components {
         GatewayAssignment: {
             /** Mockup Id */
             mockup_id?: string | null;
+        };
+        /**
+         * GatewayBackupReport
+         * @description ``/export`` que envía el gateway cuando se le pide (``backup``).
+         */
+        GatewayBackupReport: {
+            /** Export */
+            export: string;
+        };
+        /**
+         * GatewayBackupResponse
+         * @description Copia de la configuración de un gateway (el contenido se descarga aparte).
+         */
+        GatewayBackupResponse: {
+            /** Changed Sections */
+            changed_sections: string[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Manual Change */
+            manual_change: boolean;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            /** Routeros Version */
+            routeros_version: string | null;
+            /** Size */
+            size: number;
         };
         /**
          * GatewayConfigApplied
@@ -1559,6 +1763,7 @@ export interface components {
         };
         /** GatewayHeartbeatResponse */
         GatewayHeartbeatResponse: {
+            action: components["schemas"]["GatewayAction"] | null;
             /** Config */
             config: string | null;
             /**
@@ -1571,9 +1776,11 @@ export interface components {
         };
         /**
          * GatewayInput
-         * @description Lo que decide la administración: nombre y centro (la maqueta, el centro).
+         * @description Lo que decide la administración: nombre, centro (la maqueta, el centro) e intervalo.
          */
         GatewayInput: {
+            /** Heartbeat Interval */
+            heartbeat_interval?: (30 | 60 | 120 | 300) | null;
             /** Name */
             name: string;
             /** Training Center Id */
@@ -1608,6 +1815,39 @@ export interface components {
             vpn_name: string;
         };
         /**
+         * GatewayLog
+         * @description Últimas líneas del registro del gateway (las envía cuando se le pide).
+         */
+        GatewayLog: {
+            /** Lines */
+            lines: components["schemas"]["GatewayLogLine"][];
+            /** Received At */
+            received_at: string | null;
+        };
+        /** GatewayLogLine */
+        GatewayLogLine: {
+            /**
+             * Message
+             * @default
+             */
+            message?: string;
+            /**
+             * Time
+             * @default
+             */
+            time?: string;
+            /** Topics */
+            topics?: string[];
+        };
+        /**
+         * GatewayLogReport
+         * @description Registro que envía el gateway cuando se le pide (``send-log``).
+         */
+        GatewayLogReport: {
+            /** Lines */
+            lines?: components["schemas"]["GatewayLogLine"][];
+        };
+        /**
          * GatewayResponse
          * @description Todos los datos de un gateway, para la administración.
          */
@@ -1624,6 +1864,8 @@ export interface components {
             agent_outdated: boolean;
             /** Agent Version */
             agent_version: number | null;
+            /** Backup Checked At */
+            backup_checked_at: string | null;
             /** Config Applied At */
             config_applied_at: string | null;
             /** Config Error */
@@ -1653,16 +1895,27 @@ export interface components {
             enrollment_expires_at: string | null;
             /** Free Memory */
             free_memory: number | null;
+            /** Heartbeat Interval */
+            heartbeat_interval: (30 | 60 | 120 | 300) | null;
+            /** Heartbeat Interval Default */
+            heartbeat_interval_default: number;
             /** Id */
             id: string;
             /** Isard Synced */
             isard_synced: boolean;
             /** Lan Interface */
             lan_interface: string;
+            last_action: components["schemas"]["GatewayAction"] | null;
+            /** Last Action At */
+            last_action_at: string | null;
             /** Last Seen At */
             last_seen_at: string | null;
             /** Local Subnet */
             local_subnet: string;
+            /** Log Received At */
+            log_received_at: string | null;
+            /** Manual Change At */
+            manual_change_at: string | null;
             /** Mockup Id */
             mockup_id: string | null;
             /** Mockup Name */
@@ -1671,6 +1924,11 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
+            pending_action: components["schemas"]["GatewayAction"] | null;
+            /** Pending Action At */
+            pending_action_at: string | null;
+            /** Pending Action By */
+            pending_action_by: string | null;
             /** Published Subnet */
             published_subnet: string | null;
             /** Router Ip */
@@ -2750,6 +3008,39 @@ export interface operations {
             };
         };
     };
+    send_backup_gateways_backup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayBackupReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_center_gateways_gateways_center_get: {
         parameters: {
             query?: never;
@@ -2935,6 +3226,39 @@ export interface operations {
             };
         };
     };
+    send_log_gateways_log_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayLogReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_gateway_gateways__gateway_id__delete: {
         parameters: {
             query?: never;
@@ -2978,6 +3302,72 @@ export interface operations {
                 "application/json": components["schemas"]["GatewayInput"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_action_gateways__gateway_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayActionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_action_gateways__gateway_id__action_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3048,6 +3438,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_gateways__gateway_id__backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayBackupResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_backup_gateways__gateway_id__backups__backup_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export de RouterOS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_diff_gateways__gateway_id__backups__backup_id__diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Diff unificado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_backup_gateways__gateway_id__backups__backup_id__reviewed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayBackupResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3176,6 +3693,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_log_gateways__gateway_id__log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayLog"];
                 };
             };
             /** @description Validation Error */

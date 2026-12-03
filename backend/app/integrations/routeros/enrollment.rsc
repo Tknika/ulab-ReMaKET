@@ -8,7 +8,7 @@
 /system scheduler remove [find where name="remaket-heartbeat"]
 /system script remove [find where name~"^remaket-"]
 /system script add name=remaket-secret policy=read comment="ReMaKET: no editar" source="{{SECRET}}"
-/system script add name=remaket-heartbeat policy=read,write,test,policy,sensitive comment="ReMaKET: no editar" source="{{AGENT_SOURCE}}"
+/system script add name=remaket-heartbeat policy=read,write,test,policy,sensitive,reboot comment="ReMaKET: no editar" source="{{AGENT_SOURCE}}"
 /system scheduler add name=remaket-heartbeat interval={{INTERVAL}}s start-time=startup comment="ReMaKET: no editar" on-event="/system script run remaket-heartbeat"
 /system script run remaket-heartbeat
 :put "ReMaKET: gateway dado de alta"

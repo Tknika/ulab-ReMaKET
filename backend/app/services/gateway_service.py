@@ -28,29 +28,51 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.config import settings
 from app.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.integrations import routeros
 from app.integrations.isard import get_isard_settings
-from app.models import AvailabilitySlot, Gateway, Mockup, MockupDevice, Reservation, TrainingCenter, User
+from app.models import (
+    AvailabilitySlot,
+    Gateway,
+    GatewayBackup,
+    Mockup,
+    MockupDevice,
+    Reservation,
+    TrainingCenter,
+    User,
+)
 from app.models.enums import ReservationStatus
 from app.queries import full_name
 from app.schemas.gateway import (
     CenterGatewayResponse,
+    GatewayAction,
+    GatewayAdminPassword,
+    GatewayBackupReport,
+    GatewayBackupResponse,
     GatewayConnection,
     GatewayEnrollmentResponse,
-    GatewayAdminPassword,
     GatewayHeartbeat,
     GatewayHeartbeatResponse,
     GatewayInput,
     GatewayIsardSetup,
+    GatewayLog,
+    GatewayLogLine,
+    GatewayLogReport,
     GatewayResponse,
     GatewayStatusResponse,
     GatewayTunnel,
 )
-from app.services import gateway_admin, gateway_config, gateway_vpn, mockup_network
+from app.services import (
+    gateway_actions,
+    gateway_admin,
+    gateway_backups,
+    gateway_config,
+    gateway_vpn,
+    mockup_network,
+)
 from app.services.vm_schedule import Margins
 
 #: Heartbeats que pueden faltar antes de dar el gateway por desconectado.
@@ -79,8 +101,26 @@ def api_url() -> str:
     return (settings.gateway_api_url or f"{settings.web_url.rstrip('/')}/api").rstrip("/")
 
 
-def heartbeat_interval() -> int:
+def heartbeat_interval(gateway: Gateway | None = None) -> int:
+    """Intervalo de heartbeat del gateway: el suyo o, si no tiene, el global."""
+    if gateway is not None and gateway.heartbeat_interval is not None:
+        return gateway.heartbeat_interval
     return max(10, settings.gateway_heartbeat_seconds)
+
+
+def _send_interval(gateway: Gateway) -> int:
+    """Intervalo que se envía ahora al gateway, y lo que puede tardar su siguiente heartbeat."""
+    interval = heartbeat_interval(gateway)
+    previous = gateway.heartbeat_interval_sent or interval
+    gateway.heartbeat_interval_sent = interval
+    gateway.heartbeat_expected_gap = max(previous, interval)
+    return interval
+
+
+def _stale_after(gateway: Gateway) -> timedelta:
+    """Sin noticias del gateway durante este tiempo, se da por desconectado."""
+    gap = gateway.heartbeat_expected_gap or heartbeat_interval(gateway)
+    return timedelta(seconds=gap * _MISSED_HEARTBEATS)
 
 
 # ── Estado ────────────────────────────────────────────────────────────────────
@@ -90,8 +130,7 @@ def connection(gateway: Gateway, now: datetime | None = None) -> GatewayConnecti
     if gateway.secret_hash is None:
         return GatewayConnection.PENDING
     last_seen = _aware(gateway.last_seen_at)
-    limit = timedelta(seconds=heartbeat_interval() * _MISSED_HEARTBEATS)
-    if last_seen is None or (now or _now()) - last_seen > limit:
+    if last_seen is None or (now or _now()) - last_seen > _stale_after(gateway):
         return GatewayConnection.OFFLINE
     return GatewayConnection.ONLINE
 
@@ -115,8 +154,7 @@ def device_reachable(device: MockupDevice, gateway: Gateway | None, now: datetim
     if gateway is None or connection(gateway, now) is not GatewayConnection.ONLINE:
         return None
     checked = _aware(device.checked_at)
-    limit = timedelta(seconds=heartbeat_interval() * _MISSED_HEARTBEATS)
-    if checked is None or device.reachable is None or now - checked > limit:
+    if checked is None or device.reachable is None or now - checked > _stale_after(gateway):
         return None
     return device.reachable
 
@@ -146,6 +184,7 @@ def to_center_response(gateway: Gateway, now: datetime | None = None) -> CenterG
 
 def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayResponse:
     now = now or _now()
+    manual = gateway_backups.unreviewed_manual_change(gateway)
     expires = _aware(gateway.enrollment_expires_at)
     pending_code = gateway.enrollment_token_hash and expires and expires > now
     return GatewayResponse(
@@ -166,6 +205,8 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         cpu_load=gateway.cpu_load,
         free_memory=gateway.free_memory,
         tunnel_peers=gateway.tunnel_peers,
+        heartbeat_interval=gateway.heartbeat_interval,
+        heartbeat_interval_default=heartbeat_interval(),
         published_subnet=gateway.published_subnet,
         vpn_configured=gateway.vpn_conf_encrypted is not None,
         isard_synced=gateway_vpn.isard_synced(gateway),
@@ -181,6 +222,14 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         admin_password_revealed_by=(
             full_name(gateway.admin_password_revealed_by) if gateway.admin_password_revealed_by else None
         ),
+        pending_action=gateway.pending_action,
+        pending_action_at=_aware(gateway.pending_action_at),
+        pending_action_by=full_name(gateway.pending_action_by) if gateway.pending_action_by else None,
+        last_action=gateway.last_action,
+        last_action_at=_aware(gateway.last_action_at),
+        log_received_at=_aware(gateway.log_received_at),
+        backup_checked_at=_aware(gateway.backup_checked_at),
+        manual_change_at=_aware(manual.created_at) if manual else None,
         created_at=_aware(gateway.created_at) or now,
     )
 
@@ -207,6 +256,11 @@ def _get_locked(db: Session, gateway_id: str) -> Gateway:
     return gateway
 
 
+def _lock(db: Session, gateway: Gateway) -> None:
+    """Serializa las peticiones sobre un gateway (hasta el ``commit``) y relee sus datos."""
+    db.refresh(gateway, with_for_update=True)
+
+
 def _apply_input(db: Session, gateway: Gateway, dto: GatewayInput) -> None:
     name = dto.name.strip()
     clash = db.query(Gateway).filter(Gateway.name == name, Gateway.id != gateway.id).first()
@@ -221,6 +275,9 @@ def _apply_input(db: Session, gateway: Gateway, dto: GatewayInput) -> None:
         gateway.mockup_id = None
     gateway.name = name
     gateway.training_center_id = dto.training_center_id
+    # Llega al gateway en la respuesta de su siguiente heartbeat.
+    if "heartbeat_interval" in dto.model_fields_set:
+        gateway.heartbeat_interval = dto.heartbeat_interval
 
 
 def _new_enrollment(gateway: Gateway) -> tuple[str, datetime]:
@@ -254,6 +311,7 @@ def list_gateways(db: Session) -> list[GatewayResponse]:
         .options(
             joinedload(Gateway.mockup).selectinload(Mockup.devices),
             joinedload(Gateway.training_center),
+            selectinload(Gateway.backups),
         )
         .order_by(Gateway.name)
         .all()
@@ -367,6 +425,31 @@ def rotate_admin_password(db: Session, gateway_id: str, admin: User) -> GatewayR
     gateway_admin.rotate(db, gateway, admin)
     db.refresh(gateway)
     return to_response(gateway)
+
+
+def request_action(db: Session, gateway_id: str, action: GatewayAction, admin: User) -> GatewayResponse:
+    gateway = _get_locked(db, gateway_id)
+    failed = gateway_config.state(gateway, api_url()) is gateway_config.ConfigState.FAILED
+    gateway_actions.request(gateway, action, admin, config_failed=failed)
+    db.commit()
+    db.refresh(gateway)
+    return to_response(gateway)
+
+
+def cancel_action(db: Session, gateway_id: str) -> GatewayResponse:
+    gateway = _get_locked(db, gateway_id)
+    gateway_actions.cancel(gateway)
+    db.commit()
+    db.refresh(gateway)
+    return to_response(gateway)
+
+
+def get_log(db: Session, gateway_id: str) -> GatewayLog:
+    gateway = _get(db, gateway_id)
+    return GatewayLog(
+        received_at=_aware(gateway.log_received_at),
+        lines=[GatewayLogLine.model_validate(line) for line in gateway.log_lines or []],
+    )
 
 
 # ── Profesorado: asignación a las maquetas del centro ─────────────────────────
@@ -509,8 +592,11 @@ def enroll(db: Session, token: str) -> str:
     gateway.admin_password_confirmed_at = None
     gateway_admin.ensure_password(gateway)
     script = routeros.render_enrollment(
-        api_url=api_url(), secret=secret, interval_seconds=heartbeat_interval()
+        api_url=api_url(), secret=secret, interval_seconds=heartbeat_interval(gateway)
     )
+    # El scheduler se crea de nuevo: no hay intervalo anterior que esperar.
+    gateway.heartbeat_interval_sent = None
+    _send_interval(gateway)
     db.commit()
     return script
 
@@ -524,6 +610,7 @@ def record_heartbeat(
     db: Session, gateway: Gateway, report: GatewayHeartbeat
 ) -> GatewayHeartbeatResponse:
     """Guarda el estado que envía el gateway; responde cuándo volver y qué configuración tener."""
+    _lock(db, gateway)
     now = _now()
     gateway.last_seen_at = now
     gateway.serial = report.serial or None
@@ -549,12 +636,58 @@ def record_heartbeat(
     wanted = gateway_config.desired_version(gateway, api_url())
     if wanted is not None and report.config == wanted:
         gateway_admin.confirm(gateway)
+    action = gateway_actions.take(gateway, now)
+    if action is None and gateway_backups.due(gateway, now):
+        action = GatewayAction.BACKUP
+    interval = _send_interval(gateway)
     db.commit()
     return GatewayHeartbeatResponse(
-        interval=heartbeat_interval(),
+        interval=interval,
         config=wanted,
         devices=[d.ip for d in devices],
+        action=action,
     )
+
+
+def record_backup(db: Session, gateway: Gateway, report: GatewayBackupReport, secret: str) -> None:
+    _lock(db, gateway)
+    gateway_backups.record(db, gateway, report.export, secret, _now())
+
+
+def _backup_response(backup: GatewayBackup) -> GatewayBackupResponse:
+    return GatewayBackupResponse(
+        id=backup.id,
+        created_at=_aware(backup.created_at),
+        routeros_version=backup.routeros_version,
+        size=len(backup.content.encode("utf-8")),
+        manual_change=backup.manual_change,
+        changed_sections=backup.changed_sections,
+        reviewed_at=_aware(backup.reviewed_at),
+        reviewed_by=full_name(backup.reviewed_by) if backup.reviewed_by else None,
+    )
+
+
+def list_backups(db: Session, gateway_id: str) -> list[GatewayBackupResponse]:
+    return [_backup_response(b) for b in gateway_backups.list_for(db, gateway_id)]
+
+
+def backup_file(db: Session, gateway_id: str, backup_id: str) -> tuple[str, str]:
+    """Nombre de fichero y contenido de una copia."""
+    backup, text = gateway_backups.content(db, gateway_id, backup_id)
+    return f"{backup.gateway.name}-{_aware(backup.created_at):%Y%m%d-%H%M}.rsc", text
+
+
+def backup_diff(db: Session, gateway_id: str, backup_id: str) -> str:
+    return gateway_backups.diff(db, gateway_id, backup_id)
+
+
+def review_backup(db: Session, gateway_id: str, backup_id: str, admin: User) -> GatewayBackupResponse:
+    return _backup_response(gateway_backups.review(db, gateway_id, backup_id, admin))
+
+
+def record_log(db: Session, gateway: Gateway, report: GatewayLogReport, secret: str) -> None:
+    gateway_actions.record_log(gateway, report.lines, secret, _now())
+    db.commit()
 
 
 def config_script(gateway: Gateway) -> str:
@@ -563,4 +696,5 @@ def config_script(gateway: Gateway) -> str:
 
 
 def record_config_applied(db: Session, gateway: Gateway, applied: str) -> None:
+    _lock(db, gateway)
     gateway_config.record_applied(db, gateway, applied)

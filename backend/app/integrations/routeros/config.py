@@ -2,9 +2,10 @@
 
 El script es **idempotente**: todo lo que añade lleva el comentario ``remaket``
 y, al aplicarlo, primero se borra lo anterior y luego se vuelve a crear. Nunca
-toca ``ether1`` ni su cliente DHCP (la conexión del gateway con ReMaKET), así
-que un error no deja el gateway incomunicado; aun así, el agente vuelve a la
-última versión buena si tras aplicarlo no puede hablar con ReMaKET.
+toca la dirección de ``ether1`` ni su cliente DHCP (la conexión del gateway con
+ReMaKET; solo le pone cortafuegos de entrada, que deja pasar las respuestas),
+y el agente vuelve a la última versión buena si tras aplicarlo no puede hablar
+con ReMaKET.
 
 Contenido:
 
@@ -21,7 +22,13 @@ Contenido:
   ``masquerade`` hacia la LAN (los equipos de la maqueta ven al gateway como
   origen, así que funciona aunque no tengan puerta de enlace), y el
   **cortafuegos**: desde IsardVDI solo se llega a la maqueta (ni a la red del
-  centro ni a la gestión del gateway, salvo ICMP).
+  centro ni a la gestión del gateway, salvo ICMP);
+- el **endurecimiento** del gateway: desde la red del centro (``ether1``) solo
+  entran las respuestas a lo que abre el propio gateway y el ping (como la
+  configuración de fábrica de MikroTik), salvo desde las redes de gestión que
+  se indiquen; y se apagan los servicios que no se usan (telnet, ftp, api,
+  api-ssl, bandwidth-server, mac-telnet). WinBox, SSH y WebFig siguen
+  disponibles desde la LAN de la maqueta, con la contraseña custodiada.
 """
 
 import hashlib
@@ -33,6 +40,10 @@ from dataclasses import dataclass
 TUNNEL = "remaket-isard"
 #: Comentario de todo lo que añade ReMaKET.
 TAG = "remaket"
+#: Interfaz por la que el gateway sale a la red del centro (y a ReMaKET).
+WAN = "ether1"
+#: Servicios de RouterOS que no se usan y se apagan.
+UNUSED_SERVICES = ("telnet", "ftp", "api", "api-ssl")
 
 _IFACE = re.compile(r"^[A-Za-z0-9_.\-]{1,32}$")
 _HOST = re.compile(r"^[A-Za-z0-9.\-]{1,253}$")
@@ -65,6 +76,8 @@ class GatewayConfig:
     admin_password: str | None = None
     # Rango DHCP (inicio, fin) en la LAN, o None sin DHCP.
     dhcp_range: tuple[str, str] | None = None
+    # Redes desde las que se puede administrar el gateway por la red del centro.
+    management_networks: tuple[str, ...] = ()
 
 
 def _validate(c: GatewayConfig) -> None:
@@ -75,6 +88,8 @@ def _validate(c: GatewayConfig) -> None:
         raise ValueError("La IP del gateway no está en la subred local")
     if c.admin_password is not None and not _PASSWORD.match(c.admin_password):
         raise ValueError("Contraseña de admin no válida")
+    for net in c.management_networks:
+        ipaddress.IPv4Network(net, strict=False)
     if c.dhcp_range is not None:
         start, end = (ipaddress.IPv4Address(a) for a in c.dhcp_range)
         if not (start in local and end in local and start <= end):
@@ -128,7 +143,9 @@ def render_config(c: GatewayConfig) -> str:
         f'/ip dhcp-server network remove [find where comment="{TAG}"]',
         '/ip pool remove [find where name="remaket-lan"]',
         # Agente: así el gateway se actualiza solo.
-        f'/system script set [find where name="remaket-heartbeat"] source="{c.agent_source}"',
+        # (con la política reboot, para reiniciarse cuando lo pide la administración).
+        f'/system script set [find where name="remaket-heartbeat"] '
+        f'policy=read,write,test,policy,sensitive,reboot source="{c.agent_source}"',
         *(
             [
                 # Contraseña custodiada por ReMaKET (si alguien renombró admin, no se toca).
@@ -161,10 +178,29 @@ def render_config(c: GatewayConfig) -> str:
             f"lease-time=1h {tag}",
         ]
     out += [
+        # Servicios que no se usan (WinBox, SSH y WebFig se quedan para la gestión in situ).
+        f"/ip service set {','.join(UNUSED_SERVICES)} disabled=yes",
+        "/tool bandwidth-server set enabled=no",
+        "/tool mac-server set allowed-interface-list=none",
+        "/ip ssh set strong-crypto=yes",
         # En hora: sin ella no se puede validar el certificado de ReMaKET.
         ":if ([:len [/system ntp client get servers]] = 0) do={ /system ntp client set servers=pool.ntp.org }",
         "/system ntp client set enabled=yes",
     ]
+    out += _at_top(
+        "/ip firewall filter",
+        [
+            # Red del centro → gateway: solo respuestas, ping y las redes de gestión.
+            f'chain=input in-interface="{WAN}" connection-state=established,related,untracked '
+            f"action=accept {tag}",
+            f'chain=input in-interface="{WAN}" protocol=icmp action=accept {tag}',
+            *[
+                f'chain=input in-interface="{WAN}" src-address={net} action=accept {tag}'
+                for net in c.management_networks
+            ],
+            f'chain=input in-interface="{WAN}" action=drop {tag}',
+        ],
+    )
     t = c.tunnel
     if t is not None:
         mtu = f" mtu={t.mtu}" if t.mtu else ""

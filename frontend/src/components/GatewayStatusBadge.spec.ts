@@ -2,57 +2,60 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import GatewayStatusBadge from '@/components/GatewayStatusBadge.vue'
-import type { GatewayStatus } from '@/types'
+import { type GatewayHealth, type HealthInput, gatewayHealth } from '@/utils/gatewayHealth'
 import es from '@/i18n/locales/es.json'
 import en from '@/i18n/locales/en.json'
 import eu from '@/i18n/locales/eu.json'
 
 const i18n = createI18n({ legacy: false, locale: 'es', messages: { es } })
 
-function render(status: Partial<GatewayStatus>) {
-  const full: GatewayStatus = {
-    id: 'g1',
-    name: 'hex-01',
-    connection: 'ONLINE',
-    tunnel: 'UP',
-    last_seen_at: '2030-01-01T09:45:00Z',
-    tunnel_handshake_at: '2030-01-01T09:44:30Z',
-    devices_up: 0,
-    devices_total: 0,
-    ...status,
-  }
-  return mount(GatewayStatusBadge, { props: { status: full }, global: { plugins: [i18n] } })
-}
+const OK: HealthInput = { connection: 'ONLINE', tunnel: 'UP', config_state: 'APPLIED', vpn_configured: true }
+
+describe('gatewayHealth', () => {
+  it.each([
+    [{}, 'OK'],
+    [{ connection: 'PENDING', tunnel: 'UNKNOWN' }, 'PENDING'],
+    // Sin conexión, lo demás no se conoce o está desfasado.
+    [{ connection: 'OFFLINE', tunnel: 'UNKNOWN', config_state: 'FAILED' }, 'OFFLINE'],
+    [{ config_state: 'FAILED', tunnel: 'DOWN' }, 'CONFIG_FAILED'],
+    [{ config_state: 'UNAVAILABLE' }, 'CONFIG_UNAVAILABLE'],
+    [{ tunnel: 'DOWN', config_state: 'PENDING' }, 'TUNNEL_DOWN'],
+    // Con la Remote VPN recién subida, el túnel llega con la configuración que se está aplicando.
+    [{ config_state: 'PENDING', tunnel: 'NOT_CONFIGURED' }, 'CONFIG_PENDING'],
+    [{ vpn_configured: false, tunnel: 'NOT_CONFIGURED' }, 'NO_VPN'],
+    [{ tunnel: 'UNKNOWN' }, 'ONLINE'],
+  ] as [Partial<HealthInput>, GatewayHealth][])('%o → %s', (overrides, expected) => {
+    expect(gatewayHealth({ ...OK, ...overrides })).toBe(expected)
+  })
+
+  it('el profesorado, sin datos de la configuración, ve conexión y túnel', () => {
+    expect(gatewayHealth({ connection: 'ONLINE', tunnel: 'NOT_CONFIGURED' })).toBe('NO_VPN')
+    expect(gatewayHealth({ connection: 'ONLINE', tunnel: 'UP' })).toBe('OK')
+  })
+})
 
 describe('GatewayStatusBadge', () => {
-  it('en línea muestra también el estado del túnel con IsardVDI', () => {
-    const badges = render({}).findAll('.badge')
-    expect(badges.map((b) => b.text())).toEqual(['En línea', 'IsardVDI conectado'])
-    expect(badges[0].classes()).toContain('badge--ok')
+  function render(status: Partial<HealthInput>) {
+    return mount(GatewayStatusBadge, { props: { status: { ...OK, ...status } }, global: { plugins: [i18n] } })
+  }
+
+  it('muestra un solo estado, el más importante', () => {
+    const wrapper = render({ vpn_configured: false, tunnel: 'NOT_CONFIGURED' })
+    expect(wrapper.text()).toBe('Falta conectar con IsardVDI')
+    expect(wrapper.findAll('.badge')).toHaveLength(0)
   })
 
-  it('túnel caído en rojo', () => {
-    const badges = render({ tunnel: 'DOWN' }).findAll('.badge')
-    expect(badges[1].text()).toBe('IsardVDI caído')
-    expect(badges[1].classes()).toContain('badge--danger')
-  })
-
-  it.each([
-    ['OFFLINE', 'Sin conexión', 'badge--danger'],
-    ['PENDING', 'Pendiente de alta', 'badge--neutral'],
-  ] as const)('%s: sin estado de túnel, que no se conoce', (connection, text, cls) => {
-    const badges = render({ connection, tunnel: 'UNKNOWN', last_seen_at: null }).findAll('.badge')
-    expect(badges).toHaveLength(1)
-    expect(badges[0].text()).toBe(text)
-    expect(badges[0].classes()).toContain(cls)
+  it('funcionando', () => {
+    expect(render({}).text()).toBe('Funcionando')
   })
 
   it('las tres lenguas traducen todos los estados', () => {
+    const all: GatewayHealth[] = [
+      'PENDING', 'OFFLINE', 'CONFIG_FAILED', 'CONFIG_UNAVAILABLE', 'TUNNEL_DOWN',
+      'CONFIG_PENDING', 'NO_VPN', 'OK', 'ONLINE',
+    ]
     for (const messages of [es, en, eu]) {
-      const g = messages.gateways
-      for (const key of ['PENDING', 'ONLINE', 'OFFLINE'] as const) expect(g.connection[key]).toBeTruthy()
-      for (const key of ['NOT_CONFIGURED', 'UP', 'DOWN', 'UNKNOWN'] as const)
-        expect(g.tunnel_state[key]).toBeTruthy()
+      for (const key of all) expect(messages.gateways.health[key]).toBeTruthy()
     }
   })
 })

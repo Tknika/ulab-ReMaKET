@@ -84,6 +84,9 @@ export type GatewayEnrollment = Schemas['GatewayEnrollmentResponse']
 export type GatewayInput = Schemas['GatewayInput']
 export type GatewayIsardSetup = Schemas['GatewayIsardSetup']
 export type GatewayAdminPassword = Schemas['GatewayAdminPassword']
+export type GatewayAction = Schemas['GatewayAction']
+export type GatewayLog = Schemas['GatewayLog']
+export type GatewayBackup = Schemas['GatewayBackupResponse']
 
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']

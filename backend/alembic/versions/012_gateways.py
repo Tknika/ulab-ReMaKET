@@ -10,9 +10,11 @@ maqueta con IsardVDI mediante una Remote VPN. Ver docs/GATEWAYS.md.
 - ``gateways``: alta con código de un solo uso y secreto propio (de ambos solo
   se guarda el SHA-256), último estado que envía, conexión con IsardVDI
   (subred publicada, grupo y ``.conf`` cifrado), configuración aplicada,
-  y contraseña de ``admin`` custodiada (cifrada).
+  contraseña de ``admin`` custodiada (cifrada), avisos, acciones remotas y
+  último registro.
 - Red local de cada maqueta (``mockups.lan_*``) y sus equipos con IP fija
   (``mockup_devices``), con su último estado.
+- ``gateway_backups``: copias de la configuración de cada gateway.
 """
 
 from typing import Sequence, Union
@@ -80,6 +82,10 @@ def upgrade() -> None:
         _datetime("enrollment_expires_at"),
         sa.Column("secret_hash", sa.String(), nullable=True),
         _datetime("enrolled_at"),
+        # Heartbeat
+        sa.Column("heartbeat_interval", sa.Integer(), nullable=True),
+        sa.Column("heartbeat_interval_sent", sa.Integer(), nullable=True),
+        sa.Column("heartbeat_expected_gap", sa.Integer(), nullable=True),
         # Último estado
         _datetime("last_seen_at"),
         sa.Column("serial", sa.String(), nullable=True),
@@ -106,6 +112,10 @@ def upgrade() -> None:
         _datetime("config_applied_at"),
         sa.Column("config_error", sa.Text(), nullable=True),
         _datetime("config_error_at"),
+        # Avisos
+        _datetime("alert_offline_since"),
+        _datetime("alert_tunnel_down_since"),
+        sa.Column("alert_config_error", sa.Text(), nullable=True),
         # Contraseña de admin custodiada
         sa.Column("admin_password_encrypted", sa.Text(), nullable=True),
         sa.Column("admin_password_previous_encrypted", sa.Text(), nullable=True),
@@ -113,6 +123,17 @@ def upgrade() -> None:
         _datetime("admin_password_set_at"),
         _datetime("admin_password_revealed_at"),
         sa.Column("admin_password_revealed_by_id", sa.String(), nullable=True),
+        # Acciones remotas y registro
+        sa.Column("pending_action", sa.String(length=16), nullable=True),
+        _datetime("pending_action_at"),
+        sa.Column("pending_action_by_id", sa.String(), nullable=True),
+        sa.Column("last_action", sa.String(length=16), nullable=True),
+        _datetime("last_action_at"),
+        sa.Column("log_lines", sa.JSON(), nullable=True),
+        _datetime("log_received_at"),
+        # Copias de la configuración
+        _datetime("backup_checked_at"),
+        _datetime("backup_requested_at"),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -124,6 +145,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["admin_password_revealed_by_id"], ["users.id"], ondelete="SET NULL"
         ),
+        sa.ForeignKeyConstraint(["pending_action_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("name"),
         sa.UniqueConstraint("mockup_id"),
@@ -134,8 +156,30 @@ def upgrade() -> None:
     )
     op.create_index("ix_gateways_training_center_id", "gateways", ["training_center_id"])
 
+    # ── Copias de la configuración ──────────────────────────────────────────
+    op.create_table(
+        "gateway_backups",
+        sa.Column("id", sa.String(), nullable=False),
+        sa.Column("gateway_id", sa.String(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("routeros_version", sa.String(length=64), nullable=True),
+        sa.Column("digest", sa.String(length=64), nullable=False),
+        sa.Column("content", sa.Text(), nullable=False),
+        sa.Column("manual_change", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column("changed_sections", sa.JSON(), nullable=True),
+        _datetime("notified_at"),
+        _datetime("reviewed_at"),
+        sa.Column("reviewed_by_id", sa.String(), nullable=True),
+        sa.ForeignKeyConstraint(["gateway_id"], ["gateways.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["reviewed_by_id"], ["users.id"], ondelete="SET NULL"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index("ix_gateway_backups_gateway_id", "gateway_backups", ["gateway_id"])
+
 
 def downgrade() -> None:
+    op.drop_index("ix_gateway_backups_gateway_id", table_name="gateway_backups")
+    op.drop_table("gateway_backups")
     op.drop_index("ix_gateways_training_center_id", table_name="gateways")
     op.drop_table("gateways")
     op.drop_index("ix_mockup_devices_mockup_id", table_name="mockup_devices")

@@ -56,6 +56,18 @@ services:
       fake-isard:
         condition: service_healthy
 
+  gateway-monitor-worker:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: no-reply@remaket.local
+      GATEWAY_MONITOR_INTERVAL_SECONDS: 3
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
   fake-isard:
     image: python:3.12.16-slim
     restart: unless-stopped

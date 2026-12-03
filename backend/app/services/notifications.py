@@ -10,9 +10,11 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.models import Reservation, User
+from app.config import settings
+from app.models import Gateway, Reservation, User
 from app.queries import active_admins, full_name, teachers_of_center
 from app.services.email_service import (
+    send_gateway_alert_email,
     send_isard_status_email,
     send_vm_failed_email,
     send_vm_problem_staff_email,
@@ -222,4 +224,42 @@ def notify_isard_status(
             since=since,
             detail=detail,
             locale=admin.locale.value,
+        )
+
+
+#: Avisos de gateways que solo recibe la administración.
+ADMIN_ONLY_GATEWAY_ALERTS = ("config_failed", "manual_change")
+
+
+def notify_gateway(
+    db: Session, gateway: Gateway, kind: str, since: datetime | None, detail: str | None = None
+) -> None:
+    """Aviso de un gateway (ver ``gateway_alerts``).
+
+    La administración recibe todos, con el detalle técnico. El profesorado del
+    centro del gateway, los de conexión y túnel, en lenguaje sencillo y con qué
+    comprobar; los fallos y cambios manuales de la configuración son solo para
+    la administración.
+    """
+    base = settings.web_url.rstrip("/")
+    mockup_name = gateway.mockup.name if gateway.mockup is not None else None
+    recipients: list[tuple[User, bool]] = [(a, True) for a in active_admins(db)]
+    if kind not in ADMIN_ONLY_GATEWAY_ALERTS and gateway.training_center_id:
+        recipients += [(t, False) for t in teachers_of_center(db, gateway.training_center_id)]
+    for user, is_admin in recipients:
+        locale = user.locale.value
+        page = "admin/gateways" if is_admin else "teacher/gateways"
+        _safe_send(
+            f"aviso de gateway ({kind})",
+            send_gateway_alert_email,
+            to=user.email,
+            name=full_name(user),
+            kind=kind,
+            gateway_name=gateway.name,
+            mockup_name=mockup_name,
+            since=since,
+            url=f"{base}/{locale.lower()}/{page}",
+            detail=detail if is_admin else None,
+            advice=not is_admin,
+            locale=locale,
         )

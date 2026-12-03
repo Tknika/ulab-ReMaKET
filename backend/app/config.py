@@ -61,6 +61,16 @@ class Settings(BaseSettings):
     # Redes de IsardVDI (WG_MAIN_NET): la red local de una maqueta no puede
     # solaparse con ellas.
     gateway_isard_network: str = "10.0.0.0/14"
+    # Avisos (gateway-monitor-worker): cada cuánto se revisan los gateways.
+    gateway_monitor_interval_seconds: int = 60
+    # Copias de la configuración: cada cuánto se pide el /export a cada gateway
+    # (solo se guarda si ha cambiado) y cuántas copias se conservan por gateway.
+    gateway_backup_minutes: int = 60
+    gateway_backup_keep: int = 30
+    # Redes (separadas por comas) desde las que se puede administrar un gateway
+    # por la red del centro (ether1). Vacío: solo desde la LAN de la maqueta,
+    # como la configuración de fábrica de MikroTik.
+    gateway_management_networks: str = ""
     # Clave Fernet con la que la API cifra los secretos de los gateways (la
     # configuración WireGuard de su Remote VPN). La genera `make env`.
     gateway_secrets_key: str = ""

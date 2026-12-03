@@ -1,49 +1,32 @@
 <template>
-  <span class="inline-flex flex-wrap items-center gap-1.5">
-    <span :class="['badge', connectionClass]" :title="lastSeenTitle">
-      {{ t(`gateways.connection.${status.connection}`) }}
-    </span>
-    <span v-if="showTunnel" :class="['badge', tunnelClass]">
-      {{ t(`gateways.tunnel_state.${status.tunnel}`) }}
-    </span>
+  <span class="inline-flex items-center gap-2" :data-health="health">
+    <span
+      class="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+      :style="{ background: PALETTE[level][0], boxShadow: `0 0 0 3px ${PALETTE[level][1]}` }"
+      aria-hidden="true"
+    />
+    <span class="text-sm font-medium">{{ t(`gateways.health.${health}`) }}</span>
   </span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { GatewayStatus } from '@/types'
-import { formatMadridDateTime } from '@/utils/datetime'
+import { HEALTH_LEVEL, type HealthInput, type HealthLevel, gatewayHealth } from '@/utils/gatewayHealth'
 
-const props = defineProps<{ status: GatewayStatus }>()
+// Un solo estado por gateway (ver utils/gatewayHealth.ts), con un punto de color. El texto
+// va siempre: el color no es la única pista.
+const props = defineProps<{ status: HealthInput }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const connectionClass = computed(
-  () =>
-    ({ ONLINE: 'badge--ok', OFFLINE: 'badge--danger', PENDING: 'badge--neutral' })[
-      props.status.connection
-    ],
-)
+const PALETTE: Record<HealthLevel, [string, string]> = {
+  ok: ['#16a34a', '#dcfce7'],
+  warn: ['#d97706', '#fef3c7'],
+  danger: ['#dc2626', '#fee2e2'],
+  neutral: ['#9ca3af', '#f3f4f6'],
+}
 
-const tunnelClass = computed(
-  () =>
-    ({
-      UP: 'badge--ok',
-      DOWN: 'badge--danger',
-      NOT_CONFIGURED: 'badge--warn',
-      UNKNOWN: 'badge--neutral',
-    })[props.status.tunnel],
-)
-
-// El estado del túnel solo tiene sentido si el gateway está informando.
-const showTunnel = computed(() => props.status.connection === 'ONLINE')
-
-const lastSeenTitle = computed(() =>
-  props.status.last_seen_at
-    ? t('gateways.last_seen_at', {
-        date: formatMadridDateTime(props.status.last_seen_at, locale.value),
-      })
-    : t('gateways.never_seen'),
-)
+const health = computed(() => gatewayHealth(props.status))
+const level = computed(() => HEALTH_LEVEL[health.value])
 </script>

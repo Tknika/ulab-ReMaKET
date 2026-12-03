@@ -14,13 +14,17 @@
             <th>{{ t('gateways.status') }}</th>
             <th>{{ t('gateways.name') }}</th>
             <th>{{ t('gateways.mockup') }}</th>
-            <th>{{ t('gateways.isard') }}</th>
             <th>{{ t('common.actions') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="gw in gateways" :key="gw.id">
-            <td><GatewayConnectionDot :connection="gw.connection" :last-seen-at="gw.last_seen_at" label-visible /></td>
+            <td>
+              <GatewayStatusBadge :status="gw" />
+              <div v-if="gw.last_seen_at" class="text-xs mt-1" style="color: var(--muted)">
+                {{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}
+              </div>
+            </td>
             <td class="font-medium">{{ gw.name }}</td>
             <td>
               <span v-if="gw.mockup_id" class="inline-flex items-center gap-1.5">
@@ -41,19 +45,13 @@
               </span>
             </td>
             <td>
-              <span v-if="gw.connection === 'ONLINE'" :class="['badge', tunnelClass(gw.tunnel)]">
-                {{ t(`gateways.tunnel_state.${gw.tunnel}`) }}
-              </span>
-              <span v-else style="color: var(--muted)">—</span>
-            </td>
-            <td>
               <button class="button-secondary text-xs px-3 py-1.5" @click="openConfig(gw)">
                 {{ t('gateways.configure') }}
               </button>
             </td>
           </tr>
           <tr v-if="gateways.length === 0">
-            <td colspan="5" class="text-center py-8" style="color: var(--muted)">{{ t('gateways.center_empty') }}</td>
+            <td colspan="4" class="text-center py-8" style="color: var(--muted)">{{ t('gateways.center_empty') }}</td>
           </tr>
         </tbody>
       </table>
@@ -62,7 +60,7 @@
     <ModalShell v-if="editing" :title="t('gateways.configure_title', { name: editing.name })" max-width="32rem" @close="editing = null">
       <form class="stack" @submit.prevent="handleSave">
         <div class="flex items-center gap-3 flex-wrap">
-          <GatewayConnectionDot :connection="editing.connection" :last-seen-at="editing.last_seen_at" label-visible />
+          <GatewayStatusBadge :status="editing" />
         </div>
         <div class="field-row">
           <label for="gw-mockup" class="text-sm font-medium" style="color: var(--muted)">{{ t('gateways.mockup') }}</label>
@@ -86,15 +84,16 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { assignCenterGateway, listCenterGateways } from '@/api/gateways'
 import { listManagedMockups } from '@/api/mockups'
-import type { CenterGateway, GatewayTunnel, ManagedMockupSummary } from '@/types'
+import type { CenterGateway, ManagedMockupSummary } from '@/types'
 import { useLocale } from '@/composables/useLocale'
 import { apiErrorMessage } from '@/utils/apiError'
+import { formatMadridDateTime } from '@/utils/datetime'
 import { pickTranslation } from '@/utils/i18n'
-import GatewayConnectionDot from './GatewayConnectionDot.vue'
+import GatewayStatusBadge from './GatewayStatusBadge.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 import ModalShell from './ModalShell.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { currentLocale } = useLocale()
 
 const gateways = ref<CenterGateway[]>([])
@@ -115,8 +114,8 @@ function mockupName(m: ManagedMockupSummary): string {
   return pickTranslation(m.translations, currentLocale.value)?.name ?? '—'
 }
 
-function tunnelClass(tunnel: GatewayTunnel): string {
-  return { UP: 'badge--ok', DOWN: 'badge--danger', NOT_CONFIGURED: 'badge--warn', UNKNOWN: 'badge--neutral' }[tunnel]
+function fmt(iso: string): string {
+  return formatMadridDateTime(iso, locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
 
 async function load(silent = false) {

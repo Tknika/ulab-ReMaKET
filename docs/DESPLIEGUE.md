@@ -130,7 +130,7 @@ sudo docker compose logs -f isard-worker
 
 ## Gateways de las maquetas
 
-Los gateways (MikroTik) de las maquetas remotas llaman a la API (`/api/gateways/*`) por HTTPS: no hace falta abrir ningún puerto nuevo, pero `WEB_URL` (o `GATEWAY_API_URL`, si los gateways deben usar otra URL) tiene que ser accesible desde la red de los centros y con un certificado que RouterOS reconozca (Let's Encrypt sirve). El alta y el funcionamiento están en `docs/GATEWAYS.md`.
+Los gateways (MikroTik) de las maquetas remotas llaman a la API (`/api/gateways/*`) por HTTPS: no hace falta abrir ningún puerto nuevo, pero `WEB_URL` (o `GATEWAY_API_URL`, si los gateways deben usar otra URL) tiene que ser accesible desde la red de los centros y con un certificado que RouterOS reconozca (Let's Encrypt sirve). El alta y el funcionamiento están en `docs/GATEWAYS.md`. Los avisos por correo de los gateways los envía el servicio `gateway-monitor-worker` (sin más credenciales que la base de datos y el SMTP; `GATEWAY_MONITOR_INTERVAL_SECONDS`). Las copias de la configuración de los gateways se guardan en PostgreSQL (`GATEWAY_BACKUP_MINUTES`, `GATEWAY_BACKUP_KEEP`), así que entran en las copias de la base de datos: `sudo docker compose logs -f gateway-monitor-worker`.
 
 `GATEWAY_SECRETS_KEY` cifra los secretos de los gateways (la configuración WireGuard de su Remote VPN). `make env` la genera en instalaciones nuevas; en una existente hay que añadirla a `.env` a mano y reiniciar la API:
 
@@ -159,6 +159,8 @@ server {
     }
 }
 ```
+
+El contenedor `web` limita las peticiones de los gateways por IP. Para ello toma la IP real de la cabecera `X-Real-IP` cuando la petición llega desde una red privada, así que el proxy del host debe ponerla, como en el ejemplo. `GATEWAY_MANAGEMENT_NETWORKS` (vacía por defecto) indica desde qué redes de los centros se puede administrar un gateway; sin ella, solo desde la LAN de su maqueta (ver `docs/GATEWAYS.md`).
 
 El contenedor `web` ya resuelve internamente:
 

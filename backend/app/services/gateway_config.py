@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.exceptions import ServiceUnavailableError, ValidationError
 from app.integrations import routeros
 from app.integrations.routeros.config import GatewayConfig, Tunnel, render_config, version
@@ -43,6 +44,11 @@ def _tunnel(gateway: Gateway) -> Tunnel | None:
     )
 
 
+def management_networks() -> tuple[str, ...]:
+    """Redes de ``GATEWAY_MANAGEMENT_NETWORKS`` (desde ellas se gestiona por ether1)."""
+    return tuple(n.strip() for n in settings.gateway_management_networks.split(",") if n.strip())
+
+
 def render(gateway: Gateway, api_url: str) -> str:
     """Script de configuración del gateway (lleva su clave privada WireGuard)."""
     net = mockup_network.for_gateway(gateway)
@@ -57,6 +63,7 @@ def render(gateway: Gateway, api_url: str) -> str:
                 published_subnet=gateway.published_subnet,
                 tunnel=_tunnel(gateway),
                 admin_password=gateway_admin.password(gateway),
+                management_networks=management_networks(),
             )
         )
     except (ValueError, ValidationError) as exc:

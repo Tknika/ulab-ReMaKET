@@ -19,7 +19,10 @@ se trabaja con los gateways. Se actualiza junto con el código.
 | 3 | Configuración completa del gateway desde ReMaKET (túnel, NAT 1:1, cortafuegos), con vuelta atrás | **Implementada** (probada con CHR e IsardVDI real) |
 | 4 | El profesorado define la red local de su maqueta (subred, IP del gateway, DHCP, equipos) | **Implementada** (probada con CHR e IsardVDI real) |
 | 5 | Estado de los equipos de la maqueta | **Implementado** |
-| 6 | Avisos por correo, acciones remotas (reinicio, logs), copias de la configuración | Pendiente |
+| 6 | Avisos por correo | **Implementado** |
+| 7 | Acciones remotas: reiniciar, reintentar la configuración y pedir el registro | **Implementadas** (probadas con CHR) |
+| 8 | Copias de la configuración y detección de cambios manuales | **Implementadas** (probadas con CHR) |
+| 9 | Endurecimiento: servicios y cortafuegos del gateway, límites de peticiones en nginx | **Implementado** (probado con CHR) |
 
 ## Arquitectura
 
@@ -37,8 +40,9 @@ se trabaja con los gateways. Se actualiza junto con el código.
 ```
 
 - **El gateway llama a ReMaKET; nunca al revés.** Cada minuto envía su estado
-  (`POST /api/gateways/heartbeat`) y en fases siguientes recibirá en la
-  respuesta lo que tiene que cambiar. No hay túnel de gestión, ni servidor
+  (`POST /api/gateways/heartbeat`) y recibe en la respuesta lo que tiene que
+  cambiar: la versión de la configuración, los equipos a los que hacer ping y
+  las acciones que pida la administración. No hay túnel de gestión, ni servidor
   WireGuard en ReMaKET, ni servicios del gateway expuestos: menos piezas y
   ningún puerto nuevo que defender. Si algún día hace falta acceso interactivo,
   se añadirá un túnel de gestión aparte.
@@ -89,6 +93,13 @@ del gateway de su maqueta no esté al día en IsardVDI (por ejemplo, si falló e
 llamada): lo reintenta en las vueltas siguientes. Si al empezar la franja sigue
 sin estarlo, la crea igualmente (mejor una máquina sin acceso a la maqueta que
 ninguna) y lo deja en el log.
+
+**El gateway solo se administra desde la LAN de la maqueta,** como con la
+configuración de fábrica de MikroTik: desde la red del centro solo entran las
+respuestas a lo que abre el propio gateway y el ping. Para administrarlo in
+situ (WinBox, SSH o WebFig, con la contraseña custodiada) hay que conectarse a
+la LAN de la maqueta. `GATEWAY_MANAGEMENT_NETWORKS` permite abrirlo a redes
+concretas de los centros (ver [Endurecimiento](#endurecimiento)).
 
 **Contraseña del usuario `admin` de cada gateway custodiada en ReMaKET,**
 cifrada y visible solo para la administración, para poder entrar en el gateway
@@ -143,8 +154,9 @@ y no cambia nunca. El `isard-worker` crea en la categoría de ReMaKET un grupo
 `Gateway <nombre>` por gateway y mantiene en él, como grupo secundario, al
 usuario de IsardVDI de la maqueta asignada (y a nadie más).
 
-En *Administración → Gateways*, el botón de la nube abre la ficha *Conexión con
-IsardVDI* con los pasos para un admin de IsardVDI, una sola vez por gateway:
+En *Administración → Gateways*, *Conectar* (o *Conexión con IsardVDI* en el
+menú `⋯` de la fila) abre su ficha, con los pasos para un admin de IsardVDI, una
+sola vez por gateway:
 
 1. En IsardVDI, *Remote VPN → Add VPN client*: **Name** `remaket-<nombre>` y
    **Optional extra Routed Hosts/Networks** la subred publicada.
@@ -156,9 +168,9 @@ IsardVDI* con los pasos para un admin de IsardVDI, una sola vez por gateway:
 ReMaKET valida el `.conf` (IP /32, claves WireGuard, endpoint, AllowedIPs),
 rechaza uno que ya sea de otro gateway y lo guarda **cifrado** con
 `GATEWAY_SECRETS_KEY` (Fernet), porque contiene la clave privada WireGuard del
-gateway. Ni la API ni la web vuelven a mostrarla. La lista indica *VPN
-configurada* o *VPN pendiente*, y la ficha si los permisos de IsardVDI están al
-día. Si se borra la Remote VPN en IsardVDI, se quita el `.conf` en la ficha; si
+gateway. Ni la API ni la web vuelven a mostrarla. Hasta que se sube, la lista
+indica *Falta conectar con IsardVDI*, y la ficha si los permisos de IsardVDI
+están al día. Si se borra la Remote VPN en IsardVDI, se quita el `.conf` en la ficha; si
 se borra el gateway en ReMaKET, el worker borra su grupo, pero la Remote VPN hay
 que borrarla a mano en IsardVDI.
 
@@ -261,6 +273,129 @@ del centro (*2 de 3 equipos responden*) y en la reserva del alumnado, junto a
 la dirección de cada equipo. Un equipo que no responde al ping puede estar
 bien si tiene el ICMP bloqueado: es una ayuda, no un diagnóstico.
 
+### Avisos por correo
+
+El `gateway-monitor-worker` revisa los gateways cada
+`GATEWAY_MONITOR_INTERVAL_SECONDS` (60 s) y avisa por correo; cada incidencia
+una vez y, al resolverse, con un aviso de recuperación (el estado se guarda en
+el gateway, `alert_*`):
+
+- **Sin conexión** (tres heartbeats sin llegar) y **túnel con IsardVDI
+  caído**: siempre, porque los gateways están siempre encendidos y cualquier
+  caída es una incidencia. Al profesorado del centro del gateway, en lenguaje
+  sencillo y con qué comprobar, y a la administración, con el detalle técnico.
+  El túnel tiene 5 minutos de margen tras aplicar una configuración y no se
+  vigila mientras el gateway no da señal.
+- **Fallo al aplicar una configuración**: siempre, solo a la administración,
+  una vez por versión fallida.
+- **Cambio manual de la configuración** (ver [Copias de la
+  configuración](#copias-de-la-configuración)): solo a la administración, una
+  vez por cambio, con las secciones que cambiaron.
+
+No carga más credenciales que las de la base de datos y el SMTP, y solo
+trabaja uno a la vez (bloqueo de PostgreSQL), para no repetir avisos.
+
+### Acciones remotas
+
+La administración puede pedir, en *Gateways → Acciones remotas*:
+
+- **Reiniciar el gateway** (con confirmación).
+- **Reintentar la configuración**, solo si la última falló. El gateway olvida
+  que esa versión falló y la vuelve a aplicar, con la misma vuelta atrás.
+  Sirve para fallos pasajeros, como perder la conexión con ReMaKET justo al
+  aplicarla.
+- **Pedir el registro**: el gateway envía sus últimas 100 líneas
+  (`POST /gateways/log`, cada una cortada a 300 caracteres) y la ficha las
+  muestra.
+
+ReMaKET nunca entra en el gateway, ni siquiera para esto. La acción queda a la
+espera en la base de datos (`pending_action`, con quién la pidió y cuándo) y
+viaja en la respuesta del siguiente heartbeat (`"action"`), que la entrega una
+sola vez y la anota como la última entregada. Si esa respuesta se pierde, la
+acción no se ejecuta y no se repite sola: la ficha muestra que no ha surtido
+efecto y se vuelve a pedir. Una acción nueva sustituye a la pendiente, y la
+pendiente se puede anular.
+
+Para reiniciar, el script del agente tiene la política `reboot`, que le dan el
+alta y la configuración.
+
+**El registro y los secretos.** RouterOS anota el código de los scripts al
+crearlos o cambiarlos, así que el secreto del gateway queda en su registro
+desde el alta. En cambio, la contraseña de `admin` y la clave privada de
+WireGuard no aparecen. El agente no envía ninguna línea que contenga el
+secreto, y la API tacha el secreto por si acaso antes de guardar el registro.
+Solo la administración puede verlo.
+
+### Copias de la configuración
+
+ReMaKET pide al gateway su `/export` con la acción `backup`, que viaja en la
+respuesta del heartbeat igual que las demás acciones. La pide:
+
+- cada `GATEWAY_BACKUP_MINUTES` (60);
+- en cuanto el gateway aplica una configuración nueva;
+- cuando la administración pulsa *Hacer una copia ahora*.
+
+Si la copia no llega, la vuelve a pedir a los 10 minutos. El gateway la envía
+a `POST /gateways/backup`.
+
+- **Qué se guarda:** `/export` no incluye contraseñas ni claves privadas,
+  porque RouterOS las oculta. Sí incluye el código de los scripts, así que la
+  API quita los scripts y tareas programadas de ReMaKET (`remaket-*`): son del
+  agente, y uno guarda el secreto del gateway. Por si acaso, también tacha el
+  secreto.
+- **Cuándo:** solo se guarda una copia nueva si la configuración ha cambiado.
+  Se compara sin la cabecera, que lleva la fecha. Se conservan las últimas
+  `GATEWAY_BACKUP_KEEP` (30) por gateway.
+- **Dónde:** en PostgreSQL, no en Garage. El bucket se sirve sin
+  autenticación en `/api/uploads/…`, y una copia ocupa pocos KB.
+- **Cambio manual:** la configuración cambió desde la copia anterior sin que
+  ReMaKET aplicara una configuración en medio y con la misma versión de
+  RouterOS (una actualización cambia el formato del export). Es decir, alguien
+  entró en el gateway y lo tocó a mano. La copia queda marcada con las
+  secciones que cambiaron, la lista de gateways muestra *Cambio manual sin revisar* y
+  `gateway-monitor-worker` avisa por correo a la administración. La marca
+  desaparece cuando alguien la da por revisada.
+  - Límite: un cambio manual que se hace justo antes de que ReMaKET aplique
+    una configuración, sin una copia en medio, se atribuye a esa
+    configuración.
+- **En la ficha** *Gateways → Copias de la configuración*, cada copia se puede
+  descargar (`.rsc`) y comparar con la anterior (diff).
+
+### Endurecimiento
+
+**En el gateway.** La configuración no depende de que el gateway conserve el
+cortafuegos de fábrica:
+
+- **Red del centro (`ether1`) → gateway:** solo entran las respuestas a lo que
+  abre el propio gateway (`established`, `related`, `untracked`) y el ping. El
+  resto se descarta, salvo desde las redes de `GATEWAY_MANAGEMENT_NETWORKS`
+  (vacía por defecto).
+  - Las salidas del gateway (heartbeat, túnel WireGuard, DHCP, DNS, NTP)
+    siguen funcionando.
+  - La configuración no toca ni la dirección de `ether1` ni su cliente DHCP.
+  - Si una regla dejara al gateway sin hablar con ReMaKET, el agente volvería
+    a la configuración anterior.
+- **Servicios que no se usan, apagados:** telnet, ftp, api, api-ssl,
+  bandwidth-server y mac-telnet. SSH pasa a `strong-crypto`. WinBox, SSH y
+  WebFig siguen disponibles para la gestión in situ desde la LAN.
+- **Desde IsardVDI:** como hasta ahora, solo se llega a la maqueta (ver
+  [Configuración del gateway](#configuración-del-gateway)).
+
+**En ReMaKET.** Los endpoints de los gateways están en Internet, así que el
+nginx del contenedor `web` los limita y devuelve 429:
+
+| Endpoint | Límite |
+|---|---|
+| Alta (`/api/gateways/enroll/…`) | 20 por minuto y por IP |
+| Agente (`heartbeat`, `config`, `config/applied`, `log`, `backup`) | 30 por minuto y por gateway (según su secreto) y 600 por minuto y por IP |
+
+El límite por IP del agente es holgado porque muchos gateways de un centro
+pueden salir por la misma IP; frena a quien pruebe secretos al azar. Un
+gateway normal hace unas pocas peticiones por minuto. Para limitar por la IP
+real, el nginx del contenedor toma `X-Real-IP` cuando la petición llega desde
+una red privada, que es lo que hace el nginx del host (ver
+`docs/DESPLIEGUE.md`).
+
 ### Contraseña de admin
 
 Al dar de alta el gateway, ReMaKET genera una contraseña aleatoria (24
@@ -316,6 +451,35 @@ Con `scripts/chr-dev.sh` (gateway CHR con un "PLC" CHR en su LAN, en
    configuración y se actualiza solo, sin repetir el alta. Estado de los
    equipos: el "PLC" aparece como *responde* y, al apagarlo, como *no
    responde*.
+9. Avisos: el gateway apagado provoca el aviso de *no da señal* al
+   profesorado del centro y a la administración;
+   al encenderlo llega *vuelve a funcionar* y, como su Remote VPN ya no existía,
+   *no está conectada con IsardVDI*.
+10. Acciones remotas:
+    - *Pedir el registro* trae 100 líneas sin el secreto;
+    - *Reintentar* (con una interfaz LAN inexistente) aplica la versión fallida
+      una vez más, vuelve atrás y no entra en bucle;
+    - *Reiniciar* reinicia el gateway, que vuelve en línea en un minuto con el
+      uptime a cero. En su registro queda *router rebooted by
+      scheduler:remaket-heartbeat*.
+11. Copias:
+    - el gateway envía su primera copia (3,3 KB, sin el secreto ni los scripts
+      de ReMaKET);
+    - después se añade a mano una regla de cortafuegos y se cambia la
+      identidad, y se pide una copia: queda marcada como *cambio manual*
+      (`/ip firewall filter`, `/system identity`, …), el diff muestra la regla
+      y la administración recibe el correo; el profesorado, no.
+12. Endurecimiento:
+    - con la configuración nueva, el gateway apaga telnet, ftp, api, api-ssl,
+      el bandwidth-server y mac-telnet, y pone las reglas en `ether1`;
+    - el cliente DHCP de `ether1` renueva su concesión sin problema;
+    - sin `GATEWAY_MANAGEMENT_NETWORKS`, su REST deja de responder desde el
+      equipo (red del centro) y el gateway sigue en línea, con heartbeats y la
+      configuración aplicada;
+    - con `10.0.2.2/32`, vuelve a responder;
+    - nginx devuelve 429 al alta a partir de la petición 21 de una IP, y al
+      agente a partir de la 31 con el mismo secreto. Con otro secreto y en el
+      resto de la API, no.
 
 ### Comprobado con máquinas reales de IsardVDI
 
@@ -353,9 +517,18 @@ WireGuard, los segundos desde su último handshake.
   más reciente tiene menos de 3 minutos (WireGuard lo renueva cada 2), *caído*
   si no, o *sin túnel* si el gateway no tiene peers WireGuard.
 
+La web no muestra un chip por dato, sino **un solo estado por gateway**: el
+más importante (`frontend/src/utils/gatewayHealth.ts`), por este orden:
+*Pendiente de alta*, *Sin conexión*, *Error al aplicar*, *Configuración no
+disponible*, *IsardVDI caído*, *Aplicando configuración*, *Falta conectar con
+IsardVDI* (sin Remote VPN) y *Funcionando*. Debajo va la última señal o qué
+hacer (el motivo del error, *Conectar*); lo que pide revisión (*Cambio manual
+sin revisar*, *Agente antiguo*) va aparte, con un aviso que abre lo que
+corresponde.
+
 La administración ve todos los datos. El profesorado del centro ve solo la
-conexión, el túnel y la maqueta asignada: en *Gateways* (todos los del centro,
-con un punto verde, rojo o gris según la conexión y una marca verde si están
+conexión, el túnel y la maqueta asignada (su estado se calcula solo con esos
+dos datos): en *Gateways* (todos los del centro, con una marca verde si están
 asignados), en *Mis maquetas* y en la ficha de cada maqueta.
 
 ## IsardVDI: cómo funciona una Remote VPN
@@ -392,7 +565,9 @@ hardware, la configuración de fábrica del hEX ni Netinstall; sí tiene
 scripts/chr-dev.sh            # descarga CHR (estable) y arranca el gateway en QEMU/KVM
 scripts/chr-dev.sh lan        # la configuración de fábrica de un hEX: bridge con ether2, 192.168.88.1/24, DHCP…
 scripts/chr-dev.sh plc        # un equipo de la maqueta en esa LAN (192.168.88.10)
-# en .env: GATEWAY_API_URL=http://10.0.2.2:${WEB_BIND_PORT}/api  y  make up
+# en .env: GATEWAY_API_URL=http://10.0.2.2:${WEB_BIND_PORT}/api
+#          GATEWAY_MANAGEMENT_NETWORKS=10.0.2.2/32   (si no, tras la configuración el REST del CHR se cierra)
+# y make up
 # crea el gateway en ReMaKET y ejecuta su orden de alta en el CHR:
 scripts/chr-dev.sh exec '<orden de alta>'
 scripts/chr-dev.sh log        # log del gateway

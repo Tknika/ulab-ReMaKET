@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, func, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -43,6 +43,13 @@ class Gateway(Base):
     # Secreto con el que se autentica el gateway (hash); nulo hasta el alta.
     secret_hash: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
     enrolled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Heartbeat: cada cuánto lo envía (nulo: el valor global), el último intervalo
+    # que se le ha enviado y lo que puede tardar el siguiente. Al cambiar el intervalo,
+    # el siguiente puede llegar con el anterior: se espera el mayor de los dos.
+    heartbeat_interval: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    heartbeat_interval_sent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    heartbeat_expected_gap: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Último heartbeat
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -96,6 +103,17 @@ class Gateway(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # ── Avisos por correo (los gestiona gateway-monitor-worker) ───────────
+    # Desde cuándo hay una incidencia avisada (sin conexión, túnel caído); al
+    # recuperarse se avisa y se borra. Y la última versión fallida avisada.
+    alert_offline_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    alert_tunnel_down_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    alert_config_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     # ── Contraseña del usuario admin del gateway (custodiada) ─────────────
     # La genera ReMaKET, la aplica la configuración del gateway y solo la
     # administración puede consultarla; cada consulta queda registrada.
@@ -116,6 +134,36 @@ class Gateway(Base):
         String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
+    # ── Acciones remotas (reiniciar, reintentar la configuración, pedir el registro) ──
+    # ReMaKET no entra en el gateway: la acción espera aquí y viaja en la
+    # respuesta del siguiente heartbeat, que la entrega una sola vez.
+    pending_action: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    pending_action_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    pending_action_by_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    last_action: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    last_action_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Últimas líneas del registro del gateway, tal como las envió (sin secretos).
+    log_lines: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    log_received_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # ── Copias de la configuración (ver GatewayBackup) ─────────────────────
+    # Última vez que el gateway envió su /export (haya cambiado o no) y última
+    # vez que ReMaKET se lo pidió (para no pedirlo en cada heartbeat si falla).
+    backup_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    backup_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -124,5 +172,52 @@ class Gateway(Base):
     )
 
     training_center: Mapped["TrainingCenter | None"] = relationship("TrainingCenter")  # noqa: F821
-    admin_password_revealed_by: Mapped["User | None"] = relationship("User")  # noqa: F821
+    admin_password_revealed_by: Mapped["User | None"] = relationship(  # noqa: F821
+        "User", foreign_keys=[admin_password_revealed_by_id]
+    )
+    pending_action_by: Mapped["User | None"] = relationship(  # noqa: F821
+        "User", foreign_keys=[pending_action_by_id]
+    )
     mockup: Mapped["Mockup | None"] = relationship("Mockup", back_populates="gateway")  # noqa: F821
+    backups: Mapped[list["GatewayBackup"]] = relationship(
+        "GatewayBackup",
+        back_populates="gateway",
+        cascade="all, delete-orphan",
+        order_by="GatewayBackup.created_at.desc()",
+    )
+
+
+class GatewayBackup(Base):
+    """Copia de la configuración de un gateway (su ``/export``).
+
+    Solo se guarda una copia nueva cuando la configuración cambia. Se guarda
+    sin los scripts de ReMaKET (el agente y su secreto). RouterOS no exporta
+    las contraseñas ni las claves privadas. Si cambió sin que ReMaKET aplicara
+    una configuración, es un cambio manual y se avisa a la administración.
+    """
+
+    __tablename__ = "gateway_backups"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid4()))
+    gateway_id: Mapped[str] = mapped_column(
+        String, ForeignKey("gateways.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    routeros_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # SHA-256 de la configuración sin comentarios (la cabecera lleva la fecha).
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Diferido: los listados y el monitor solo necesitan los metadatos.
+    content: Mapped[str] = mapped_column(Text, nullable=False, deferred=True)
+    manual_change: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    # Secciones que cambiaron respecto a la copia anterior (p. ej. "/ip address").
+    changed_sections: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    gateway: Mapped[Gateway] = relationship("Gateway", back_populates="backups")
+    reviewed_by: Mapped["User | None"] = relationship("User")  # noqa: F821

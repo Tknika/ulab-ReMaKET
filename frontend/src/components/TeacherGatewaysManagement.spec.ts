@@ -44,14 +44,13 @@ describe('TeacherGatewaysManagement', () => {
     document.body.innerHTML = ''
   })
 
-  it('indica la conexión y si cada gateway está asignado', async () => {
+  it('indica en un solo estado si funciona, y si cada gateway está asignado', async () => {
     const wrapper = render()
     await flushPromises()
     const [first, second] = wrapper.findAll('tbody tr').map((r) => r.text())
-    expect(first).toContain('En línea')
+    expect(first).toContain('Funcionando')
     expect(first).toContain('Asignado a')
     expect(first).toContain('PLC')
-    expect(first).toContain('IsardVDI conectado')
     expect(first).toContain('1 de 2 equipos responden')
     expect(second).toContain('Sin conexión')
     expect(second).toContain('Sin asignar')

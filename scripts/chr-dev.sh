@@ -18,7 +18,9 @@
 # virtual (socket TCP local, sin permisos de root). Las API REST quedan en 127.0.0.1:$CHR_REST_PORT
 # (gateway) y 127.0.0.1:$CHR_PLC_REST_PORT (equipo), usuario admin sin contraseña: son VM locales
 # y desechables. Una vez que el gateway aplica su configuración, su contraseña de admin es la que
-# custodia ReMaKET (Gateways → Acceso de administración): pásala en CHR_PASSWORD.
+# custodia ReMaKET (Gateways → Acceso de administración): pásala en CHR_PASSWORD. Además, esa
+# configuración cierra la gestión desde la red del centro (ether1, por donde entra el REST):
+# pon GATEWAY_MANAGEMENT_NETWORKS=10.0.2.2/32 en el .env de ReMaKET para seguir usándolo.
 #
 # Variables: CHR_VERSION (por defecto, la estable actual), CHR_REST_PORT (8780),
 # CHR_PLC_REST_PORT (8781), CHR_LAN_PORT (12346), CHR_PASSWORD (contraseña de admin del

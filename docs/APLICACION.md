@@ -13,7 +13,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 1. Gestiona centros formativos.
 2. Gestiona usuarios.
 3. Consulta el catálogo administrativo de maquetas y estadísticas.
-4. Da de alta los gateways de las maquetas, los asigna a un centro y ve su estado (`docs/GATEWAYS.md`).
+4. Da de alta los gateways de las maquetas, los asigna a un centro, ve su estado y les pide acciones remotas: reiniciar, reintentar la configuración y enviar su registro. También consulta las copias de su configuración y revisa los cambios hechos a mano (`docs/GATEWAYS.md`).
 5. No puede crear, editar ni gestionar franjas de maquetas de profesor.
 
 ### Profesor
@@ -40,6 +40,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 3. `postgres`: persistencia principal.
 4. `garage`: almacenamiento S3 (Garage) de imágenes y PDFs; se inicializa con `scripts/deploy.sh` (ver `docs/DESPLIEGUE.md`).
 5. `isard-worker`: crea, da acceso y elimina las máquinas virtuales de las reservas en IsardVDI y mantiene las cuentas de su categoría (`backend/app/workers/isard.py`). Es el único proceso con credenciales de IsardVDI (ver `docs/DESPLIEGUE.md`).
+6. `gateway-monitor-worker`: vigila los gateways de las maquetas y avisa por correo de las incidencias (`backend/app/workers/gateway_monitor.py`, ver `docs/GATEWAYS.md`).
 
 ### Componentes retirados
 
@@ -194,7 +195,7 @@ Variables documentadas en `.env.example`:
 20. `GARAGE_CAPACITY`
 21. `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES`, `ISARD_MAX_CONCURRENT_VMS` (calendario y capacidad de las máquinas virtuales)
 22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)
-23. `GATEWAY_API_URL`, `GATEWAY_HEARTBEAT_SECONDS`, `GATEWAY_ENROLLMENT_HOURS`, `GATEWAY_PUBLISHED_POOL`, `GATEWAY_PUBLISHED_PREFIX`, `GATEWAY_ISARD_NETWORK`, `GATEWAY_SECRETS_KEY` (gateways de las maquetas, ver `docs/GATEWAYS.md`)
+23. `GATEWAY_API_URL`, `GATEWAY_HEARTBEAT_SECONDS`, `GATEWAY_ENROLLMENT_HOURS`, `GATEWAY_PUBLISHED_POOL`, `GATEWAY_PUBLISHED_PREFIX`, `GATEWAY_ISARD_NETWORK`, `GATEWAY_SECRETS_KEY`, `GATEWAY_MONITOR_INTERVAL_SECONDS`, `GATEWAY_BACKUP_MINUTES`, `GATEWAY_BACKUP_KEEP`, `GATEWAY_MANAGEMENT_NETWORKS` (gateways de las maquetas, ver `docs/GATEWAYS.md`)
 
 Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME`,
 `ISARD_PASSWORD`, `ISARD_PASSWORD_PRIVATE_KEY`…) no van en `.env` sino en

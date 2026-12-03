@@ -286,6 +286,19 @@ body {
   color: var(--muted);
 }
 
+/* Enlaces de texto dentro de una celda: una acción ("Conectar") o un aviso que pide revisión. */
+.link-button {
+  @apply font-semibold underline underline-offset-2 cursor-pointer;
+  color: var(--accent);
+}
+.warning-link {
+  @apply flex items-center gap-1 mt-1 text-xs font-semibold cursor-pointer text-left hover:underline;
+  color: #92400e;
+}
+.warning-link::before {
+  content: "⚠";
+}
+
 /* ── Form helpers ───────────────────────────────────────────── */
 .field-row {
   @apply flex flex-col gap-2;

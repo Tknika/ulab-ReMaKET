@@ -2,10 +2,13 @@ import apiClient from './axios'
 import type {
   CenterGateway,
   Gateway,
+  GatewayAction,
   GatewayAdminPassword,
+  GatewayBackup,
   GatewayEnrollment,
   GatewayInput,
   GatewayIsardSetup,
+  GatewayLog,
 } from '@/types'
 
 export function listGateways(): Promise<Gateway[]> {
@@ -68,4 +71,44 @@ export function revealGatewayAdminPassword(id: string): Promise<GatewayAdminPass
 /** Genera otra contraseña; el gateway la aplica con su siguiente configuración. */
 export function rotateGatewayAdminPassword(id: string): Promise<Gateway> {
   return apiClient.post<Gateway>(`/gateways/${id}/admin-password/rotate`).then((r) => r.data)
+}
+
+// ── Administración: acciones remotas ──────────────────────────────────────────
+
+/** Pide una acción; el gateway la recibe en su siguiente heartbeat. */
+export function requestGatewayAction(id: string, action: GatewayAction): Promise<Gateway> {
+  return apiClient.post<Gateway>(`/gateways/${id}/action`, { action }).then((r) => r.data)
+}
+
+export function cancelGatewayAction(id: string): Promise<Gateway> {
+  return apiClient.delete<Gateway>(`/gateways/${id}/action`).then((r) => r.data)
+}
+
+/** Últimas líneas del registro que envió el gateway (se piden con `send-log`). */
+export function getGatewayLog(id: string): Promise<GatewayLog> {
+  return apiClient.get<GatewayLog>(`/gateways/${id}/log`).then((r) => r.data)
+}
+
+// ── Administración: copias de la configuración ────────────────────────────────
+
+export function listGatewayBackups(id: string): Promise<GatewayBackup[]> {
+  return apiClient.get<GatewayBackup[]>(`/gateways/${id}/backups`).then((r) => r.data)
+}
+
+/** Contenido de una copia (el `/export` del gateway, sin los scripts de ReMaKET). */
+export function getGatewayBackup(id: string, backupId: string): Promise<string> {
+  return apiClient
+    .get<string>(`/gateways/${id}/backups/${backupId}`, { responseType: 'text' })
+    .then((r) => r.data)
+}
+
+/** Cambios respecto a la copia anterior (diff unificado; vacío si es la primera). */
+export function getGatewayBackupDiff(id: string, backupId: string): Promise<string> {
+  return apiClient
+    .get<string>(`/gateways/${id}/backups/${backupId}/diff`, { responseType: 'text' })
+    .then((r) => r.data)
+}
+
+export function reviewGatewayBackup(id: string, backupId: string): Promise<GatewayBackup> {
+  return apiClient.post<GatewayBackup>(`/gateways/${id}/backups/${backupId}/reviewed`).then((r) => r.data)
 }

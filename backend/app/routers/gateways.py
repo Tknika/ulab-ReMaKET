@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
@@ -10,7 +11,10 @@ from app.models import Gateway, User
 from app.models.enums import Role
 from app.schemas.gateway import (
     CenterGatewayResponse,
+    GatewayActionInput,
     GatewayAdminPassword,
+    GatewayBackupReport,
+    GatewayBackupResponse,
     GatewayAssignment,
     GatewayConfigApplied,
     GatewayEnrollmentResponse,
@@ -18,12 +22,16 @@ from app.schemas.gateway import (
     GatewayHeartbeatResponse,
     GatewayInput,
     GatewayIsardSetup,
+    GatewayLog,
+    GatewayLogReport,
     GatewayResponse,
     GatewayVpnConfInput,
 )
 from app.services import gateway_service
 
 router = APIRouter()
+
+_BEARER = re.compile(r"Bearer ([A-Za-z0-9_-]+)")
 
 
 # ─── Administración ───────────────────────────────────────────────────────────
@@ -119,6 +127,95 @@ def rotate_admin_password(
     return gateway_service.rotate_admin_password(db, gateway_id, current_user)
 
 
+@router.post("/{gateway_id}/action", response_model=GatewayResponse)
+def request_action(
+    gateway_id: str,
+    dto: GatewayActionInput,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayResponse:
+    """Pide una acción remota; el gateway la recibe en su siguiente heartbeat."""
+    return gateway_service.request_action(db, gateway_id, dto.action, current_user)
+
+
+@router.delete("/{gateway_id}/action", response_model=GatewayResponse)
+def cancel_action(
+    gateway_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayResponse:
+    """Anula la acción que aún no ha recogido el gateway."""
+    return gateway_service.cancel_action(db, gateway_id)
+
+
+@router.get("/{gateway_id}/log", response_model=GatewayLog)
+def get_log(
+    gateway_id: str,
+    response: Response,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayLog:
+    """Últimas líneas del registro que envió el gateway (se piden con ``send-log``)."""
+    response.headers["Cache-Control"] = "no-store"
+    return gateway_service.get_log(db, gateway_id)
+
+
+@router.get("/{gateway_id}/backups", response_model=list[GatewayBackupResponse])
+def list_backups(
+    gateway_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> list[GatewayBackupResponse]:
+    """Copias de la configuración del gateway, la más reciente primero."""
+    return gateway_service.list_backups(db, gateway_id)
+
+
+@router.get(
+    "/{gateway_id}/backups/{backup_id}",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {}}, "description": "Export de RouterOS"}},
+)
+def download_backup(
+    gateway_id: str,
+    backup_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> PlainTextResponse:
+    filename, text = gateway_service.backup_file(db, gateway_id, backup_id)
+    return PlainTextResponse(
+        text,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/{gateway_id}/backups/{backup_id}/diff",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {}}, "description": "Diff unificado"}},
+)
+def backup_diff(
+    gateway_id: str,
+    backup_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> PlainTextResponse:
+    """Cambios respecto a la copia anterior (vacío si es la primera)."""
+    return PlainTextResponse(
+        gateway_service.backup_diff(db, gateway_id, backup_id), headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.post("/{gateway_id}/backups/{backup_id}/reviewed", response_model=GatewayBackupResponse)
+def review_backup(
+    gateway_id: str,
+    backup_id: str,
+    current_user: User = Depends(require_role(Role.ADMIN)),
+    db: Session = Depends(get_db),
+) -> GatewayBackupResponse:
+    """Da por revisado un cambio manual (deja de destacarse en la lista)."""
+    return gateway_service.review_backup(db, gateway_id, backup_id, current_user)
+
+
 @router.delete("/{gateway_id}", status_code=204)
 def delete_gateway(
     gateway_id: str,
@@ -164,16 +261,19 @@ def enroll(token: str, db: Session = Depends(get_db)) -> PlainTextResponse:
     return PlainTextResponse(gateway_service.enroll(db, token))
 
 
+def _bearer(authorization: str | None) -> str:
+    """El secreto de la cabecera. Formato estricto, el mismo que usa nginx para el
+    límite por gateway (``frontend/nginx.conf``): una variante no da otro contador."""
+    match = _BEARER.fullmatch(authorization or "")
+    return match.group(1) if match else ""
+
+
 def _calling_gateway(
     authorization: Annotated[str | None, Header()] = None,
     db: Session = Depends(get_db),
 ) -> Gateway:
-    scheme, _, secret = (authorization or "").partition(" ")
-    gateway = (
-        gateway_service.authenticate(db, secret.strip())
-        if scheme.lower() == "bearer" and secret.strip()
-        else None
-    )
+    secret = _bearer(authorization)
+    gateway = gateway_service.authenticate(db, secret) if secret else None
     if gateway is None:
         # Con WWW-Authenticate, como pide HTTP (RouterOS lo registra si falta).
         raise HTTPException(
@@ -210,3 +310,25 @@ def config_applied(
 ) -> None:
     """El gateway confirma que ha aplicado una versión y que sigue hablando con ReMaKET."""
     gateway_service.record_config_applied(db, gateway, dto.config)
+
+
+@router.post("/log", status_code=204)
+def send_log(
+    report: GatewayLogReport,
+    authorization: Annotated[str | None, Header()] = None,
+    gateway: Gateway = Depends(_calling_gateway),
+    db: Session = Depends(get_db),
+) -> None:
+    """Últimas líneas del registro del gateway, cuando la administración las pide."""
+    gateway_service.record_log(db, gateway, report, _bearer(authorization))
+
+
+@router.post("/backup", status_code=204)
+def send_backup(
+    report: GatewayBackupReport,
+    authorization: Annotated[str | None, Header()] = None,
+    gateway: Gateway = Depends(_calling_gateway),
+    db: Session = Depends(get_db),
+) -> None:
+    """``/export`` del gateway (copia de la configuración), cuando ReMaKET lo pide."""
+    gateway_service.record_backup(db, gateway, report, _bearer(authorization))

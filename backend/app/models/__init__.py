@@ -22,7 +22,7 @@ from app.models.reservation import Reservation
 from app.models.vm_deployment import VmDeployment
 from app.models.isard_template import IsardCatalogTemplate
 from app.models.linked_account import LinkedAccount, PasswordOutbox
-from app.models.gateway import Gateway
+from app.models.gateway import Gateway, GatewayBackup
 
 __all__ = [
     "Role",
@@ -48,4 +48,5 @@ __all__ = [
     "PasswordOutbox",
     "LinkedAccountStatus",
     "Gateway",
+    "GatewayBackup",
 ]

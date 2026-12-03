@@ -112,9 +112,11 @@ def test_a_gateway_without_config_does_not_hide_a_failure(
     _beat(client, gateway, config="")
     row = _listed(client, admin)
     assert (row["config_state"], row["config_applied_at"]) == ("PENDING", None)
-    # …y si al aplicarla de nuevo falla, se ve.
+    # …y si al aplicarla de nuevo falla, se ve (y se puede reintentar).
     _beat(client, gateway, config="", **{"config-error": f"{wanted}: error al importarla"})
     assert _listed(client, admin)["config_state"] == "FAILED"
+    retry = client.post(f"/gateways/{gateway['id']}/action", json={"action": "retry-config"}, headers=admin)
+    assert retry.status_code == 200
 
 
 def test_without_the_secrets_key_the_config_is_unavailable(

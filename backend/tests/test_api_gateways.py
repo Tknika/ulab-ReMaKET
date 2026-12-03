@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.integrations import routeros
 from app.models import Gateway, Reservation
 from app.models.enums import ReservationStatus, Role
 
@@ -117,6 +118,11 @@ def test_full_lifecycle_from_creation_to_online(client, world, auth_headers) -> 
     assert gateway["wan_address"] == "172.16.4.37/24"
     assert gateway["enrollment_expires_at"] is None
     assert gateway["agent_outdated"] is False
+    # Un agente con una versión anterior a la actual aparece como antiguo.
+    old = _beat(client, secret, {**HEARTBEAT, "agent-version": routeros.AGENT_VERSION - 1})
+    assert old.status_code == 200
+    [gateway] = client.get("/gateways", headers=admin).json()
+    assert gateway["agent_outdated"] is True
 
 
 def test_a_gateway_can_be_created_without_center(client, world, auth_headers) -> None:
@@ -200,6 +206,59 @@ def test_gateway_without_wireguard_and_silent_gateway(
     db_session.commit()
     [gateway] = client.get("/gateways", headers=admin).json()
     assert (gateway["connection"], gateway["tunnel"]) == ("OFFLINE", "UNKNOWN")
+
+
+def _silent_for(db_session: Session, gateway_id: str, seconds: int) -> None:
+    row = db_session.get(Gateway, gateway_id)
+    row.last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    db_session.commit()
+
+
+def _connection(client: TestClient, headers: dict) -> str:
+    return client.get("/gateways", headers=headers).json()[0]["connection"]
+
+
+def test_heartbeat_interval_per_gateway(client, world, auth_headers, db_session: Session) -> None:
+    admin = auth_headers(world["admin"])
+    created = _create(client, admin, heartbeat_interval=300)
+    gateway_id = created["gateway"]["id"]
+    assert created["gateway"]["heartbeat_interval"] == 300
+    assert created["gateway"]["heartbeat_interval_default"] == 60
+    # El alta ya instala el scheduler con el intervalo del gateway.
+    enrollment = client.get(f"/gateways/enroll/{_token(created['command'])}").text
+    assert "interval=300s" in enrollment
+    secret = re.search(r'name=remaket-secret [^\n]*source="([A-Za-z0-9_-]+)"', enrollment).group(1)
+    assert _beat(client, secret).json()["interval"] == 300
+    _silent_for(db_session, gateway_id, 600)
+    assert _connection(client, admin) == "ONLINE"
+
+    # Editar sin enviar el intervalo no lo cambia; enviarlo nulo vuelve al global.
+    edit = client.patch(f"/gateways/{gateway_id}", json={"name": "hex-01"}, headers=admin)
+    assert edit.json()["heartbeat_interval"] == 300
+    edit = client.patch(
+        f"/gateways/{gateway_id}", json={"name": "hex-01", "heartbeat_interval": None}, headers=admin
+    )
+    assert edit.json()["heartbeat_interval"] is None
+
+    # Hasta su siguiente heartbeat, el gateway sigue con 5 minutos: no se da por desconectado.
+    _silent_for(db_session, gateway_id, 600)
+    assert _connection(client, admin) == "ONLINE"
+    # El que recibe el cambio aún puede tardar los 5 minutos de antes.
+    assert _beat(client, secret).json()["interval"] == 60
+    _silent_for(db_session, gateway_id, 600)
+    assert _connection(client, admin) == "ONLINE"
+    # A partir del siguiente, ya con 1 minuto.
+    assert _beat(client, secret).json()["interval"] == 60
+    _silent_for(db_session, gateway_id, 600)
+    assert _connection(client, admin) == "OFFLINE"
+
+
+@pytest.mark.parametrize("interval", [0, 10, 45, 3600])
+def test_only_listed_heartbeat_intervals_are_accepted(client, world, auth_headers, interval: int) -> None:
+    response = client.post(
+        "/gateways", json={"name": "hex-01", "heartbeat_interval": interval}, headers=auth_headers(world["admin"])
+    )
+    assert response.status_code == 422
 
 
 def test_stale_handshake_means_tunnel_down(client, world, auth_headers) -> None:

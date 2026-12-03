@@ -122,12 +122,52 @@ def test_config_with_tunnel_has_wireguard_nat_and_firewall() -> None:
     assert 'chain=forward in-interface="remaket-isard" action=drop' in script
 
 
+def _final_filters(script: str) -> list[str]:
+    """Orden en que quedan las reglas: cada una se añade por delante de todas."""
+    final: list[str] = []
+    for line in script.splitlines():
+        if "/ip firewall filter add" in line:
+            assert "place-before=[:pick [/ip firewall filter find] 0]" in line
+            final.insert(0, line.split("/ip firewall filter add ", 1)[1].split(" }", 1)[0])
+    return final
+
+
 def test_firewall_rules_go_to_the_top_in_order() -> None:
-    filters = [line for line in render_config(BASE).splitlines() if "/ip firewall filter add" in line]
-    # Se añaden al revés, cada una por delante de todas: el resultado queda en orden.
-    assert 'chain=forward out-interface="remaket-isard" action=drop' in filters[0]
-    assert "protocol=icmp" in filters[-1]
-    assert all("place-before=[:pick [/ip firewall filter find] 0]" in line for line in filters)
+    final = _final_filters(render_config(BASE))
+    assert [rule.split(" comment=")[0] for rule in final] == [
+        'chain=input in-interface="remaket-isard" protocol=icmp action=accept',
+        'chain=input in-interface="remaket-isard" action=drop',
+        'chain=forward in-interface="remaket-isard" out-interface="bridge" connection-nat-state=dstnat action=accept',
+        'chain=forward in-interface="bridge" out-interface="remaket-isard" '
+        "connection-state=established,related action=accept",
+        'chain=forward in-interface="remaket-isard" action=drop',
+        'chain=forward out-interface="remaket-isard" action=drop',
+        'chain=input in-interface="ether1" connection-state=established,related,untracked action=accept',
+        'chain=input in-interface="ether1" protocol=icmp action=accept',
+        'chain=input in-interface="ether1" action=drop',
+    ]
+
+
+def test_management_is_closed_from_the_centre_network_unless_allowed() -> None:
+    script = render_config(replace(BASE, management_networks=("10.20.0.0/16", "10.0.2.2/32")))
+    rules = [rule.split(" comment=")[0] for rule in _final_filters(script)]
+    wan = [r for r in rules if 'in-interface="ether1"' in r]
+    assert wan[2:] == [
+        'chain=input in-interface="ether1" src-address=10.20.0.0/16 action=accept',
+        'chain=input in-interface="ether1" src-address=10.0.2.2/32 action=accept',
+        'chain=input in-interface="ether1" action=drop',
+    ]
+    with pytest.raises(ValueError):
+        render_config(replace(BASE, management_networks=("10.0.0.0/8 action=accept",)))
+
+
+def test_config_turns_off_unused_services() -> None:
+    script = render_config(BASE)
+    assert "/ip service set telnet,ftp,api,api-ssl disabled=yes" in script
+    assert "/tool bandwidth-server set enabled=no" in script
+    assert "/tool mac-server set allowed-interface-list=none" in script
+    # WinBox, SSH y WebFig siguen (gestión in situ desde la LAN).
+    assert "winbox" not in script and "www" not in script
 
 
 def test_config_is_idempotent_and_never_touches_ether1() -> None:
@@ -137,20 +177,26 @@ def test_config_is_idempotent_and_never_touches_ether1() -> None:
     commands = [(i, line) for i, line in enumerate(lines) if line.startswith(("/ip", "/interface"))]
     first_add = next(i for i, line in commands if " add " in line)
     assert cleanup and max(cleanup) < first_add
-    # Fuera del agente (que solo lee la IP de ether1), nada toca ether1 ni su cliente DHCP.
+    # Nada toca la dirección de ether1 ni su cliente DHCP (solo su cortafuegos de entrada).
     config_only = "\n".join(line for line in lines if not line.startswith("/system script set"))
-    assert "ether1" not in config_only
     assert "dhcp-client" not in config_only
+    assert all("/ip firewall filter add chain=input" in line for line in lines if "ether1" in line
+               and not line.startswith("/system script set"))
 
 
 def test_config_reinstalls_the_agent() -> None:
-    assert '/system script set [find where name="remaket-heartbeat"] source="' in render_config(BASE)
+    script = render_config(BASE)
+    assert '/system script set [find where name="remaket-heartbeat"] ' in script
+    # Con la política reboot (para el reinicio remoto).
+    assert 'policy=read,write,test,policy,sensitive,reboot source="' in script
 
 
 def test_config_without_tunnel_only_sets_the_lan() -> None:
     script = render_config(replace(BASE, tunnel=None))
     assert "wireguard add" not in script
-    assert "netmap" not in script and "firewall filter add" not in script
+    assert "netmap" not in script and 'in-interface="remaket-isard"' not in script
+    # El cortafuegos hacia la red del centro va siempre.
+    assert 'in-interface="ether1" action=drop' in script
     assert 'address=192.168.88.1/24 interface="bridge"' in script
 
 

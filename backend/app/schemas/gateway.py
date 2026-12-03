@@ -1,7 +1,8 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class GatewayConnection(StrEnum):
@@ -28,6 +29,19 @@ class GatewayConfigState(StrEnum):
     PENDING = "PENDING"  # aún no la ha aplicado
     FAILED = "FAILED"  # la intentó aplicar y volvió a la anterior
     UNAVAILABLE = "UNAVAILABLE"  # ReMaKET no puede generarla (falta la clave, datos no válidos)
+
+
+class GatewayAction(StrEnum):
+    """Acciones remotas: viajan en la respuesta del heartbeat (el gateway no expone nada)."""
+
+    REBOOT = "reboot"
+    RETRY_CONFIG = "retry-config"  # vuelve a intentar la versión que falló
+    SEND_LOG = "send-log"  # envía las últimas líneas de su registro
+    BACKUP = "backup"  # envía su /export (copia de la configuración)
+
+
+#: Intervalos de heartbeat que la administración puede elegir para un gateway (segundos).
+HeartbeatInterval = Literal[30, 60, 120, 300]
 
 
 class GatewayStatusResponse(BaseModel):
@@ -69,6 +83,9 @@ class GatewayResponse(CenterGatewayResponse):
     cpu_load: int | None
     free_memory: int | None
     tunnel_peers: int | None
+    # Intervalo de heartbeat elegido (nulo: el global, que va aparte).
+    heartbeat_interval: HeartbeatInterval | None
+    heartbeat_interval_default: int
     # IsardVDI: subred publicada, Remote VPN subida y grupo al día.
     published_subnet: str | None
     vpn_configured: bool
@@ -85,6 +102,17 @@ class GatewayResponse(CenterGatewayResponse):
     admin_password_set_at: datetime | None
     admin_password_revealed_at: datetime | None
     admin_password_revealed_by: str | None
+    # Acción remota a la espera del siguiente heartbeat, y la última entregada.
+    pending_action: GatewayAction | None
+    pending_action_at: datetime | None
+    pending_action_by: str | None
+    last_action: GatewayAction | None
+    last_action_at: datetime | None
+    log_received_at: datetime | None
+    # Copias de la configuración: la última comprobación y el último cambio
+    # manual que nadie ha revisado.
+    backup_checked_at: datetime | None
+    manual_change_at: datetime | None
     created_at: datetime
 
 
@@ -120,6 +148,46 @@ class GatewayAdminPassword(BaseModel):
     previous_password: str | None
 
 
+class GatewayActionInput(BaseModel):
+    action: GatewayAction
+
+    model_config = {"extra": "forbid"}
+
+
+class GatewayLogLine(BaseModel):
+    time: str = Field(default="", max_length=32)
+    topics: list[str] = Field(default_factory=list, max_length=8)
+    message: str = Field(default="", max_length=1000)
+
+    model_config = ConfigDict(extra="ignore")
+
+    @field_validator("topics", mode="before")
+    @classmethod
+    def _split_topics(cls, value: object) -> object:
+        # RouterOS 7 los da como lista; algunas versiones, separados por comas.
+        return value.split(",") if isinstance(value, str) else value
+
+
+class GatewayLog(BaseModel):
+    """Últimas líneas del registro del gateway (las envía cuando se le pide)."""
+
+    received_at: datetime | None
+    lines: list[GatewayLogLine]
+
+
+class GatewayBackupResponse(BaseModel):
+    """Copia de la configuración de un gateway (el contenido se descarga aparte)."""
+
+    id: str
+    created_at: datetime
+    routeros_version: str | None
+    size: int
+    manual_change: bool
+    changed_sections: list[str] | None
+    reviewed_at: datetime | None
+    reviewed_by: str | None
+
+
 class GatewayVpnConfInput(BaseModel):
     """El .conf que descarga IsardVDI para la Remote VPN del gateway."""
 
@@ -138,12 +206,14 @@ class GatewayEnrollmentResponse(BaseModel):
 
 
 class GatewayInput(BaseModel):
-    """Lo que decide la administración: nombre y centro (la maqueta, el centro)."""
+    """Lo que decide la administración: nombre, centro (la maqueta, el centro) e intervalo."""
 
     # Va en nombres de IsardVDI (grupo y Remote VPN) y de ficheros (copias): sin espacios,
     # comillas, barras ni caracteres fuera de ASCII.
     name: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
     training_center_id: str | None = None
+    # Opción avanzada: nulo, el intervalo global. Si no se envía, no cambia.
+    heartbeat_interval: HeartbeatInterval | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -203,11 +273,29 @@ class GatewayHeartbeatResponse(BaseModel):
     config: str | None = None
     # IP locales de los equipos de la maqueta a los que hacer ping en el siguiente.
     devices: list[str] = []
+    # Acción remota pedida por la administración (se entrega una sola vez).
+    action: GatewayAction | None = None
 
 
 class GatewayConfigApplied(BaseModel):
     """El gateway confirma que ha aplicado una versión de su configuración."""
 
     config: str = Field(min_length=1, max_length=64)
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class GatewayLogReport(BaseModel):
+    """Registro que envía el gateway cuando se le pide (``send-log``)."""
+
+    lines: list[GatewayLogLine] = Field(default_factory=list, max_length=200)
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class GatewayBackupReport(BaseModel):
+    """``/export`` que envía el gateway cuando se le pide (``backup``)."""
+
+    export: str = Field(max_length=1_000_000)
 
     model_config = ConfigDict(extra="ignore")

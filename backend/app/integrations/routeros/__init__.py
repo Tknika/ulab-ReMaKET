@@ -5,8 +5,9 @@ por HTTPS. Las plantillas (``*.rsc``) usan marcadores ``{{NOMBRE}}`` en vez de
 ``$nombre`` porque ``$`` es la sintaxis de variables de RouterOS.
 
 - ``enrollment.rsc``: alta del gateway; guarda su secreto e instala el agente.
-- ``agent.rsc``: el agente (heartbeat y aplicación segura de la configuración).
+- ``agent.rsc``: el agente (heartbeat, aplicación segura de la configuración y acciones).
 - ``config.py``: la configuración completa del gateway (túnel, NAT, cortafuegos).
+- ``export.py``: el ``/export`` del gateway (copias de la configuración).
 """
 
 import re
