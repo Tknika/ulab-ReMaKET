@@ -53,6 +53,17 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 2. Persistencia del JWT en el frontend.
 3. Resolución del usuario autenticado en backend para cada petición protegida.
 
+### Suplantación («Iniciar sesión como»)
+
+Para ayudar a un centro, la administración puede ver y usar ReMaKET tal como lo ve otro usuario, sin pedirle la contraseña.
+
+1. En **Administración → Usuarios**, el botón «Iniciar sesión como» de cada usuario activo que no sea administrador llama a `POST /api/auth/impersonate/{user_id}` (solo `ADMIN`).
+2. La API devuelve un JWT del usuario con el claim `act` = `{"sub": <id del administrador>}` (RFC 8693) y una validez de 1 hora (`IMPERSONATION_TTL_SECONDS`). El resto de la API lo trata como el token del usuario: se tienen sus permisos, no los del administrador.
+3. El token deja de valer al caducar, si el administrador se desactiva o pierde el rol, o si el usuario pasa a ser administrador. No se puede suplantar a un administrador ni encadenar suplantaciones.
+4. Mientras se suplanta, la API rechaza con 403 cambiar la contraseña (`/users/me/password` y `/users/me/force-change-password`) y sincronizarla con IsardVDI (`/users/me/linked-accounts/{provider}/sync`). El email no se puede cambiar desde `/users/me`, y la recuperación de contraseña no usa sesión.
+5. La web guarda la suplantación por pestaña (`sessionStorage`), sin tocar el token del administrador (`localStorage`): las demás pestañas siguen con la sesión propia. Un aviso fijo muestra a quién se suplanta y hasta cuándo, con «Volver a mi sesión», que llama a `DELETE /api/auth/impersonate` para registrar el fin. Si el token caduca, la pestaña vuelve sola a la sesión del administrador.
+6. Auditoría: el log de la API (`docker compose logs api`) registra con el prefijo `AUDIT` el inicio (`impersonation.start`: quién, a quién, hasta cuándo), el fin (`impersonation.stop`) y cada petición hecha durante la suplantación (`impersonation.request`, con el método y la ruta). El JWT no tiene estado y no se puede revocar antes de caducar: cerrar la pestaña sin «Volver a mi sesión» no deja registro del fin, pero el token caduca a la hora.
+
 ### Gestión de maquetas
 
 1. La gestión docente vive en `/teacher/mockups`.
