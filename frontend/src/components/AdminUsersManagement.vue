@@ -54,6 +54,18 @@
               </span>
             </td>
             <td class="flex gap-2">
+              <button
+                v-if="u.role !== 'ADMIN' && u.is_active"
+                class="btn-icon"
+                :title="t('users.impersonate')"
+                :aria-label="`${t('users.impersonate')} ${u.first_name} ${u.last_name}`"
+                :disabled="impersonatingId !== null"
+                @click="handleImpersonate(u)"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" transform="matrix(-1 0 0 1 24 0)" />
+                </svg>
+              </button>
               <button class="btn-icon" :title="t('common.edit')" @click="openEdit(u)">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -184,6 +196,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
+import { useLocale } from '@/composables/useLocale'
 import { listManagedUsers, createManagedUser, updateManagedUser, deleteManagedUser } from '@/api/users'
 import { listCenters } from '@/api/trainingCenters'
 import type { ManagedUser, Role, Language, ManagedTrainingCenter } from '@/types'
@@ -192,6 +207,10 @@ import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 
 const { t } = useI18n()
+const router = useRouter()
+const { startImpersonation } = useAuth()
+const { currentLocale } = useLocale()
+const impersonatingId = ref<string | null>(null)
 
 const allUsers = ref<ManagedUser[]>([])
 const centers = ref<ManagedTrainingCenter[]>([])
@@ -316,6 +335,19 @@ async function handleDelete(id: string) {
     await load()
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))
+  }
+}
+
+async function handleImpersonate(u: ManagedUser) {
+  impersonatingId.value = u.id
+  error.value = null
+  try {
+    await startImpersonation(u.id)
+    await router.push(`/${currentLocale.value}/dashboard`)
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('impersonation.start_error'))
+  } finally {
+    impersonatingId.value = null
   }
 }
 </script>

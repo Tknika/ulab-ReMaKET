@@ -343,7 +343,16 @@
     "role": "Rol",
     "center": "Centro",
     "status": "Estado",
-    "empty": "No hay usuarios"
+    "empty": "No hay usuarios",
+    "impersonate": "Iniciar sesión como"
+  },
+  "impersonation": {
+    "acting_as": "Estás actuando como {name}",
+    "until": "hasta las {time}",
+    "stop": "Volver a mi sesión",
+    "start_error": "No se ha podido iniciar sesión como este usuario",
+    "password_blocked": "Mientras actúas como otro usuario no se puede cambiar su contraseña.",
+    "sync_blocked": "Mientras actúas como otro usuario no se puede sincronizar su contraseña."
   },
   "statistics": {
     "title": "Estadísticas",

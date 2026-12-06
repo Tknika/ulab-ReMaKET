@@ -34,7 +34,8 @@
     <!-- Password form -->
     <div class="panel stack">
       <h2 class="font-bold text-lg" style="font-family: var(--font-display)">{{ t('profile.change_password') }}</h2>
-      <form class="stack" style="max-width: 28rem" @submit.prevent="savePassword">
+      <p v-if="isImpersonating" class="alert">{{ t('impersonation.password_blocked') }}</p>
+      <form v-else class="stack" style="max-width: 28rem" @submit.prevent="savePassword">
         <p class="text-xs" style="color: var(--muted); background: var(--line); padding: 0.5rem 0.75rem; border-radius: 0.375rem;">
           {{ t('password_policy.hint') }}
         </p>
@@ -65,7 +66,7 @@ import { validatePassword } from '@/utils/password'
 import { apiErrorMessage } from '@/utils/apiError'
 
 const { t } = useI18n()
-const { user, fetchMe } = useAuth()
+const { user, fetchMe, isImpersonating } = useAuth()
 
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
