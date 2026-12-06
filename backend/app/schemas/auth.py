@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import Language, Role
@@ -41,3 +43,11 @@ class ResetPasswordRequest(BaseModel):
     new_password: StrongPassword
 
     model_config = {"extra": "forbid"}
+
+
+class ImpersonationResponse(BaseModel):
+    """Sesión de suplantación: token del usuario con ``act`` y caducidad corta."""
+
+    access_token: str
+    user: AuthUserResponse
+    expires_at: datetime
