@@ -170,6 +170,21 @@ class TestSession:
             for m in audit_log
         )
 
+    def test_no_se_pueden_inyectar_lineas_en_la_auditoria(
+        self, client: TestClient, admin: User, teacher: User, auth_headers, audit_log
+    ) -> None:
+        token = impersonate(client, admin, teacher, auth_headers)["access_token"]
+        # Ruta con parámetro: la auditoría se escribe antes de comprobar el rol.
+        client.post("/auth/impersonate/x%20actor=y", headers=bearer(token))
+        [line] = [m for m in audit_log if "actor=y" in m]
+        assert 'path="/auth/impersonate/x actor=y"' in line
+
+    def test_los_saltos_de_linea_se_escapan(self) -> None:
+        from app.audit import _value
+
+        assert _value("a\nb") == '"a\\nb"'
+        assert _value("normal@remaket.local") == "normal@remaket.local"
+
     def test_el_token_caduca(
         self, client: TestClient, admin: User, teacher: User
     ) -> None:

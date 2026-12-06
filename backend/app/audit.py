@@ -5,6 +5,7 @@ Va al log del contenedor (``docker compose logs api``) con el prefijo
 de usuarios: su inicio y su fin, y cada petición hecha mientras dura.
 """
 
+import json
 import logging
 
 logger = logging.getLogger("remaket.audit")
@@ -19,7 +20,17 @@ if not logger.handlers:
     logger.propagate = False
 
 
+def _value(value: object) -> str:
+    """El valor tal cual, o entre comillas y escapado si tiene espacios o
+    caracteres de control: así nadie puede inyectar líneas ni campos falsos
+    (p. ej. con un ``%0A`` en la ruta de la petición)."""
+    text = str(value)
+    if text and all(c.isprintable() and not c.isspace() and c != '"' for c in text):
+        return text
+    return json.dumps(text, ensure_ascii=False)
+
+
 def audit(event: str, **fields: object) -> None:
     """Registra ``event`` con sus campos como ``clave=valor``."""
-    details = " ".join(f"{key}={value}" for key, value in fields.items())
+    details = " ".join(f"{key}={_value(value)}" for key, value in fields.items())
     logger.info("%s %s", event, details)
