@@ -21,6 +21,7 @@ export type ReservationStatus = Schemas['ReservationStatus']
 // Auth
 export type AuthUser = Schemas['AuthUserResponse']
 export type AuthResponse = Schemas['AuthResponse']
+export type ImpersonationResponse = Schemas['ImpersonationResponse']
 export type LoginRequest = Schemas['LoginRequest']
 
 // Users

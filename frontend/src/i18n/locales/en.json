@@ -343,7 +343,16 @@
     "role": "Role",
     "center": "Center",
     "status": "Status",
-    "empty": "No users"
+    "empty": "No users",
+    "impersonate": "Log in as"
+  },
+  "impersonation": {
+    "acting_as": "You are acting as {name}",
+    "until": "until {time}",
+    "stop": "Back to my session",
+    "start_error": "Could not log in as this user",
+    "password_blocked": "While acting as another user, their password cannot be changed.",
+    "sync_blocked": "While acting as another user, their password cannot be synced."
   },
   "statistics": {
     "title": "Statistics",

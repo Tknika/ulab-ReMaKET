@@ -28,8 +28,11 @@
         <p v-if="hint(account)" class="text-sm" style="color: var(--muted)">{{ hint(account) }}</p>
       </div>
       <div class="linked-account__actions">
+        <p v-if="canSync(account) && isImpersonating" class="text-sm" style="color: var(--muted)">
+          {{ t('impersonation.sync_blocked') }}
+        </p>
         <button
-          v-if="canSync(account)"
+          v-else-if="canSync(account)"
           type="button"
           class="button-secondary"
           @click="openSync(account.provider)"
@@ -75,6 +78,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listMyLinkedAccounts, syncLinkedAccount } from '@/api/users'
+import { useAuth } from '@/composables/useAuth'
 import type { LinkedAccount } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import ModalShell from './ModalShell.vue'
@@ -82,6 +86,7 @@ import PasswordInput from './PasswordInput.vue'
 import StatusBadge from './base/StatusBadge.vue'
 
 const { t } = useI18n()
+const { isImpersonating } = useAuth()
 
 const accounts = ref<LinkedAccount[]>([])
 const message = ref<string | null>(null)

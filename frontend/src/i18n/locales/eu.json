@@ -341,7 +341,16 @@
     "role": "Rola",
     "center": "Zentroa",
     "status": "Egoera",
-    "empty": "Ez dago erabiltzailerik"
+    "empty": "Ez dago erabiltzailerik",
+    "impersonate": "Hasi saioa erabiltzaile honen gisa"
+  },
+  "impersonation": {
+    "acting_as": "{name} gisa ari zara",
+    "until": "{time} arte",
+    "stop": "Itzuli nire saiora",
+    "start_error": "Ezin izan da saioa hasi erabiltzaile honen gisa",
+    "password_blocked": "Beste erabiltzaile baten gisa ari zaren bitartean ezin da haren pasahitza aldatu.",
+    "sync_blocked": "Beste erabiltzaile baten gisa ari zaren bitartean ezin da haren pasahitza sinkronizatu."
   },
   "statistics": {
     "title": "Estatistikak",

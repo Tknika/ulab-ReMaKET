@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.guards import get_current_user, require_role
+from app.auth.guards import forbid_impersonation, get_current_user, require_role
 from app.dependencies import PageDep, get_db
 from app.models import User
 from app.models.enums import Role
@@ -41,7 +41,7 @@ def update_profile(
 @router.post("/me/password", status_code=204)
 def change_password(
     dto: ChangePasswordRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(forbid_impersonation),
     db: Session = Depends(get_db),
 ) -> None:
     user_service.change_password(db, current_user, dto)
@@ -50,7 +50,7 @@ def change_password(
 @router.post("/me/force-change-password", status_code=204)
 def force_change_password(
     dto: ForceChangePasswordRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(forbid_impersonation),
     db: Session = Depends(get_db),
 ) -> None:
     user_service.force_change_password(db, current_user, dto.new_password)
@@ -69,7 +69,7 @@ def list_my_linked_accounts(
 def sync_my_linked_account(
     provider: str,
     dto: SyncLinkedAccountRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(forbid_impersonation),
     db: Session = Depends(get_db),
 ) -> None:
     """Vuelve a sincronizar la contraseña; tiene que ser la de Remaket."""
