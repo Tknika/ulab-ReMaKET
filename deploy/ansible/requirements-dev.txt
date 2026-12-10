@@ -1,0 +1,3 @@
+# Herramientas para revisar el playbook (make lint-ansible y el job `ansible` del CI).
+ansible-core==2.21.6
+ansible-lint==26.11.0

@@ -10,6 +10,7 @@ SHELL := /bin/bash
 
 BACKEND  := backend
 FRONTEND := frontend
+ANSIBLE  := deploy/ansible
 
 # Intérprete del backend: el de backend/.venv si existe (creado con
 # `make setup`); si no, python3. El CI lo sobrescribe con PYTHON=python.
@@ -33,24 +34,32 @@ help: ## Muestra esta ayuda
 setup: ## Crea backend/.venv, instala dependencias y activa los hooks de pre-commit
 	@if command -v uv >/dev/null 2>&1; then \
 		uv venv --allow-existing --python $(PYTHON_VERSION) $(VENV) && \
-		uv pip install --python $(VENV) -r $(BACKEND)/requirements-dev.txt; \
+		uv pip install --python $(VENV) -r $(BACKEND)/requirements-dev.txt -r $(ANSIBLE)/requirements-dev.txt; \
 	else \
 		python$(PYTHON_VERSION) -m venv $(VENV) && \
-		$(VENV)/bin/pip install -r $(BACKEND)/requirements-dev.txt; \
+		$(VENV)/bin/pip install -r $(BACKEND)/requirements-dev.txt -r $(ANSIBLE)/requirements-dev.txt; \
 	fi
 	cd $(FRONTEND) && npm ci
 	$(VENV)/bin/pre-commit install
 
 # ── Lint y tipos ──────────────────────────────────────────────────────────────
 
-.PHONY: lint lint-backend lint-frontend
-lint: lint-backend lint-frontend ## Lint del backend (ruff) y tipos del frontend (vue-tsc)
+.PHONY: lint lint-backend lint-frontend lint-ansible
+lint: lint-backend lint-frontend lint-ansible ## Lint del backend (ruff), tipos del frontend (vue-tsc) y playbook (ansible-lint)
 
 lint-backend:
 	cd $(BACKEND) && $(PYTHON) -m ruff check app tests ../tests/integration
 
 lint-frontend:
 	cd $(FRONTEND) && npx vue-tsc --noEmit
+
+# ansible-lint del backend/.venv (lo instala `make setup`) o, si no, el del PATH.
+# Antes instala las colecciones de requirements.yml en deploy/ansible/collections
+# (no se versiona): sin ellas no resuelve módulos como community.general.ufw.
+ANSIBLE_BIN := $(if $(wildcard $(VENV)/bin/ansible-lint),../../$(VENV)/bin/,)
+lint-ansible:
+	cd $(ANSIBLE) && $(ANSIBLE_BIN)ansible-galaxy collection install -r requirements.yml -p collections
+	cd $(ANSIBLE) && $(ANSIBLE_BIN)ansible-lint
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 

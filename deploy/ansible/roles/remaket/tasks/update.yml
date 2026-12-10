@@ -1,0 +1,135 @@
+---
+# Actualización controlada de remaket_current a remaket_target:
+#
+#   1. Código nuevo y build de las imágenes, con la versión anterior aún en marcha.
+#   2. Corte: se para todo menos PostgreSQL (nadie escribe en la base de datos).
+#   3. Copia de la base de datos (pg_dump) en remaket_backup_dir.
+#   4. `up --wait`: el servicio `migrate` aplica las migraciones y arranca todo.
+#   5. Comprobación de que la API responde.
+#
+# Si algo falla, se vuelve al commit anterior, se restaura la copia (si llegó a
+# hacerse) y el playbook termina con error explicando qué pasó.
+
+- name: Actualizar ReMaKET a la versión {{ remaket_target.stdout[:12] }}
+  block:
+    - name: Pasar el código a la versión nueva
+      ansible.builtin.command:
+        argv: [git, -C, "{{ remaket_dir }}", checkout, --detach, "{{ remaket_target.stdout }}"]
+      changed_when: true
+
+    - name: Completar la configuración para la versión nueva
+      ansible.builtin.include_tasks: env-update.yml
+
+    - name: Construir las imágenes nuevas (la versión anterior sigue en marcha)
+      ansible.builtin.command:
+        argv: [docker, compose, build, --pull]
+        chdir: "{{ remaket_dir }}"
+      changed_when: true
+
+    - name: Parar todos los servicios menos PostgreSQL
+      ansible.builtin.include_tasks: stop-services.yml
+
+    - name: Crear el directorio de copias
+      ansible.builtin.file:
+        path: "{{ remaket_backup_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Copiar la base de datos
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail &&
+          docker compose exec -T postgres pg_dump -U postgres --format=custom remaket
+          > "{{ remaket_backup_file }}"
+        chdir: "{{ remaket_dir }}"
+        executable: /bin/bash
+      vars:
+        remaket_backup_file: >-
+          {{ remaket_backup_dir }}/{{ ansible_facts['date_time']['iso8601_basic_short'] }}-{{ remaket_current.stdout[:12] }}.dump
+      changed_when: true
+
+    - name: Recordar la copia por si hay que restaurarla
+      ansible.builtin.set_fact:
+        remaket_backup_done: >-
+          {{ remaket_backup_dir }}/{{ ansible_facts['date_time']['iso8601_basic_short'] }}-{{ remaket_current.stdout[:12] }}.dump
+
+    - name: Aplicar las migraciones y arrancar la versión nueva
+      ansible.builtin.command:
+        argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
+        chdir: "{{ remaket_dir }}"
+      changed_when: true
+
+    - name: Comprobar que la API responde
+      ansible.builtin.include_tasks: healthcheck.yml
+
+    - name: Borrar las copias más antiguas
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail &&
+          ls -1t -- *.dump | tail -n +{{ remaket_backup_keep | int + 1 }} | xargs -r rm -v --
+        chdir: "{{ remaket_backup_dir }}"
+        executable: /bin/bash
+      register: remaket_pruned
+      changed_when: remaket_pruned.stdout | length > 0
+
+  rescue:
+    - name: Guardar los logs de los servicios
+      ansible.builtin.command:
+        argv: [docker, compose, logs, --no-color, --tail, "40", migrate, api, isard-worker]
+        chdir: "{{ remaket_dir }}"
+      register: remaket_failed_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Volver al código anterior
+      ansible.builtin.command:
+        argv: [git, -C, "{{ remaket_dir }}", checkout, --detach, "{{ remaket_current.stdout }}"]
+      changed_when: true
+
+    - name: Reconstruir las imágenes anteriores
+      ansible.builtin.command:
+        argv: [docker, compose, build]
+        chdir: "{{ remaket_dir }}"
+      changed_when: true
+
+    - name: Restaurar la base de datos de la copia
+      when: remaket_backup_done is defined
+      block:
+        - name: Parar todos los servicios menos PostgreSQL
+          ansible.builtin.include_tasks: stop-services.yml
+
+        # Se recrea la base entera: las tablas que hubiera creado una migración
+        # a medias no están en la copia y --clean no las borraría.
+        - name: Vaciar la base de datos
+          ansible.builtin.command:
+            argv: [docker, compose, exec, -T, postgres, sh, -c,
+                   "dropdb -U postgres --if-exists remaket && createdb -U postgres remaket"]
+            chdir: "{{ remaket_dir }}"
+          changed_when: true
+
+        - name: Restaurar la copia
+          ansible.builtin.shell:
+            cmd: >-
+              docker compose exec -T postgres pg_restore -U postgres --dbname=remaket --no-owner --exit-on-error
+              < "{{ remaket_backup_done }}"
+            chdir: "{{ remaket_dir }}"
+          changed_when: true
+
+    - name: Arrancar la versión anterior
+      ansible.builtin.command:
+        argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
+        chdir: "{{ remaket_dir }}"
+      changed_when: true
+
+    - name: Avisar de que la actualización se ha revertido
+      ansible.builtin.fail:
+        msg: |
+          La actualización a {{ remaket_version }} ({{ remaket_target.stdout[:12] }}) falló y se ha
+          vuelto a {{ remaket_current.stdout[:12] }}.
+          {{ ('Base de datos restaurada desde ' ~ remaket_backup_done) if remaket_backup_done is defined else 'La base de datos no llegó a tocarse.' }}
+          Tarea que falló: {{ ansible_failed_task.name | default('?') }}
+          Error: {{ ansible_failed_result.msg | default(ansible_failed_result.stderr | default('?')) }}
+          Últimos logs:
+          {{ remaket_failed_logs.stdout | default('') }}

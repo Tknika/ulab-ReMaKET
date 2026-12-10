@@ -1,0 +1,31 @@
+---
+# Versión que se despliega: un tag de release (recomendado: v1.2.0), una rama
+# o un commit. Cambiarla y volver a ejecutar el playbook es actualizar.
+remaket_version: main
+
+remaket_repo_url: https://github.com/Tknika/ulab-ReMaKET.git
+remaket_dir: /opt/remaket
+
+# production: docker-compose.yml y el SMTP de remaket_env.
+# staging:    añade compose.staging.yml (Mailpit en /mail/) y carga los datos
+#             demo con contraseñas aleatorias.
+remaket_environment: production
+
+# Valores de .env que fija el playbook (el resto, incluidos los secretos que
+# genera scripts/init-env.sh, se respetan). Ver .env.example.
+# WEB_URL se deriva de remaket_domain.
+remaket_env: {}
+
+# Valores de isard.env (conexión del worker con IsardVDI). Ver isard.env.example.
+# ISARD_PASSWORD es un secreto: guardarlo con ansible-vault.
+remaket_isard_env: {}
+
+# Copias de la base de datos antes de cada actualización.
+remaket_backup_dir: /opt/remaket-backups
+remaket_backup_keep: 10
+
+# Tiempo máximo para que los servicios arranquen sanos (segundos).
+remaket_wait_timeout: 300
+
+# Comprobación de salud tras arrancar: /api/health a través del servicio `web`.
+remaket_health_url: http://127.0.0.1:3003/api/health

@@ -1,0 +1,64 @@
+---
+- name: Crear .env e isard.env con secretos aleatorios (solo si no existen)
+  ansible.builtin.command:
+    cmd: scripts/init-env.sh
+    chdir: "{{ remaket_dir }}"
+    creates: "{{ remaket_dir }}/.env"
+
+- name: Calcular los valores de .env que fija el playbook
+  ansible.builtin.set_fact:
+    remaket_env_effective: >-
+      {{ {'WEB_URL': 'https://' ~ remaket_domain,
+          'COMPOSE_FILE': 'docker-compose.yml' ~ (':compose.staging.yml' if remaket_environment == 'staging' else '')}
+         | combine(remaket_env) }}
+
+# Las líneas no se muestran (pueden llevar secretos), ni siquiera con --diff.
+- name: Fijar los valores de .env
+  ansible.builtin.lineinfile:
+    path: "{{ remaket_dir }}/.env"
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop: "{{ remaket_env_effective | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  diff: false
+
+- name: Fijar los valores de isard.env
+  ansible.builtin.lineinfile:
+    path: "{{ remaket_dir }}/isard.env"
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop: "{{ remaket_isard_env | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  diff: false
+
+# En staging: contraseña del buzón y de los usuarios demo, aleatorias y
+# generadas en el servidor (nunca las conocidas de .env.example).
+- name: Generar las contraseñas de staging
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      changed=no
+      if ! grep -q '^MAILPIT_UI_AUTH=' .env; then
+        echo "MAILPIT_UI_AUTH=remaket:$(openssl rand -hex 12)" >> .env
+        changed=yes
+      fi
+      for who in ADMIN TEACHER STUDENT; do
+        if grep -qx "DEFAULT_${who}_PASSWORD=ChangeMe123!" .env; then
+          sed -i "s|^DEFAULT_${who}_PASSWORD=.*|DEFAULT_${who}_PASSWORD=$(openssl rand -hex 12)|" .env
+          changed=yes
+        fi
+      done
+      echo "$changed"
+    chdir: "{{ remaket_dir }}"
+    executable: /bin/bash
+  register: remaket_staging_secrets
+  changed_when: remaket_staging_secrets.stdout == 'yes'
+  when: remaket_environment == 'staging'
+
+- name: Proteger los ficheros con secretos
+  ansible.builtin.file:
+    path: "{{ remaket_dir }}/{{ item }}"
+    mode: "0600"
+  loop: [.env, isard.env]

@@ -1,0 +1,84 @@
+---
+- name: Instalar Nginx y certbot
+  ansible.builtin.apt:
+    name: [nginx, certbot]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Crear el directorio de los retos de Let's Encrypt
+  ansible.builtin.file:
+    path: "{{ proxy_acme_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Desactivar el sitio por defecto de Nginx
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Recargar nginx
+
+- name: Comprobar si ya hay certificado
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ proxy_domain }}/fullchain.pem"
+  register: proxy_cert
+
+# Sin certificado, el sitio solo sirve HTTP (incluidos los retos de Let's
+# Encrypt); con él, redirige a HTTPS. Se vuelve a escribir tras obtenerlo.
+- name: Configurar el sitio de ReMaKET
+  ansible.builtin.template:
+    src: remaket.conf.j2
+    dest: "/etc/nginx/sites-available/{{ proxy_domain }}"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    proxy_tls: "{{ proxy_cert.stat.exists }}"
+  notify: Recargar nginx
+
+- name: Activar el sitio de ReMaKET
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ proxy_domain }}"
+    dest: "/etc/nginx/sites-enabled/{{ proxy_domain }}"
+    state: link
+    force: "{{ ansible_check_mode }}"  # en --check la plantilla aún no existe
+  notify: Recargar nginx
+
+- name: Aplicar la configuración de Nginx
+  ansible.builtin.meta: flush_handlers
+
+- name: Obtener el certificado de Let's Encrypt
+  when: not proxy_cert.stat.exists
+  block:
+    - name: Pedir el certificado (reto HTTP-01 por webroot)
+      ansible.builtin.command:
+        argv: >-
+          {{ ['certbot', 'certonly', '--non-interactive', '--agree-tos',
+              '--webroot', '--webroot-path', proxy_acme_root,
+              '--domain', proxy_domain,
+              '--deploy-hook', 'systemctl reload nginx']
+             + (['--email', proxy_letsencrypt_email] if proxy_letsencrypt_email
+                else ['--register-unsafely-without-email']) }}
+        creates: "/etc/letsencrypt/live/{{ proxy_domain }}/fullchain.pem"
+
+    - name: Configurar el sitio con HTTPS
+      ansible.builtin.template:
+        src: remaket.conf.j2
+        dest: "/etc/nginx/sites-available/{{ proxy_domain }}"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        proxy_tls: true
+      notify: Recargar nginx
+
+- name: Renovar los certificados automáticamente
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    state: started
+    enabled: true
+
+- name: Aplicar la configuración con HTTPS
+  ansible.builtin.meta: flush_handlers

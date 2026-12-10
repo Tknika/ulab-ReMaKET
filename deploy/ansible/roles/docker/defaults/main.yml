@@ -1,0 +1,30 @@
+---
+# Docker Engine y el plugin de compose del repositorio oficial de Docker
+# (download.docker.com), como recomienda su documentación: la misma versión en
+# todas las distribuciones soportadas, más reciente que la de sus repositorios.
+#
+# Versión de Docker Engine que se instala ("" = la última disponible al
+# instalar). El playbook no actualiza Docker por su cuenta: para cambiar de
+# versión, fijarla aquí (p. ej. "5:29.10.1-1~ubuntu.26.04~resolute", ver
+# `apt-cache madison docker-ce`) o poner docker_upgrade: true.
+docker_version: ""
+docker_upgrade: false
+
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Paquetes de la distribución que chocan con los oficiales (lista de la guía de
+# instalación de Docker). Se desinstalan sin borrar /var/lib/docker: imágenes,
+# contenedores y volúmenes se conservan.
+docker_conflicting_packages:
+  - docker.io
+  - docker-doc
+  - docker-compose
+  - docker-compose-v2
+  - podman-docker
+  - containerd
+  - runc

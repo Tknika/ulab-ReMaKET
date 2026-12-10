@@ -1,0 +1,9 @@
+---
+- name: Esperar a que la API responda a través del servicio web
+  ansible.builtin.uri:
+    url: "{{ remaket_health_url }}"
+    return_content: true
+  register: remaket_health
+  until: remaket_health.status == 200 and (remaket_health.json.status | default('')) == 'ok'
+  retries: 12
+  delay: 5

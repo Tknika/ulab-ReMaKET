@@ -1,0 +1,20 @@
+---
+# Instala o actualiza ReMaKET en un servidor ya creado y accesible por SSH.
+#
+#   ansible-playbook site.yml                     # todo: sistema, Docker, proxy y aplicación
+#   ansible-playbook site.yml --tags remaket      # solo la aplicación (actualizaciones)
+#   ansible-playbook site.yml --check --diff      # qué cambiaría, sin tocar nada
+#
+# Ver README.md.
+- name: Desplegar ReMaKET
+  hosts: remaket
+  become: true
+  roles:
+    - role: base
+      tags: [base]
+    - role: docker
+      tags: [docker]
+    - role: proxy
+      tags: [proxy]
+    - role: remaket
+      tags: [remaket]

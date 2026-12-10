@@ -1,0 +1,105 @@
+---
+# ── Código ─────────────────────────────────────────────────────────────────────
+
+- name: Comprobar si ReMaKET ya está instalado
+  ansible.builtin.stat:
+    path: "{{ remaket_dir }}/.git"
+  register: remaket_installed
+
+- name: Clonar el repositorio (primera instalación)
+  ansible.builtin.git:
+    repo: "{{ remaket_repo_url }}"
+    dest: "{{ remaket_dir }}"
+    version: "{{ remaket_version }}"
+    accept_newhostkey: true
+  when: not remaket_installed.stat.exists
+
+- name: Traer ramas y tags publicados
+  ansible.builtin.command:
+    argv: [git, -C, "{{ remaket_dir }}", fetch, --tags, --force, --prune, origin]
+  changed_when: false
+  when: remaket_installed.stat.exists
+
+- name: Buscar cambios hechos a mano en el código del servidor
+  ansible.builtin.command:
+    argv: [git, -C, "{{ remaket_dir }}", status, --porcelain, --untracked-files=no]
+  register: remaket_dirty
+  changed_when: false
+
+- name: El código del servidor no debe tener cambios locales
+  ansible.builtin.assert:
+    that: remaket_dirty.stdout | length == 0
+    fail_msg: >-
+      {{ remaket_dir }} tiene cambios locales que una actualización sobrescribiría:
+      {{ remaket_dirty.stdout_lines | join(', ') }}. Llévalos al repositorio o descártalos
+      (git -C {{ remaket_dir }} checkout -- .) antes de desplegar.
+    quiet: true
+
+- name: Resolver la versión que se despliega  # noqa: command-instead-of-module
+  ansible.builtin.shell:
+    cmd: >-
+      git -C "$DIR" rev-parse --verify --quiet "origin/$VERSION^{commit}"
+      || git -C "$DIR" rev-parse --verify --quiet "$VERSION^{commit}"
+  environment:
+    DIR: "{{ remaket_dir }}"
+    VERSION: "{{ remaket_version }}"
+  register: remaket_target
+  changed_when: false
+  failed_when: remaket_target.rc != 0 or remaket_target.stdout | length == 0
+
+- name: Ver qué versión está desplegada
+  ansible.builtin.command:
+    argv: [git, -C, "{{ remaket_dir }}", rev-parse, HEAD]
+  register: remaket_current
+  changed_when: false
+
+- name: Decidir si hay que actualizar
+  ansible.builtin.set_fact:
+    remaket_update: "{{ remaket_installed.stat.exists and remaket_current.stdout != remaket_target.stdout }}"
+
+# ── Configuración ──────────────────────────────────────────────────────────────
+
+- name: Configurar .env e isard.env
+  ansible.builtin.import_tasks: config.yml
+
+# ── Despliegue ─────────────────────────────────────────────────────────────────
+
+- name: Actualizar a la versión nueva (con copia y vuelta atrás si falla)
+  ansible.builtin.include_tasks: update.yml
+  when: remaket_update
+
+- name: Arrancar ReMaKET o aplicar la configuración
+  when: not remaket_update
+  block:
+    - name: Completar la configuración para esta versión
+      ansible.builtin.include_tasks: env-update.yml
+
+    - name: Construir las imágenes (primera instalación)
+      ansible.builtin.command:
+        argv: [docker, compose, build, --pull]
+        chdir: "{{ remaket_dir }}"
+      when: not remaket_installed.stat.exists
+      changed_when: true
+
+    - name: Levantar los servicios (Garage, migraciones, API, worker y web)
+      ansible.builtin.command:
+        argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
+        chdir: "{{ remaket_dir }}"
+      register: remaket_up
+      changed_when: "'Created' in remaket_up.stderr or 'Recreated' in remaket_up.stderr"
+
+    - name: Comprobar que la API responde
+      ansible.builtin.include_tasks: healthcheck.yml
+
+- name: Cargar los datos demo (solo staging, una vez)
+  ansible.builtin.shell:
+    cmd: docker compose run --rm --no-deps migrate python seed.py && touch .seeded
+    chdir: "{{ remaket_dir }}"
+    creates: "{{ remaket_dir }}/.seeded"
+  when: remaket_environment == 'staging'
+
+- name: Mostrar la versión desplegada
+  ansible.builtin.debug:
+    msg: >-
+      ReMaKET {{ remaket_version }} ({{ remaket_target.stdout[:12] }}) en https://{{ remaket_domain }}
+      {{- (' · actualizado desde ' ~ remaket_current.stdout[:12]) if remaket_update else '' }}

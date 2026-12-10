@@ -1,0 +1,19 @@
+---
+# Dominio público (el registro DNS debe apuntar ya al servidor: Let's Encrypt
+# lo valida por HTTP en el puerto 80).
+proxy_domain: "{{ remaket_domain }}"
+
+# Email para los avisos de Let's Encrypt (caducidad, incidencias). Vacío = sin email.
+proxy_letsencrypt_email: ""
+
+# Servicio `web` de docker-compose.yml (WEB_BIND_HOST:WEB_BIND_PORT).
+proxy_upstream: "127.0.0.1:3003"
+
+# Algo más que MAX_UPLOAD_SIZE_MB, para que el límite lo ponga la aplicación.
+proxy_client_max_body_size: 60m
+
+# Publica la interfaz de Mailpit en /mail/ (solo en staging, ver compose.staging.yml).
+proxy_mailpit: "{{ remaket_environment | default('production') == 'staging' }}"
+proxy_mailpit_upstream: "127.0.0.1:8025"
+
+proxy_acme_root: /var/www/letsencrypt

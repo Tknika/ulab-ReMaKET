@@ -1,0 +1,58 @@
+---
+- name: Desinstalar el Docker de la distribución, si lo hay (se conservan los datos)
+  ansible.builtin.apt:
+    name: "{{ docker_conflicting_packages }}"
+    state: absent
+
+- name: Instalar lo que necesita el módulo deb822_repository
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Crear el directorio de claves de APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Descargar la clave de firma del repositorio de Docker
+  ansible.builtin.get_url:
+    url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Añadir el repositorio oficial de Docker
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [stable]
+    architectures: ["{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"]
+    signed_by: /etc/apt/keyrings/docker.asc
+  register: docker_repo
+
+- name: Instalar Docker Engine y el plugin de compose
+  ansible.builtin.apt:
+    name: >-
+      {{ docker_packages if not docker_version
+         else docker_packages | map('regex_replace', '^(docker-ce(-cli)?)$', '\\1=' ~ docker_version) | list }}
+    state: "{{ 'latest' if docker_upgrade | bool else 'present' }}"
+    update_cache: "{{ docker_repo is changed }}"
+    allow_downgrade: "{{ docker_version | length > 0 }}"
+
+- name: Arrancar Docker al inicio
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Comprobar que `docker compose` funciona
+  ansible.builtin.command: docker compose version
+  changed_when: false
