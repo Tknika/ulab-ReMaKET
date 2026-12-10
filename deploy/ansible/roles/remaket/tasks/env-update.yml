@@ -1,0 +1,20 @@
+---
+# Completa .env e isard.env con lo que pida la versión del código que hay en
+# el servidor (claves nuevas de .env.example y secretos vacíos, p. ej.
+# GATEWAY_SECRETS_KEY), sin tocar ningún valor existente. Se ejecuta con el
+# código ya en la versión que se va a arrancar. Las versiones anteriores al
+# modo --update de init-env.sh se saltan este paso.
+- name: Ver si init-env.sh sabe completar un .env existente
+  ansible.builtin.command:
+    argv: [grep, -q, -e, "--update", "{{ remaket_dir }}/scripts/init-env.sh"]
+  register: remaket_env_update_supported
+  changed_when: false
+  failed_when: remaket_env_update_supported.rc > 1
+
+- name: Completar .env e isard.env (claves y secretos nuevos)
+  ansible.builtin.command:
+    cmd: scripts/init-env.sh --update
+    chdir: "{{ remaket_dir }}"
+  register: remaket_env_update
+  changed_when: "'Claves añadidas' in remaket_env_update.stdout"
+  when: remaket_env_update_supported.rc == 0

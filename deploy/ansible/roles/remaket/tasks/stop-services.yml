@@ -1,0 +1,16 @@
+---
+# Para todo menos PostgreSQL antes de copiar o restaurar la base de datos: así
+# ningún servicio (API, workers, los que se añadan) escribe entre la copia y
+# una posible vuelta atrás.
+- name: Listar los servicios de la versión actual
+  ansible.builtin.command:
+    argv: [docker, compose, config, --services]
+    chdir: "{{ remaket_dir }}"
+  register: remaket_services
+  changed_when: false
+
+- name: Parar todos los servicios menos PostgreSQL
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'compose', 'stop'] + (remaket_services.stdout_lines | reject('equalto', 'postgres') | list) }}"
+    chdir: "{{ remaket_dir }}"
+  changed_when: true

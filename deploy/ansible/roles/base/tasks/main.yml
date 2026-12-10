@@ -1,0 +1,81 @@
+---
+- name: Comprobar que la distribución está soportada
+  ansible.builtin.assert:
+    that: >-
+      base_allow_unsupported_os | bool or
+      ansible_facts['distribution_version'] in base_supported_os.get(ansible_facts['distribution'], []) or
+      ansible_facts['distribution_major_version'] in base_supported_os.get(ansible_facts['distribution'], [])
+    fail_msg: >-
+      {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} no está soportada
+      (soportadas: {{ base_supported_list | join(', ') }}). Para intentarlo igualmente:
+      -e base_allow_unsupported_os=true
+    quiet: true
+  vars:
+    base_supported_list: >-
+      {% set names = [] %}{% for distro, versions in base_supported_os.items() %}{% for version in versions %}
+      {%- set _ = names.append(distro ~ ' ' ~ version) %}{% endfor %}{% endfor %}{{ names }}
+
+- name: Instalar los paquetes base
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Activar las actualizaciones de seguridad automáticas
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Fijar la zona horaria
+  community.general.timezone:
+    name: "{{ base_timezone }}"
+
+- name: Crear el fichero de swap
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ base_swap_mb }}M /swapfile"
+    creates: /swapfile
+  when: base_swap_mb | int > 0
+  register: base_swapfile
+
+- name: Formatear y activar el swap
+  ansible.builtin.shell:
+    cmd: chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  when: base_swapfile is changed  # noqa: no-handler
+  changed_when: true
+
+- name: Montar el swap al arrancar
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+  when: base_swap_mb | int > 0
+
+- name: Ajustar vm.swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ base_swappiness }}"
+    sysctl_file: /etc/sysctl.d/90-remaket.conf
+
+- name: Permitir SSH, HTTP y HTTPS en el firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop:
+    - "{{ base_ssh_port }}"
+    - "80"
+    - "443"
+
+- name: Activar el firewall (denegar el resto de entradas)
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

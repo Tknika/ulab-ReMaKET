@@ -1,0 +1,29 @@
+---
+# Distribuciones soportadas (todas probadas en servidores reales: instalación,
+# repetición sin cambios, actualización y vuelta atrás). Con
+# base_allow_unsupported_os el playbook sigue en otra, bajo tu responsabilidad.
+# Se compara con la versión completa (Ubuntu: 24.04) o con la mayor (Debian: 13
+# vale para 13.x).
+base_supported_os:
+  Ubuntu: ["24.04", "26.04"]
+  Debian: ["13"]
+base_allow_unsupported_os: false
+
+# Swap en MB (0 = no crear). El build del frontend necesita memoria: con 4 GB
+# de RAM o menos conviene dejarlo.
+base_swap_mb: 4096
+base_swappiness: 10
+
+# Puerto SSH que se deja abierto en el firewall.
+base_ssh_port: 22
+
+base_timezone: Europe/Madrid
+
+base_packages:
+  - ca-certificates
+  - curl
+  - git
+  - make
+  - openssl
+  - ufw
+  - unattended-upgrades

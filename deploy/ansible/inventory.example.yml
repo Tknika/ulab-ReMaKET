@@ -1,0 +1,39 @@
+# Copiar a inventory.yml (no se versiona) y ajustar. Los secretos (contraseña
+# de IsardVDI, SMTP…) se guardan cifrados con ansible-vault, ver README.md.
+remaket:
+  hosts:
+    remaket.example.org:
+      ansible_user: root
+      # Mientras el repositorio sea privado, el servidor lo clona con tu clave
+      # SSH de GitHub (reenvío del agente) y remaket_repo_url debe ser la URL SSH.
+      # ansible_ssh_common_args: "-o ForwardAgent=yes"
+
+      remaket_domain: remaket.example.org
+      remaket_version: main            # mejor un tag de release: v1.0.0
+      # remaket_repo_url: git@github.com:Tknika/ulab-ReMaKET.git
+      remaket_environment: production  # o staging (Mailpit + datos demo)
+
+      # proxy_letsencrypt_email: sistemas@example.org
+
+      # Valores de .env (ver .env.example). WEB_URL se deriva de remaket_domain.
+      remaket_env:
+        SMTP_HOST: smtp.example.org
+        SMTP_PORT: 587
+        SMTP_USER: no-reply@example.org
+        SMTP_PASS: "{{ vault_smtp_pass }}"
+        SMTP_FROM: no-reply@example.org
+        ISARD_LOGIN_URL: https://isard.example.org/login/form/remaket
+        ISARD_MAX_CONCURRENT_VMS: 10
+        # Gateways de las maquetas (ver docs/GATEWAYS.md). Por defecto los gateways
+        # usan WEB_URL; GATEWAY_SECRETS_KEY la genera el servidor, no va aquí.
+        # GATEWAY_API_URL: https://remaket.example.org/api
+        # GATEWAY_MANAGEMENT_NETWORKS: 10.20.0.0/16
+
+      # Valores de isard.env (ver isard.env.example). Sin ISARD_ENABLED=true el
+      # worker no hace nada.
+      remaket_isard_env:
+        ISARD_ENABLED: "true"
+        ISARD_BASE_URL: https://isard.example.org
+        ISARD_USERNAME: remaket-worker
+        ISARD_PASSWORD: "{{ vault_isard_password }}"
+        ISARD_CATEGORY_ID: 00000000-0000-0000-0000-000000000000

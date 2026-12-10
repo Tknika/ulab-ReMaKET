@@ -1,0 +1,7 @@
+# Inventarios reales y secretos: cada uno el suyo, fuera del repositorio.
+inventory.yml
+*.vault.yml
+host_vars/
+group_vars/
+# Colecciones instaladas con ansible-galaxy (requirements.yml).
+collections/

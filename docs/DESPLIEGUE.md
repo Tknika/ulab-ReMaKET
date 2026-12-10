@@ -18,7 +18,15 @@ El `docker-compose.yml` estándar usa estos servicios:
 6. `isard-worker`: crea y elimina las máquinas virtuales de las reservas en IsardVDI (ver [Máquinas virtuales](#máquinas-virtuales-isardvdi)). Sin `ISARD_ENABLED=true` queda inactivo.
 7. `web`
 
-`compose.dev.yml` añade Mailpit, los datos demo y un IsardVDI simulado para desarrollo y CI. **No se usa en producción.**
+`docker-compose.yml` **es el stack de producción** y funciona por sí solo. Los otros dos ficheros no son alternativas a él, sino añadidos que se cargan encima para otros entornos:
+
+| Entorno | Ficheros | Cómo se levanta |
+|---|---|---|
+| Producción | `docker-compose.yml` | Playbook con `remaket_environment: production` (o `docker compose up` a mano). El correo sale por el relay SMTP de `.env`. |
+| Staging (servidor público de pruebas) | `docker-compose.yml` + `compose.staging.yml` | Playbook con `remaket_environment: staging`. Mailpit captura el correo (en `/mail/`, con contraseña) y se cargan los datos demo con contraseñas aleatorias. |
+| Desarrollo y CI | `docker-compose.yml` + `compose.dev.yml` | `make up`. Mailpit, datos demo con contraseñas conocidas e IsardVDI simulado. |
+
+El playbook elige los ficheros escribiendo `COMPOSE_FILE` en el `.env` del servidor, así que en cualquier entorno `docker compose …` a mano usa los mismos.
 
 ## Puertos
 
@@ -33,6 +41,8 @@ El `docker-compose.yml` estándar usa estos servicios:
 3. API
 
 ## Arranque
+
+La forma recomendada de instalar y actualizar un servidor es el playbook de Ansible de [`deploy/ansible`](../deploy/ansible/README.md): prepara el sistema (swap, firewall, Docker), el Nginx del host con su certificado de Let's Encrypt y la aplicación, y hace las actualizaciones con copia de seguridad y vuelta atrás automática. Lo que sigue es el proceso manual equivalente.
 
 ```bash
 scripts/init-env.sh        # solo la primera vez: crea .env con secretos aleatorios
@@ -132,11 +142,7 @@ sudo docker compose logs -f isard-worker
 
 Los gateways (MikroTik) de las maquetas remotas llaman a la API (`/api/gateways/*`) por HTTPS: no hace falta abrir ningún puerto nuevo, pero `WEB_URL` (o `GATEWAY_API_URL`, si los gateways deben usar otra URL) tiene que ser accesible desde la red de los centros y con un certificado que RouterOS reconozca (Let's Encrypt sirve). El alta y el funcionamiento están en `docs/GATEWAYS.md`. Los avisos por correo de los gateways los envía el servicio `gateway-monitor-worker` (sin más credenciales que la base de datos y el SMTP; `GATEWAY_MONITOR_INTERVAL_SECONDS`). Las copias de la configuración de los gateways se guardan en PostgreSQL (`GATEWAY_BACKUP_MINUTES`, `GATEWAY_BACKUP_KEEP`), así que entran en las copias de la base de datos: `sudo docker compose logs -f gateway-monitor-worker`.
 
-`GATEWAY_SECRETS_KEY` cifra los secretos de los gateways (la configuración WireGuard de su Remote VPN). `make env` la genera en instalaciones nuevas; en una existente hay que añadirla a `.env` a mano y reiniciar la API:
-
-```bash
-echo "GATEWAY_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> .env
-```
+`GATEWAY_SECRETS_KEY` cifra los secretos de los gateways (la configuración WireGuard de su Remote VPN). `make env` la genera en instalaciones nuevas, y en una existente la añade `scripts/init-env.sh --update` (lo ejecuta el playbook en cada despliegue; a mano, después de actualizar el código y antes de arrancar). Nunca se regenera si ya existe.
 
 Inclúyela en las copias de seguridad de los secretos: sin ella no se pueden descifrar las configuraciones guardadas (habría que volver a subir el `.conf` de cada gateway y rotar sus contraseñas de `admin`). `GATEWAY_PUBLISHED_POOL` debe quedar dentro de `WG_MAIN_NET` de IsardVDI y fuera de sus redes de usuarios, hipervisores y escritorios (con la configuración por defecto de IsardVDI, `10.3.0.0/16`), y `GATEWAY_ISARD_NETWORK` debe ser el `WG_MAIN_NET` de IsardVDI (`10.0.0.0/14` por defecto): las redes locales de las maquetas no pueden solaparse con él.
 
@@ -188,12 +194,20 @@ Notas:
 
 ## Actualización de despliegue
 
+Con Ansible, cambiar `remaket_version` en el inventario (un tag de release) y ejecutar `ansible-playbook site.yml --tags remaket`. El playbook construye la versión nueva con la anterior en marcha, completa `.env` con las claves y secretos nuevos, para todo menos PostgreSQL, copia la base de datos, aplica las migraciones y comprueba que la API responde; si algo falla, vuelve a la versión anterior y restaura la copia. Detalles en [`deploy/ansible/README.md`](../deploy/ansible/README.md#actualizar).
+
+A mano, el equivalente es:
+
 ```bash
-git pull
-sudo ./scripts/deploy.sh
+git fetch --tags && git checkout --detach v1.2.0      # la versión nueva
+scripts/init-env.sh --update                          # claves y secretos nuevos de .env.example
+sudo docker compose build --pull                      # con la anterior en marcha
+sudo docker compose stop $(sudo docker compose config --services | grep -vx postgres)
+sudo docker compose exec -T postgres pg_dump -U postgres --format=custom remaket > /opt/remaket-backups/antes-de-v1.2.0.dump
+sudo ./scripts/deploy.sh                              # migraciones + arranque + verificación
 ```
 
-Las migraciones se aplican automáticamente antes de que arranque la nueva versión de la API.
+Las migraciones se aplican automáticamente (servicio `migrate`) antes de que arranque la nueva versión de la API. Para volver atrás: `git checkout` de la versión anterior, recrear la base de datos (`dropdb`/`createdb`), `pg_restore` de la copia y `deploy.sh`.
 
 ## Logs y comprobaciones
 
@@ -226,6 +240,8 @@ Volúmenes persistentes:
 
 1. `postgres-data`
 2. `garage-meta` y `garage-data`
+
+El playbook de Ansible guarda una copia de la base de datos (`pg_dump`) en `/opt/remaket-backups/` antes de cada actualización; no sustituye a una copia periódica.
 
 Elementos que conviene respaldar:
 
