@@ -49,9 +49,13 @@ class _User:
     group: str
     active: bool = True
     password: str = field(default="", repr=False)
+    secondary_groups: list[str] = field(default_factory=list)
 
     def public(self) -> IsardUser:
-        return IsardUser(self.id, self.username, self.name, self.email, self.role, self.group, self.active)
+        return IsardUser(
+            self.id, self.username, self.name, self.email, self.role, self.group, self.active,
+            tuple(self.secondary_groups),
+        )
 
 
 class FakeIsard:
@@ -156,6 +160,20 @@ class FakeIsard:
         for key, value in fields.items():
             if key != "username":  # como IsardVDI: el nombre de usuario no cambia
                 setattr(user, key, value)
+
+    def add_secondary_group(self, user_id: str, group_id: str) -> None:
+        self._enter("add_secondary_group", f"{user_id}:{group_id}")
+        if group_id not in self.users[user_id].secondary_groups:
+            self.users[user_id].secondary_groups.append(group_id)
+
+    def remove_secondary_group(self, user_id: str, group_id: str) -> None:
+        self._enter("remove_secondary_group", f"{user_id}:{group_id}")
+        if group_id in self.users[user_id].secondary_groups:
+            self.users[user_id].secondary_groups.remove(group_id)
+
+    def members(self, group_id: str) -> list[str]:
+        """Usuarios que tienen el grupo como secundario (para las aserciones)."""
+        return sorted(u.username for u in self.users.values() if group_id in u.secondary_groups)
 
     def migrate_templates(self, from_user_id: str, to_user_id: str) -> None:
         self._enter("migrate_templates", f"{from_user_id}->{to_user_id}")

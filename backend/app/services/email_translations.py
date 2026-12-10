@@ -465,3 +465,178 @@ def get_vm_problem_staff(locale: str) -> dict:
 
 def get_isard_status_admin(locale: str) -> dict:
     return _t(ISARD_STATUS_ADMIN, locale)
+
+
+# ─── Avisos de los gateways de las maquetas ─────────────────────────────────
+# Tipos: offline / online (conexión con ReMaKET), tunnel_down / tunnel_up
+# (conexión con IsardVDI) y config_failed (solo administración).
+
+GATEWAY_ALERT = {
+    "ES": {
+        "subject_offline": "Remaket — El gateway de {mockup_name} no da señal",
+        "subject_online": "Remaket — El gateway de {mockup_name} vuelve a funcionar",
+        "subject_tunnel_down": "Remaket — {mockup_name} no está conectada con IsardVDI",
+        "subject_tunnel_up": "Remaket — {mockup_name} vuelve a estar conectada con IsardVDI",
+        "subject_config_failed": "Remaket — El gateway {gateway_name} no ha podido aplicar su configuración",
+        "subject_manual_change": "Remaket — Alguien ha cambiado a mano la configuración del gateway {gateway_name}",
+        "heading_offline": "El gateway de la maqueta no da señal",
+        "heading_online": "El gateway de la maqueta vuelve a funcionar",
+        "heading_tunnel_down": "La maqueta no está conectada con IsardVDI",
+        "heading_tunnel_up": "La maqueta vuelve a estar conectada con IsardVDI",
+        "heading_config_failed": "El gateway no ha podido aplicar su configuración",
+        "heading_manual_change": "Cambio manual en la configuración del gateway",
+        "hello": "Hola <strong>{name}</strong>,",
+        "body_offline": (
+            "El gateway que conecta la maqueta <strong>{mockup_name}</strong> no envía su estado "
+            "desde {since}. Mientras dure, el alumnado no podrá llegar a la maqueta desde su máquina."
+        ),
+        "body_online": (
+            "El gateway de la maqueta <strong>{mockup_name}</strong> vuelve a dar señal "
+            "(incidencia desde {since})."
+        ),
+        "body_tunnel_down": (
+            "El gateway de la maqueta <strong>{mockup_name}</strong> funciona, pero no está conectado "
+            "con IsardVDI desde {since}. Mientras dure, el alumnado no podrá llegar a la maqueta "
+            "desde su máquina."
+        ),
+        "body_tunnel_up": (
+            "La maqueta <strong>{mockup_name}</strong> vuelve a estar conectada con IsardVDI "
+            "(incidencia desde {since})."
+        ),
+        "body_manual_change": (
+            "La configuración del gateway <strong>{gateway_name}</strong> ha cambiado sin que ReMaKET "
+            "aplicara una nueva: alguien ha entrado en él y la ha tocado a mano. Revisa los cambios en "
+            "sus copias de la configuración y dalos por revisados."
+        ),
+        "body_config_failed": (
+            "El gateway <strong>{gateway_name}</strong> ha intentado aplicar una configuración nueva, "
+            "ha fallado y ha vuelto a la anterior. No lo reintentará hasta que cambie su configuración."
+        ),
+        "check_offline": (
+            "Comprueba que el gateway está encendido y conectado por su puerto 1 a la red del centro. "
+            "Si todo parece bien, avisa a la administración de ReMaKET."
+        ),
+        "check_tunnel_down": (
+            "Puede que la red del centro bloquee la conexión con IsardVDI. La administración de ReMaKET "
+            "ya está avisada."
+        ),
+        "gateway_label": "Gateway",
+        "mockup_label": "Maqueta",
+        "since_label": "Desde",
+        "detail_label": "Detalle",
+        "open": "Ver en ReMaKET",
+    },
+    "EU": {
+        "subject_offline": "Remaket — {mockup_name} maketaren gatewayak ez du seinalerik ematen",
+        "subject_online": "Remaket — {mockup_name} maketaren gatewayak berriro funtzionatzen du",
+        "subject_tunnel_down": "Remaket — {mockup_name} ez dago IsardVDIrekin konektatuta",
+        "subject_tunnel_up": "Remaket — {mockup_name} berriro dago IsardVDIrekin konektatuta",
+        "subject_config_failed": "Remaket — {gateway_name} gatewayak ezin izan du bere konfigurazioa aplikatu",
+        "subject_manual_change": "Remaket — Norbaitek eskuz aldatu du {gateway_name} gatewayaren konfigurazioa",
+        "heading_offline": "Maketaren gatewayak ez du seinalerik ematen",
+        "heading_online": "Maketaren gatewayak berriro funtzionatzen du",
+        "heading_tunnel_down": "Maketa ez dago IsardVDIrekin konektatuta",
+        "heading_tunnel_up": "Maketa berriro dago IsardVDIrekin konektatuta",
+        "heading_config_failed": "Gatewayak ezin izan du bere konfigurazioa aplikatu",
+        "heading_manual_change": "Eskuzko aldaketa gatewayaren konfigurazioan",
+        "hello": "Kaixo <strong>{name}</strong>,",
+        "body_offline": (
+            "<strong>{mockup_name}</strong> maketa konektatzen duen gatewayak ez du bere egoera bidaltzen "
+            "{since}(e)tik. Hala dirauen bitartean, ikasleek ezingo dute maketara iritsi beren makinatik."
+        ),
+        "body_online": (
+            "<strong>{mockup_name}</strong> maketaren gatewayak berriro ematen du seinalea "
+            "({since}(e)tik zegoen gorabehera)."
+        ),
+        "body_tunnel_down": (
+            "<strong>{mockup_name}</strong> maketaren gatewayak funtzionatzen du, baina ez dago IsardVDIrekin "
+            "konektatuta {since}(e)tik. Hala dirauen bitartean, ikasleek ezingo dute maketara iritsi "
+            "beren makinatik."
+        ),
+        "body_tunnel_up": (
+            "<strong>{mockup_name}</strong> maketa berriro dago IsardVDIrekin konektatuta "
+            "({since}(e)tik zegoen gorabehera)."
+        ),
+        "body_manual_change": (
+            "<strong>{gateway_name}</strong> gatewayaren konfigurazioa aldatu da ReMaKETek berririk "
+            "aplikatu gabe: norbait sartu da eta eskuz aldatu du. Berrikusi aldaketak bere "
+            "konfigurazio-kopietan eta eman berrikusitzat."
+        ),
+        "body_config_failed": (
+            "<strong>{gateway_name}</strong> gatewayak konfigurazio berri bat aplikatzen saiatu da, huts "
+            "egin du eta aurrekora itzuli da. Ez du berriro saiatuko bere konfigurazioa aldatu arte."
+        ),
+        "check_offline": (
+            "Egiaztatu gatewaya piztuta dagoela eta bere 1. atakatik ikastetxeko sarera konektatuta. "
+            "Dena ondo badago, jakinarazi ReMaKETeko administrazioari."
+        ),
+        "check_tunnel_down": (
+            "Baliteke ikastetxeko sareak IsardVDIrekiko konexioa blokeatzea. ReMaKETeko administrazioak "
+            "badaki dagoeneko."
+        ),
+        "gateway_label": "Gatewaya",
+        "mockup_label": "Maketa",
+        "since_label": "Noiztik",
+        "detail_label": "Xehetasuna",
+        "open": "Ikusi ReMaKETen",
+    },
+    "EN": {
+        "subject_offline": "Remaket — The gateway of {mockup_name} is not reporting",
+        "subject_online": "Remaket — The gateway of {mockup_name} is working again",
+        "subject_tunnel_down": "Remaket — {mockup_name} is not connected to IsardVDI",
+        "subject_tunnel_up": "Remaket — {mockup_name} is connected to IsardVDI again",
+        "subject_config_failed": "Remaket — Gateway {gateway_name} could not apply its configuration",
+        "subject_manual_change": "Remaket — Someone changed the configuration of gateway {gateway_name} by hand",
+        "heading_offline": "The mockup's gateway is not reporting",
+        "heading_online": "The mockup's gateway is working again",
+        "heading_tunnel_down": "The mockup is not connected to IsardVDI",
+        "heading_tunnel_up": "The mockup is connected to IsardVDI again",
+        "heading_config_failed": "The gateway could not apply its configuration",
+        "heading_manual_change": "Manual change in the gateway configuration",
+        "hello": "Hello <strong>{name}</strong>,",
+        "body_offline": (
+            "The gateway that connects the mockup <strong>{mockup_name}</strong> has not reported its "
+            "status since {since}. While it lasts, students will not be able to reach the mockup from "
+            "their machine."
+        ),
+        "body_online": (
+            "The gateway of the mockup <strong>{mockup_name}</strong> is reporting again "
+            "(incident since {since})."
+        ),
+        "body_tunnel_down": (
+            "The gateway of the mockup <strong>{mockup_name}</strong> works, but it has not been "
+            "connected to IsardVDI since {since}. While it lasts, students will not be able to reach the "
+            "mockup from their machine."
+        ),
+        "body_tunnel_up": (
+            "The mockup <strong>{mockup_name}</strong> is connected to IsardVDI again "
+            "(incident since {since})."
+        ),
+        "body_manual_change": (
+            "The configuration of the gateway <strong>{gateway_name}</strong> changed without ReMaKET "
+            "applying a new one: someone logged into it and changed it by hand. Review the changes in "
+            "its configuration backups and mark them as reviewed."
+        ),
+        "body_config_failed": (
+            "The gateway <strong>{gateway_name}</strong> tried to apply a new configuration, failed and "
+            "went back to the previous one. It will not retry until its configuration changes."
+        ),
+        "check_offline": (
+            "Check that the gateway is powered on and connected through its port 1 to the school "
+            "network. If everything looks fine, let the ReMaKET administrators know."
+        ),
+        "check_tunnel_down": (
+            "The school network may be blocking the connection to IsardVDI. The ReMaKET administrators "
+            "have already been notified."
+        ),
+        "gateway_label": "Gateway",
+        "mockup_label": "Mockup",
+        "since_label": "Since",
+        "detail_label": "Detail",
+        "open": "Open ReMaKET",
+    },
+}
+
+
+def get_gateway_alert(locale: str) -> dict:
+    return _t(GATEWAY_ALERT, locale)

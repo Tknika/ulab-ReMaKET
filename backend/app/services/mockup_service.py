@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models import (
     AvailabilitySlot,
+    Gateway,
     Mockup,
     MockupImage,
     MockupResource,
@@ -38,12 +39,14 @@ from app.schemas.mockup import (
     ManagedMockupInput,
     ManagedMockupSummary,
     ManagedAvailabilitySlotResponse,
+    MockupDeviceResponse,
+    MockupNetworkResponse,
     PublicAvailabilitySlotResponse,
     PublicMockupDetail,
     PublicMockupListItem,
 )
 from app.models.enums import Language, ReservationStatus
-from app.services import isard_catalog
+from app.services import gateway_service, isard_catalog, mockup_network
 
 
 def _pick_canonical_name(translations) -> str:
@@ -157,7 +160,7 @@ def list_managed_mockups(db: Session, teacher: User) -> list[ManagedMockupSummar
     mockups = (
         db.query(Mockup)
         .filter(Mockup.training_center_id == teacher.training_center_id)
-        .options(*MOCKUP_EAGER_LIST)
+        .options(*MOCKUP_EAGER_LIST, selectinload(Mockup.gateway), selectinload(Mockup.devices))
         .all()
     )
     counts = reservations_count_by_mockup(db, [m.id for m in mockups])
@@ -171,6 +174,7 @@ def list_managed_mockups(db: Session, teacher: User) -> list[ManagedMockupSummar
             image_url=first_image_url(m.images),
             reservations_count=counts.get(m.id, 0),
             created_at=m.created_at,
+            gateway=gateway_service.status_for_mockup(m),
         )
         for m in mockups
     ]
@@ -229,7 +233,58 @@ def _build_managed_detail(db: Session, m: Mockup) -> ManagedMockupDetail:
         teaching_resources=m.teaching_resources,
         availability_slots=slots,
         created_at=m.created_at,
+        gateway=gateway_service.status_for_mockup(m),
+        network=_network_response(m),
     )
+
+
+def _network_response(m: Mockup) -> MockupNetworkResponse:
+    net = mockup_network.of_mockup(m)
+    published = m.gateway.published_subnet if m.gateway is not None else None
+    return MockupNetworkResponse(
+        subnet=net.subnet,
+        router_ip=net.router_ip,
+        dhcp_enabled=net.dhcp_enabled,
+        dhcp_start=net.dhcp_start,
+        dhcp_end=net.dhcp_end,
+        devices=[
+            MockupDeviceResponse(
+                name=d.name,
+                ip=d.ip,
+                published_ip=mockup_network.published_ip(d.ip, net.subnet, published),
+                reachable=gateway_service.device_reachable(d, m.gateway),
+            )
+            for d in m.devices
+        ],
+        published_subnet=published,
+    )
+
+
+def _network(dto: ManagedMockupInput) -> mockup_network.Network:
+    return mockup_network.Network(
+        subnet=dto.network.subnet,
+        router_ip=dto.network.router_ip,
+        dhcp_enabled=dto.network.dhcp_enabled,
+        dhcp_start=dto.network.dhcp_start,
+        dhcp_end=dto.network.dhcp_end,
+        devices=tuple(mockup_network.Device(d.name, d.ip) for d in dto.network.devices),
+    )
+
+
+def _check_network(db: Session, dto: ManagedMockupInput, mockup: Mockup | None) -> None:
+    """Antes de tocar nada: la red es válida y, si cambia lo que aplica el gateway
+    actual de la maqueta, no hay una reserva en curso."""
+    chosen = db.get(Gateway, dto.gateway_id) if dto.gateway_id else None
+    net = _network(dto)
+    mockup_network.validate(net, chosen)
+    current = gateway_service.gateway_of_mockup(db, mockup) if mockup is not None else None
+    if current is not None and mockup_network.changes_gateway_config(mockup_network.of_mockup(mockup), net):
+        gateway_service.ensure_not_in_use(db, mockup.id)
+
+
+def _apply_network(db: Session, mockup: Mockup, dto: ManagedMockupInput) -> None:
+    db.flush()
+    mockup_network.apply(db, mockup, _network(dto), gateway_service.gateway_of_mockup(db, mockup))
 
 
 def _sync_children(db: Session, mockup: Mockup, dto: ManagedMockupInput) -> None:
@@ -309,6 +364,7 @@ def create_mockup(
     dto: ManagedMockupInput,
     teacher: User,
 ) -> ManagedMockupDetail:
+    _check_network(db, dto, None)
     template_id, template_name = _resolve_template(
         db, dto, teacher.training_center, None, None
     )
@@ -328,6 +384,8 @@ def create_mockup(
     db.flush()
 
     _sync_children(db, mockup, dto)
+    gateway_service.set_mockup_gateway(db, mockup, dto.gateway_id)
+    _apply_network(db, mockup, dto)
     db.commit()
     db.refresh(mockup)
     return _build_managed_detail(db, mockup)
@@ -340,6 +398,7 @@ def update_mockup(
     teacher: User,
 ) -> ManagedMockupDetail:
     mockup = _get_managed_or_403(db, mockup_id, teacher)
+    _check_network(db, dto, mockup)
 
     template_id, template_name = _resolve_template(
         db, dto, mockup.training_center, mockup.isard_template_id, mockup.isard_template_name
@@ -350,6 +409,8 @@ def update_mockup(
     mockup.is_published = dto.is_published
 
     _sync_children(db, mockup, dto)
+    gateway_service.set_mockup_gateway(db, mockup, dto.gateway_id)
+    _apply_network(db, mockup, dto)
     db.commit()
     db.refresh(mockup)
     return _build_managed_detail(db, mockup)

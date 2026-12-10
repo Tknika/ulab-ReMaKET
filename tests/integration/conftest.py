@@ -71,6 +71,9 @@ class Api:
     def patch(self, path: str, **kw) -> httpx.Response:
         return self._client.patch(path, **kw)
 
+    def put(self, path: str, **kw) -> httpx.Response:
+        return self._client.put(path, **kw)
+
     def delete(self, path: str, **kw) -> httpx.Response:
         return self._client.delete(path, **kw)
 

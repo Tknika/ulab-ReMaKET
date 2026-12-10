@@ -16,6 +16,12 @@ IsardVDI coincida con ella:
   el nombre de usuario) y le traspasa las plantillas.
 - **Bajas**: la cuenta se desactiva, nunca se borra, y sus plantillas pasan a
   la cuenta del worker para que las maquetas que las usan sigan funcionando.
+- **Gateways**: cada gateway tiene un grupo (``gateway:<id>``) con el que un
+  admin de IsardVDI comparte su Remote VPN. El único miembro del grupo, como
+  grupo secundario, es el usuario de la maqueta a la que está asignado el
+  gateway: así solo las máquinas de esa maqueta llegan a ella. Al reasignar el
+  gateway, cambia el miembro; IsardVDI aplica el permiso al arrancar cada
+  máquina, y ReMaKET no reasigna un gateway con una reserva en curso.
 - **Maquetas**: cada una tiene un usuario propio, cuyo nombre es el slug de la
   maqueta (el mismo de su URL en Remaket), sin contraseña conocida, a cuyo
   nombre se crean las máquinas de sus reservas. Así cada maqueta física puede
@@ -43,11 +49,12 @@ from app.integrations.isard import (
     IsardSettings,
     IsardUser,
 )
-from app.models import LinkedAccount, Mockup, PasswordOutbox, TrainingCenter, User
+from app.models import Gateway, LinkedAccount, Mockup, PasswordOutbox, TrainingCenter, User
 from app.models.enums import LinkedAccountStatus as Linked
 from app.models.enums import Role
 from app.queries import full_name
 from app.sealing import SealingError, unseal
+from app.services import gateway_vpn
 from app.services.linked_accounts import PROVIDER, eligible
 
 logger = logging.getLogger(__name__)
@@ -137,7 +144,7 @@ class Directory:
             username=username, name=name, email=email, role=role, group_id=group_id,
             password=password,
         )
-        self._remember(IsardUser(user_id, username, name, email, role, group_id, True))
+        self._remember(IsardUser(user_id, username, name, email, role, group_id, True, ()))
         return user_id
 
     def _update_user(self, user_id: str, **fields) -> None:
@@ -160,12 +167,15 @@ class Directory:
             .first()
         ):
             return True
+        if any(not gateway_vpn.isard_synced(g) for g in self._gateways()):
+            return True
         return False
 
     def run(self, *, full: bool) -> None:
         if full:
             self.reconcile_groups()
         self.reconcile_mockups(only_missing=not full)
+        self.reconcile_gateways(only_missing=not full)
         self.apply_passwords()
         if full:
             self.reconcile_people()
@@ -196,14 +206,28 @@ class Directory:
             wanted[center_gid(center.id)] = center.name
         for mockup in self.db.query(Mockup).all():
             wanted[mockup_gid(mockup.id)] = mockup.name
+        for gateway in self.db.query(Gateway).all():
+            wanted[gateway_vpn.isard_group_gid(gateway.id)] = gateway_vpn.isard_group_name(gateway)
         for gid, name in wanted.items():
             self._guard(f"grupo {gid}", self.group_for, gid, name)
-        # Grupos de centros o maquetas que ya no existen: se borran si están vacíos.
+        # Grupos de centros, maquetas o gateways que ya no existen: se borran si nadie
+        # los tiene como principal. A quien los tenga como secundario (el usuario de la
+        # maqueta de un gateway borrado) se le quitan antes, porque IsardVDI no lo hace
+        # al borrar el grupo y su usuario quedaría apuntando a un grupo inexistente.
         in_use = {u.group for u in self.users.values()}
         for gid, group in list(self.groups.items()):
-            if gid not in wanted and group.id not in in_use:
-                if self._guard(f"borrar grupo {gid}", self.client.delete_group, group.id):
-                    self.groups.pop(gid, None)
+            if gid in wanted or group.id in in_use:
+                continue
+            for user in list(self.users.values()):
+                if group.id in user.secondary_groups:
+                    self._guard(f"quitar {user.username} de {gid}", self._set_secondary, user, group.id, False)
+            if any(group.id in u.secondary_groups for u in self.users.values()):
+                continue  # no se ha podido quitar a alguien: se reintenta en otra vuelta
+            self._guard(f"borrar grupo {gid}", self._delete_group, gid, group.id)
+
+    def _delete_group(self, gid: str, group_id: str) -> None:
+        self.client.delete_group(group_id)
+        self.groups.pop(gid, None)
 
     # ── Usuarios de las maquetas ──────────────────────────────────────────
 
@@ -260,6 +284,49 @@ class Directory:
         if changes:
             self._update_user(user.id, **changes)
         return user.id
+
+    # ── Grupos de los gateways ────────────────────────────────────────────
+
+    def _gateways(self) -> list[Gateway]:
+        return self.db.query(Gateway).options(selectinload(Gateway.mockup)).all()
+
+    def reconcile_gateways(self, *, only_missing: bool) -> None:
+        for gateway in self._gateways():
+            if only_missing and gateway_vpn.isard_synced(gateway):
+                continue
+            self._guard(f"grupo del gateway {gateway.name}", self._sync_gateway, gateway)
+
+    def _set_secondary(self, user: IsardUser, group_id: str, member: bool) -> None:
+        if member:
+            self.client.add_secondary_group(user.id, group_id)
+            groups = (*user.secondary_groups, group_id)
+        else:
+            self.client.remove_secondary_group(user.id, group_id)
+            groups = tuple(g for g in user.secondary_groups if g != group_id)
+        self.users[user.id] = replace(user, secondary_groups=groups)
+
+    def _sync_gateway(self, gateway: Gateway) -> None:
+        group_id = self.group_for(
+            gateway_vpn.isard_group_gid(gateway.id), gateway_vpn.isard_group_name(gateway)
+        )
+        wanted = gateway_vpn.expected_member(gateway)
+        # Solo puede estar el usuario de la maqueta asignada: cualquier otro se quita.
+        for user in list(self.users.values()):
+            if group_id in user.secondary_groups and user.id != wanted:
+                self._set_secondary(user, group_id, member=False)
+        if wanted is not None:
+            user = self.users.get(wanted)
+            if user is None:
+                # El usuario de la maqueta aún no existe en IsardVDI: lo crea
+                # reconcile_mockups y se completa en otra vuelta.
+                logger.info("Gateway %s: el usuario de su maqueta aún no está en IsardVDI", gateway.name)
+                wanted = None
+            elif group_id not in user.secondary_groups:
+                self._set_secondary(user, group_id, member=True)
+        if (gateway.isard_group_id, gateway.isard_member_id) != (group_id, wanted):
+            gateway.isard_group_id = group_id
+            gateway.isard_member_id = wanted
+            self.db.commit()
 
     # ── Contraseñas en cola ───────────────────────────────────────────────
 

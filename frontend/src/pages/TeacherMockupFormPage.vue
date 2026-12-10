@@ -15,7 +15,7 @@
         </div>
       </div>
 
-      <div v-if="error" class="alert">{{ error }}</div>
+      <div v-if="error" ref="errorBox" class="alert" role="alert" tabindex="-1">{{ error }}</div>
       <div v-if="success" class="alert-success">{{ success }}</div>
 
       <LoadingSpinner v-if="fetchLoading" :size="32" />
@@ -74,6 +74,17 @@
         </div>
         <!-- VM settings -->
         <div class="panel stack" style="gap: 1rem; padding: 1.5rem">
+          <div class="field-row">
+            <label for="mockup-gateway" class="text-sm font-medium" style="color: var(--muted)">{{ t('gateways.mockup_gateway') }}</label>
+            <div class="flex items-center gap-3 flex-wrap">
+              <select id="mockup-gateway" v-model="gatewayId" class="field" style="max-width: 20rem">
+                <option :value="null">{{ t('gateways.no_gateway') }}</option>
+                <option v-for="g in assignableGateways" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+              <GatewayStatusBadge v-if="selectedGateway" :status="selectedGateway" />
+            </div>
+            <p class="text-xs" style="color: var(--muted)">{{ gatewayHelp }}</p>
+          </div>
           <div class="form-grid">
             <div class="stack" style="grid-column: 1 / -1">
               <TemplateSelect
@@ -89,6 +100,11 @@
               </label>
             </div>
           </div>
+        </div>
+
+        <!-- Red local de la maqueta (la aplica su gateway) -->
+        <div class="panel" style="padding: 1.5rem">
+          <MockupNetworkEditor v-model="network" :published-subnet="publishedSubnet" :statuses="deviceStatuses" />
         </div>
 
         <!-- Images -->
@@ -182,14 +198,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/composables/useLocale'
 import { getManagedMockup, createMockup, updateMockup } from '@/api/mockups'
-import type { IsardTemplate, Language } from '@/types'
+import { listCenterGateways } from '@/api/gateways'
+import type { CenterGateway, IsardTemplate, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import TemplateSelect from '@/components/TemplateSelect.vue'
+import GatewayStatusBadge from '@/components/GatewayStatusBadge.vue'
+import MockupNetworkEditor from '@/components/MockupNetworkEditor.vue'
 import FileUpload from '@/components/FileUpload.vue'
 import ResourceTranslationsEditor, {
   type ResourceTranslation,
@@ -211,6 +230,16 @@ const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 
+// El error se muestra arriba y el botón de guardar está al final de un formulario
+// largo: sin esto, quien guarda no lo ve y parece que no ha pasado nada.
+const errorBox = ref<HTMLElement | null>(null)
+watch(error, async (message) => {
+  if (!message) return
+  await nextTick()
+  errorBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  errorBox.value?.focus({ preventScroll: true })
+})
+
 type MockupTr = { language: Language; name: string; short_description: string; description: string }
 
 const emptyForm = () => ({
@@ -226,8 +255,44 @@ const emptyForm = () => ({
 })
 
 const form = ref(emptyForm())
+// Gateway que conecta la maqueta con IsardVDI: uno de los del centro que esté
+// libre (o el que ya tiene). Se guarda con el resto de la ficha.
+const centerGateways = ref<CenterGateway[]>([])
+const gatewayId = ref<string | null>(null)
+const assignableGateways = computed(() =>
+  centerGateways.value.filter((g) => !g.mockup_id || g.mockup_id === mockupId.value),
+)
+const selectedGateway = computed(() => centerGateways.value.find((g) => g.id === gatewayId.value) ?? null)
+// Red local: por defecto, la de fábrica de MikroTik.
+const defaultNetwork = () => ({
+  subnet: '192.168.88.0/24',
+  router_ip: '192.168.88.1',
+  dhcp_enabled: true,
+  dhcp_start: '192.168.88.100',
+  dhcp_end: '192.168.88.199',
+  devices: [] as { name: string; ip: string }[],
+})
+const network = ref(defaultNetwork())
+// La subred publicada es la del gateway guardado; si se elige otro, se verá al guardar.
+const savedGatewayId = ref<string | null>(null)
+const savedPublishedSubnet = ref<string | null>(null)
+const deviceStatuses = ref<Record<string, boolean | null>>({})
+const publishedSubnet = computed(() =>
+  gatewayId.value && gatewayId.value === savedGatewayId.value ? savedPublishedSubnet.value : null,
+)
+const gatewayHelp = computed(() => {
+  const g = selectedGateway.value
+  if (!g) {
+    return assignableGateways.value.length ? t('gateways.mockup_gateway_hint') : t('gateways.no_free_gateways')
+  }
+  if (g.connection !== 'ONLINE') return t('gateways.teacher_help.offline')
+  return g.tunnel === 'UP' ? t('gateways.teacher_help.ok') : t('gateways.teacher_help.tunnel')
+})
 
 onMounted(async () => {
+  listCenterGateways()
+    .then((list) => (centerGateways.value = list))
+    .catch(() => (centerGateways.value = []))
   if (!isEdit.value) {
     // New mockup: start with one translation in the user's language
     form.value.translations.push({ language: (currentLocale.value.toUpperCase() as Language), name: '', short_description: '', description: '' })
@@ -236,6 +301,18 @@ onMounted(async () => {
   fetchLoading.value = true
   try {
     const detail = await getManagedMockup(mockupId.value!)
+    gatewayId.value = detail.gateway?.id ?? null
+    savedGatewayId.value = gatewayId.value
+    savedPublishedSubnet.value = detail.network.published_subnet ?? null
+    deviceStatuses.value = Object.fromEntries(detail.network.devices.map((d) => [d.ip, d.reachable ?? null]))
+    network.value = {
+      subnet: detail.network.subnet,
+      router_ip: detail.network.router_ip,
+      dhcp_enabled: detail.network.dhcp_enabled,
+      dhcp_start: detail.network.dhcp_start,
+      dhcp_end: detail.network.dhcp_end,
+      devices: detail.network.devices.map((d) => ({ name: d.name, ip: d.ip })),
+    }
     form.value = {
       translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
       isard_template_id: detail.isard_template_id,
@@ -288,6 +365,15 @@ function buildPayload() {
       .filter((tr) => tr.name.trim())
       .map((tr) => ({ ...tr, name: tr.name.trim(), short_description: tr.short_description.trim(), description: tr.description.trim() })),
     isard_template_id: form.value.isard_template_id?.trim() || null,
+    gateway_id: gatewayId.value,
+    network: {
+      ...network.value,
+      subnet: network.value.subnet.trim(),
+      router_ip: network.value.router_ip.trim(),
+      devices: network.value.devices
+        .filter((d) => d.name.trim() || d.ip.trim())
+        .map((d) => ({ name: d.name.trim(), ip: d.ip.trim() })),
+    },
     is_published: form.value.is_published,
     images: form.value.images
       .filter((i) => i.url.trim().length > 0)

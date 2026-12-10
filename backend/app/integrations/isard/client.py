@@ -64,6 +64,7 @@ class IsardUser:
     role: str
     group: str
     active: bool
+    secondary_groups: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -268,6 +269,7 @@ class IsardClient:
                 role=u.get("role") or "",
                 group=u.get("group") or "",
                 active=bool(u.get("active", True)),
+                secondary_groups=tuple(u.get("secondary_groups") or ()),
             )
             for u in self._request("GET", "/admin/items/users").json()
         ]
@@ -294,6 +296,21 @@ class IsardClient:
         IsardVDI no permite cambiar el nombre de usuario (lo ignora).
         """
         self._request("PUT", f"/admin/item/user/{user_id}", json_body=fields)
+
+    def add_secondary_group(self, user_id: str, group_id: str) -> None:
+        """Añade un grupo secundario al usuario (el Manager puede, en su categoría)."""
+        self._request(
+            "PUT",
+            "/admin/item/user/secondary-groups/add",
+            json_body={"ids": [user_id], "secondary_groups": [group_id]},
+        )
+
+    def remove_secondary_group(self, user_id: str, group_id: str) -> None:
+        self._request(
+            "PUT",
+            "/admin/item/user/secondary-groups/delete",
+            json_body={"ids": [user_id], "secondary_groups": [group_id]},
+        )
 
     # ── Deployments ───────────────────────────────────────────────────────
 

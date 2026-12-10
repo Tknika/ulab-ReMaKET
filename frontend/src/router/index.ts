@@ -52,6 +52,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/TeacherReservationsPage.vue'),
         meta: { roles: ['TEACHER'] },
       },
+      {
+        path: 'teacher/gateways',
+        component: () => import('@/pages/TeacherGatewaysPage.vue'),
+        meta: { roles: ['TEACHER'] },
+      },
       // ADMIN
       {
         path: 'admin',
@@ -71,6 +76,11 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'admin/mockups',
         component: () => import('@/pages/admin/MockupsPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/gateways',
+        component: () => import('@/pages/admin/GatewaysPage.vue'),
         meta: { roles: ['ADMIN'] },
       },
       {

@@ -47,3 +47,8 @@ class UnsupportedMediaTypeError(DomainError):
 class StorageError(DomainError):
     status_code = 500
 
+
+class ServiceUnavailableError(DomainError):
+    """Falta configuración del servidor para atender la petición."""
+
+    status_code = 503

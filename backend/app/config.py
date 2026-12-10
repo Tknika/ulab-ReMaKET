@@ -43,6 +43,38 @@ class Settings(BaseSettings):
     # Server-to-server API key (para hooks de servidores externos)
     server_api_key: str = "change-me-in-production"
 
+    # Gateways de las maquetas (MikroTik)
+    # URL de la API tal como la ven los gateways (vacía: ``{web_url}/api``). En
+    # desarrollo con CHR en QEMU, p. ej. ``http://10.0.2.2:3003/api``.
+    gateway_api_url: str = ""
+    # Cada cuánto envía el gateway su estado; sin noticias en tres intervalos,
+    # se considera desconectado.
+    gateway_heartbeat_seconds: int = 60
+    # Validez del código de alta de un gateway.
+    gateway_enrollment_hours: int = 72
+    # Pool del que se asigna a cada gateway su subred publicada (la que ve
+    # IsardVDI). Debe quedar dentro de WG_MAIN_NET de IsardVDI y fuera de sus
+    # redes de usuarios, hipervisores y escritorios: así las VM reciben la ruta
+    # por DHCP sin tocar las plantillas.
+    gateway_published_pool: str = "10.3.0.0/16"
+    gateway_published_prefix: int = 24
+    # Redes de IsardVDI (WG_MAIN_NET): la red local de una maqueta no puede
+    # solaparse con ellas.
+    gateway_isard_network: str = "10.0.0.0/14"
+    # Avisos (gateway-monitor-worker): cada cuánto se revisan los gateways.
+    gateway_monitor_interval_seconds: int = 60
+    # Copias de la configuración: cada cuánto se pide el /export a cada gateway
+    # (solo se guarda si ha cambiado) y cuántas copias se conservan por gateway.
+    gateway_backup_minutes: int = 60
+    gateway_backup_keep: int = 30
+    # Redes (separadas por comas) desde las que se puede administrar un gateway
+    # por la red del centro (ether1). Vacío: solo desde la LAN de la maqueta,
+    # como la configuración de fábrica de MikroTik.
+    gateway_management_networks: str = ""
+    # Clave Fernet con la que la API cifra los secretos de los gateways (la
+    # configuración WireGuard de su Remote VPN). La genera `make env`.
+    gateway_secrets_key: str = ""
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

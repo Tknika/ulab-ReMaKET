@@ -73,6 +73,7 @@ Los mismos pasos se ejecutan en local con `make` (Linux, macOS o WSL):
 make setup   # entorno del backend (Python de .python-version) + dependencias del frontend + hooks de pre-commit
 make ci      # lint + tests + build + migraciones
 make up && make test-integration   # tests de integración contra el stack completo
+make chr && make test-chr   # de punta a punta con MikroTik virtuales (CHR); ver docs/GATEWAYS.md
 make contract   # regenera los tipos TypeScript de la API tras cambiar un esquema del backend
 make help    # lista de objetivos
 ```
@@ -93,6 +94,9 @@ Dependabot abre PRs de actualización de dependencias los días 1 y 15 de cada m
 
 1. [docs/APLICACION.md](docs/APLICACION.md)
 2. [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)
+3. [docs/GATEWAYS.md](docs/GATEWAYS.md): gateways (MikroTik) de las maquetas remotas (diseño)
+   - [docs/GUIA-GATEWAYS-APROVISIONAMIENTO.md](docs/GUIA-GATEWAYS-APROVISIONAMIENTO.md): preparar y atender un gateway (administración)
+   - [docs/GUIA-GATEWAYS-PROFESORADO.md](docs/GUIA-GATEWAYS-PROFESORADO.md): conectarlo, asignarlo y definir la red de la maqueta (profesorado)
 
 ## Comandos útiles
 

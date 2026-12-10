@@ -35,7 +35,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal, engine
@@ -47,6 +47,7 @@ from app.integrations.isard import (
     get_isard_settings,
 )
 from app.services import deployment_service, isard_directory, notifications
+from app.workers import common
 
 logger = logging.getLogger("remaket.isard_worker")
 
@@ -64,10 +65,7 @@ def _utcnow() -> datetime:
 
 
 def heartbeat() -> None:
-    try:
-        HEARTBEAT.touch()
-    except OSError:  # pragma: no cover - sin /tmp escribible no hay healthcheck
-        pass
+    common.touch(HEARTBEAT)
 
 
 class Worker:
@@ -185,42 +183,11 @@ class Worker:
 
 
 def acquire_leadership(db_engine: Engine, stop: threading.Event) -> Connection | None:
-    """Espera hasta ser el único worker activo. Devuelve la conexión que lo garantiza.
-
-    El bloqueo vive mientras la conexión siga abierta. En SQLite (tests) no
-    hay bloqueo.
-    """
-    if db_engine.dialect.name != "postgresql":
-        return None
-    waiting_logged = False
-    while not stop.is_set():
-        try:
-            conn = db_engine.connect()
-            if conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_KEY}).scalar():
-                conn.commit()
-                logger.info("Bloqueo de worker obtenido")
-                return conn
-            conn.close()
-            if not waiting_logged:
-                logger.warning("Hay otro worker activo; este queda en espera")
-                waiting_logged = True
-        except Exception:  # noqa: BLE001 - la base de datos puede no estar lista aún
-            logger.exception("No se pudo comprobar el bloqueo del worker")
-        heartbeat()
-        stop.wait(30)
-    return None
+    """Espera hasta ser el único worker de IsardVDI activo (ver ``common``)."""
+    return common.acquire_leadership(db_engine, stop, LOCK_KEY, heartbeat)
 
 
-def leadership_alive(conn: Connection | None) -> bool:
-    if conn is None:
-        return True
-    try:
-        conn.execute(text("SELECT 1"))
-        conn.commit()
-        return True
-    except Exception:  # noqa: BLE001
-        logger.error("Se perdió la conexión que mantiene el bloqueo del worker")
-        return False
+leadership_alive = common.leadership_alive
 
 
 def main() -> None:

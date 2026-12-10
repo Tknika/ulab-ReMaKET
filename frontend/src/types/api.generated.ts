@@ -137,6 +137,427 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gateways */
+        get: operations["list_gateways_gateways_get"];
+        put?: never;
+        /** Create Gateway */
+        post: operations["create_gateway_gateways_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Backup
+         * @description ``/export`` del gateway (copia de la configuración), cuando ReMaKET lo pide.
+         */
+        post: operations["send_backup_gateways_backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Center Gateways
+         * @description Gateways asignados al centro del profesor, con su estado y su maqueta.
+         */
+        get: operations["list_center_gateways_gateways_center_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/center/{gateway_id}/mockup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Center Gateway
+         * @description Asigna el gateway a una maqueta del centro (o lo deja libre con ``mockup_id`` nulo).
+         */
+        put: operations["assign_center_gateway_gateways_center__gateway_id__mockup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Config
+         * @description Configuración completa que debe aplicar el gateway que llama.
+         */
+        get: operations["get_config_gateways_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/config/applied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Config Applied
+         * @description El gateway confirma que ha aplicado una versión y que sigue hablando con ReMaKET.
+         */
+        post: operations["config_applied_gateways_config_applied_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/enroll/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Enroll
+         * @description Script de alta para el gateway (lo descarga y lo ejecuta con ``/import``).
+         */
+        get: operations["enroll_gateways_enroll__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat
+         * @description Estado que envía el agente del gateway; responde la configuración que debe tener.
+         */
+        post: operations["heartbeat_gateways_heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Log
+         * @description Últimas líneas del registro del gateway, cuando la administración las pide.
+         */
+        post: operations["send_log_gateways_log_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Gateway */
+        delete: operations["delete_gateway_gateways__gateway_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Gateway */
+        patch: operations["update_gateway_gateways__gateway_id__patch"];
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Action
+         * @description Pide una acción remota; el gateway la recibe en su siguiente heartbeat.
+         */
+        post: operations["request_action_gateways__gateway_id__action_post"];
+        /**
+         * Cancel Action
+         * @description Anula la acción que aún no ha recogido el gateway.
+         */
+        delete: operations["cancel_action_gateways__gateway_id__action_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/admin-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal Admin Password
+         * @description Contraseña del usuario admin del gateway. La consulta queda registrada.
+         */
+        post: operations["reveal_admin_password_gateways__gateway_id__admin_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/admin-password/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Admin Password
+         * @description Genera otra contraseña; el gateway la aplica con su siguiente configuración.
+         */
+        post: operations["rotate_admin_password_gateways__gateway_id__admin_password_rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description Copias de la configuración del gateway, la más reciente primero.
+         */
+        get: operations["list_backups_gateways__gateway_id__backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Backup */
+        get: operations["download_backup_gateways__gateway_id__backups__backup_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup Diff
+         * @description Cambios respecto a la copia anterior (vacío si es la primera).
+         */
+        get: operations["backup_diff_gateways__gateway_id__backups__backup_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/backups/{backup_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Backup
+         * @description Da por revisado un cambio manual (deja de destacarse en la lista).
+         */
+        post: operations["review_backup_gateways__gateway_id__backups__backup_id__reviewed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Enrollment
+         * @description Genera un código de alta nuevo (invalida el anterior si no se había usado).
+         */
+        post: operations["renew_enrollment_gateways__gateway_id__enrollment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/isard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Isard Setup
+         * @description Datos para crear la Remote VPN del gateway en IsardVDI y estado de la conexión.
+         */
+        get: operations["get_isard_setup_gateways__gateway_id__isard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/isard/vpn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Vpn Conf
+         * @description Guarda (cifrado) el .conf de la Remote VPN que ha creado un admin de IsardVDI.
+         */
+        put: operations["upload_vpn_conf_gateways__gateway_id__isard_vpn_put"];
+        post?: never;
+        /**
+         * Remove Vpn Conf
+         * @description Olvida el .conf (p. ej. si se ha borrado la Remote VPN en IsardVDI).
+         */
+        delete: operations["remove_vpn_conf_gateways__gateway_id__isard_vpn_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gateways/{gateway_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Log
+         * @description Últimas líneas del registro que envió el gateway (se piden con ``send-log``).
+         */
+        get: operations["get_log_gateways__gateway_id__log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1010,6 +1431,36 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * CenterGatewayResponse
+         * @description Gateway del centro, con la maqueta a la que lo ha asignado el profesorado.
+         */
+        CenterGatewayResponse: {
+            connection: components["schemas"]["GatewayConnection"];
+            /**
+             * Devices Total
+             * @default 0
+             */
+            devices_total: number;
+            /**
+             * Devices Up
+             * @default 0
+             */
+            devices_up: number;
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Mockup Id */
+            mockup_id: string | null;
+            /** Mockup Name */
+            mockup_name: string | null;
+            /** Name */
+            name: string;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -1104,6 +1555,19 @@ export interface components {
             /** Website Url */
             website_url?: string | null;
         };
+        /**
+         * DeviceCheck
+         * @description Resultado del ping del gateway a un equipo de la maqueta.
+         */
+        DeviceCheck: {
+            /** Ip */
+            ip: string;
+            /**
+             * Up
+             * @default false
+             */
+            up?: boolean;
+        };
         /** DocumentInput */
         DocumentInput: {
             /** Translations */
@@ -1147,6 +1611,387 @@ export interface components {
         ForgotPasswordRequest: {
             /** Email */
             email: string;
+        };
+        /**
+         * GatewayAction
+         * @description Acciones remotas: viajan en la respuesta del heartbeat (el gateway no expone nada).
+         * @enum {string}
+         */
+        GatewayAction: "reboot" | "retry-config" | "send-log" | "backup";
+        /** GatewayActionInput */
+        GatewayActionInput: {
+            action: components["schemas"]["GatewayAction"];
+        };
+        /**
+         * GatewayAdminPassword
+         * @description Credenciales de administración del gateway (la consulta queda registrada).
+         */
+        GatewayAdminPassword: {
+            /** Applied */
+            applied: boolean;
+            /** Password */
+            password: string;
+            /** Previous Password */
+            previous_password: string | null;
+            /** Set At */
+            set_at: string | null;
+            /** Username */
+            username: string;
+        };
+        /**
+         * GatewayAssignment
+         * @description Maqueta del centro a la que se asigna el gateway (nula: sin asignar).
+         */
+        GatewayAssignment: {
+            /** Mockup Id */
+            mockup_id?: string | null;
+        };
+        /**
+         * GatewayBackupReport
+         * @description ``/export`` que envía el gateway cuando se le pide (``backup``).
+         */
+        GatewayBackupReport: {
+            /** Export */
+            export: string;
+        };
+        /**
+         * GatewayBackupResponse
+         * @description Copia de la configuración de un gateway (el contenido se descarga aparte).
+         */
+        GatewayBackupResponse: {
+            /** Changed Sections */
+            changed_sections: string[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Manual Change */
+            manual_change: boolean;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            /** Routeros Version */
+            routeros_version: string | null;
+            /** Size */
+            size: number;
+        };
+        /**
+         * GatewayConfigApplied
+         * @description El gateway confirma que ha aplicado una versión de su configuración.
+         */
+        GatewayConfigApplied: {
+            /** Config */
+            config: string;
+        };
+        /**
+         * GatewayConfigState
+         * @description Configuración del gateway respecto a la que pide ReMaKET.
+         * @enum {string}
+         */
+        GatewayConfigState: "APPLIED" | "PENDING" | "FAILED" | "UNAVAILABLE";
+        /**
+         * GatewayConnection
+         * @description Conexión del gateway con ReMaKET, según sus heartbeats.
+         * @enum {string}
+         */
+        GatewayConnection: "PENDING" | "ONLINE" | "OFFLINE";
+        /**
+         * GatewayEnrollmentResponse
+         * @description Código de alta recién generado. Solo se muestra una vez.
+         */
+        GatewayEnrollmentResponse: {
+            /** Command */
+            command: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            gateway: components["schemas"]["GatewayResponse"];
+        };
+        /**
+         * GatewayHeartbeat
+         * @description Estado que envía el agente del gateway (claves con guiones, al estilo RouterOS).
+         */
+        GatewayHeartbeat: {
+            /** Agent-Version */
+            "agent-version"?: number | null;
+            /**
+             * Config
+             * @default
+             */
+            config?: string;
+            /**
+             * Config-Error
+             * @default
+             */
+            "config-error"?: string;
+            /** Cpu-Load */
+            "cpu-load"?: number | null;
+            /** Devices */
+            devices?: components["schemas"]["DeviceCheck"][];
+            /** Free-Memory */
+            "free-memory"?: number | null;
+            /**
+             * Model
+             * @default
+             */
+            model?: string;
+            /**
+             * Serial
+             * @default
+             */
+            serial?: string;
+            /** Uptime */
+            uptime?: number | null;
+            /**
+             * Version
+             * @default
+             */
+            version?: string;
+            /**
+             * Wan-Address
+             * @default
+             */
+            "wan-address"?: string;
+            /** Wireguard */
+            wireguard?: components["schemas"]["WireguardPeerReport"][];
+        };
+        /** GatewayHeartbeatResponse */
+        GatewayHeartbeatResponse: {
+            action: components["schemas"]["GatewayAction"] | null;
+            /** Config */
+            config: string | null;
+            /**
+             * Devices
+             * @default []
+             */
+            devices: string[];
+            /** Interval */
+            interval: number;
+        };
+        /**
+         * GatewayInput
+         * @description Lo que decide la administración: nombre, centro (la maqueta, el centro) e intervalo.
+         */
+        GatewayInput: {
+            /** Heartbeat Interval */
+            heartbeat_interval?: (30 | 60 | 120 | 300) | null;
+            /** Name */
+            name: string;
+            /** Training Center Id */
+            training_center_id?: string | null;
+        };
+        /**
+         * GatewayIsardSetup
+         * @description Lo que tiene que hacer un admin de IsardVDI para conectar el gateway, y su estado.
+         */
+        GatewayIsardSetup: {
+            /** Gateway Id */
+            gateway_id: string;
+            /** Gateway Name */
+            gateway_name: string;
+            /** Isard Group Name */
+            isard_group_name: string;
+            /** Isard Group Ready */
+            isard_group_ready: boolean;
+            /** Isard Synced */
+            isard_synced: boolean;
+            /** Published Subnet */
+            published_subnet: string;
+            /** Vpn Address */
+            vpn_address: string | null;
+            /** Vpn Configured */
+            vpn_configured: boolean;
+            /** Vpn Configured At */
+            vpn_configured_at: string | null;
+            /** Vpn Endpoint */
+            vpn_endpoint: string | null;
+            /** Vpn Name */
+            vpn_name: string;
+        };
+        /**
+         * GatewayLog
+         * @description Últimas líneas del registro del gateway (las envía cuando se le pide).
+         */
+        GatewayLog: {
+            /** Lines */
+            lines: components["schemas"]["GatewayLogLine"][];
+            /** Received At */
+            received_at: string | null;
+        };
+        /** GatewayLogLine */
+        GatewayLogLine: {
+            /**
+             * Message
+             * @default
+             */
+            message?: string;
+            /**
+             * Time
+             * @default
+             */
+            time?: string;
+            /** Topics */
+            topics?: string[];
+        };
+        /**
+         * GatewayLogReport
+         * @description Registro que envía el gateway cuando se le pide (``send-log``).
+         */
+        GatewayLogReport: {
+            /** Lines */
+            lines?: components["schemas"]["GatewayLogLine"][];
+        };
+        /**
+         * GatewayResponse
+         * @description Todos los datos de un gateway, para la administración.
+         */
+        GatewayResponse: {
+            /** Admin Password Custodied */
+            admin_password_custodied: boolean;
+            /** Admin Password Revealed At */
+            admin_password_revealed_at: string | null;
+            /** Admin Password Revealed By */
+            admin_password_revealed_by: string | null;
+            /** Admin Password Set At */
+            admin_password_set_at: string | null;
+            /** Agent Outdated */
+            agent_outdated: boolean;
+            /** Agent Version */
+            agent_version: number | null;
+            /** Backup Checked At */
+            backup_checked_at: string | null;
+            /** Config Applied At */
+            config_applied_at: string | null;
+            /** Config Error */
+            config_error: string | null;
+            config_state: components["schemas"]["GatewayConfigState"];
+            connection: components["schemas"]["GatewayConnection"];
+            /** Cpu Load */
+            cpu_load: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Devices Total
+             * @default 0
+             */
+            devices_total: number;
+            /**
+             * Devices Up
+             * @default 0
+             */
+            devices_up: number;
+            /** Enrolled At */
+            enrolled_at: string | null;
+            /** Enrollment Expires At */
+            enrollment_expires_at: string | null;
+            /** Free Memory */
+            free_memory: number | null;
+            /** Heartbeat Interval */
+            heartbeat_interval: (30 | 60 | 120 | 300) | null;
+            /** Heartbeat Interval Default */
+            heartbeat_interval_default: number;
+            /** Id */
+            id: string;
+            /** Isard Synced */
+            isard_synced: boolean;
+            /** Lan Interface */
+            lan_interface: string;
+            last_action: components["schemas"]["GatewayAction"] | null;
+            /** Last Action At */
+            last_action_at: string | null;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Local Subnet */
+            local_subnet: string;
+            /** Log Received At */
+            log_received_at: string | null;
+            /** Manual Change At */
+            manual_change_at: string | null;
+            /** Mockup Id */
+            mockup_id: string | null;
+            /** Mockup Name */
+            mockup_name: string | null;
+            /** Model */
+            model: string | null;
+            /** Name */
+            name: string;
+            pending_action: components["schemas"]["GatewayAction"] | null;
+            /** Pending Action At */
+            pending_action_at: string | null;
+            /** Pending Action By */
+            pending_action_by: string | null;
+            /** Published Subnet */
+            published_subnet: string | null;
+            /** Router Ip */
+            router_ip: string;
+            /** Routeros Version */
+            routeros_version: string | null;
+            /** Serial */
+            serial: string | null;
+            /** Training Center Id */
+            training_center_id: string | null;
+            /** Training Center Name */
+            training_center_name: string | null;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+            /** Tunnel Peers */
+            tunnel_peers: number | null;
+            /** Uptime Seconds */
+            uptime_seconds: number | null;
+            /** Vpn Configured */
+            vpn_configured: boolean;
+            /** Wan Address */
+            wan_address: string | null;
+        };
+        /**
+         * GatewayStatusResponse
+         * @description Estado de un gateway, para el profesorado de su centro.
+         */
+        GatewayStatusResponse: {
+            connection: components["schemas"]["GatewayConnection"];
+            /**
+             * Devices Total
+             * @default 0
+             */
+            devices_total: number;
+            /**
+             * Devices Up
+             * @default 0
+             */
+            devices_up: number;
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Name */
+            name: string;
+            tunnel: components["schemas"]["GatewayTunnel"];
+            /** Tunnel Handshake At */
+            tunnel_handshake_at: string | null;
+        };
+        /**
+         * GatewayTunnel
+         * @description Túnel WireGuard del gateway hacia IsardVDI.
+         * @enum {string}
+         */
+        GatewayTunnel: "NOT_CONFIGURED" | "UP" | "DOWN" | "UNKNOWN";
+        /**
+         * GatewayVpnConfInput
+         * @description El .conf que descarga IsardVDI para la Remote VPN del gateway.
+         */
+        GatewayVpnConfInput: {
+            /** Conf */
+            conf: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1278,6 +2123,7 @@ export interface components {
             created_at: string;
             /** Examples */
             examples: components["schemas"]["DocumentItemResponse"][];
+            gateway: components["schemas"]["GatewayStatusResponse"] | null;
             /** Id */
             id: string;
             /** Images */
@@ -1290,6 +2136,7 @@ export interface components {
             isard_template_name: string | null;
             /** Materials */
             materials: components["schemas"]["PublicMaterialResponse"][];
+            network: components["schemas"]["MockupNetworkResponse"];
             /** Practices */
             practices: components["schemas"]["DocumentItemResponse"][];
             /** Slug */
@@ -1310,6 +2157,8 @@ export interface components {
              * @default []
              */
             examples?: components["schemas"]["DocumentInput"][];
+            /** Gateway Id */
+            gateway_id?: string | null;
             /**
              * Images
              * @default []
@@ -1327,6 +2176,7 @@ export interface components {
              * @default []
              */
             materials?: components["schemas"]["MaterialInput"][];
+            network?: components["schemas"]["MockupNetworkInput"];
             /**
              * Practices
              * @default []
@@ -1347,6 +2197,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            gateway: components["schemas"]["GatewayStatusResponse"] | null;
             /** Id */
             id: string;
             /** Image Url */
@@ -1465,6 +2316,24 @@ export interface components {
          * @enum {string}
          */
         MaterialType: "PDF" | "URL" | "VIDEO";
+        /** MockupDeviceInput */
+        MockupDeviceInput: {
+            /** Ip */
+            ip: string;
+            /** Name */
+            name: string;
+        };
+        /** MockupDeviceResponse */
+        MockupDeviceResponse: {
+            /** Ip */
+            ip: string;
+            /** Name */
+            name: string;
+            /** Published Ip */
+            published_ip: string | null;
+            /** Reachable */
+            reachable: boolean | null;
+        };
         /** MockupImageInput */
         MockupImageInput: {
             /** Alt Text */
@@ -1487,6 +2356,56 @@ export interface components {
             position: number;
             /** Url */
             url: string;
+        };
+        /**
+         * MockupNetworkInput
+         * @description Red local de la maqueta, que aplica su gateway (por defecto, la de fábrica).
+         */
+        MockupNetworkInput: {
+            /** Devices */
+            devices?: components["schemas"]["MockupDeviceInput"][];
+            /**
+             * Dhcp Enabled
+             * @default true
+             */
+            dhcp_enabled?: boolean;
+            /**
+             * Dhcp End
+             * @default 192.168.88.199
+             */
+            dhcp_end?: string;
+            /**
+             * Dhcp Start
+             * @default 192.168.88.100
+             */
+            dhcp_start?: string;
+            /**
+             * Router Ip
+             * @default 192.168.88.1
+             */
+            router_ip?: string;
+            /**
+             * Subnet
+             * @default 192.168.88.0/24
+             */
+            subnet?: string;
+        };
+        /** MockupNetworkResponse */
+        MockupNetworkResponse: {
+            /** Devices */
+            devices: components["schemas"]["MockupDeviceResponse"][];
+            /** Dhcp Enabled */
+            dhcp_enabled: boolean;
+            /** Dhcp End */
+            dhcp_end: string;
+            /** Dhcp Start */
+            dhcp_start: string;
+            /** Published Subnet */
+            published_subnet: string | null;
+            /** Router Ip */
+            router_ip: string;
+            /** Subnet */
+            subnet: string;
         };
         /** MockupTranslationInput */
         MockupTranslationInput: {
@@ -1612,6 +2531,18 @@ export interface components {
             /** Training Center Name */
             training_center_name: string;
         };
+        /**
+         * ReservationDeviceInfo
+         * @description Equipo de la maqueta y su dirección desde la máquina de la reserva.
+         */
+        ReservationDeviceInfo: {
+            /** Address */
+            address: string;
+            /** Name */
+            name: string;
+            /** Reachable */
+            reachable: boolean | null;
+        };
         /** ReservationListItem */
         ReservationListItem: {
             /** Cancellation Reason */
@@ -1630,6 +2561,11 @@ export interface components {
         };
         /** ReservationMockupInfo */
         ReservationMockupInfo: {
+            /**
+             * Devices
+             * @default []
+             */
+            devices: components["schemas"]["ReservationDeviceInfo"][];
             /** Id */
             id: string;
             /** Image Url */
@@ -1791,6 +2727,16 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WireguardPeerReport */
+        WireguardPeerReport: {
+            /**
+             * Interface
+             * @default
+             */
+            interface?: string;
+            /** Last-Handshake */
+            "last-handshake"?: number | null;
         };
     };
     responses: never;
@@ -1996,6 +2942,788 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_gateways_gateways_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"][];
+                };
+            };
+        };
+    };
+    create_gateway_gateways_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayEnrollmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_backup_gateways_backup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayBackupReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_center_gateways_gateways_center_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CenterGatewayResponse"][];
+                };
+            };
+        };
+    };
+    assign_center_gateway_gateways_center__gateway_id__mockup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayAssignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CenterGatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_config_gateways_config_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Script de RouterOS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    config_applied_gateways_config_applied_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayConfigApplied"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enroll_gateways_enroll__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Script de RouterOS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    heartbeat_gateways_heartbeat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayHeartbeatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_log_gateways_log_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayLogReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_gateway_gateways__gateway_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_gateway_gateways__gateway_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_action_gateways__gateway_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayActionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_action_gateways__gateway_id__action_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reveal_admin_password_gateways__gateway_id__admin_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayAdminPassword"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_admin_password_gateways__gateway_id__admin_password_rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_gateways__gateway_id__backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayBackupResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_backup_gateways__gateway_id__backups__backup_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export de RouterOS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_diff_gateways__gateway_id__backups__backup_id__diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Diff unificado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_backup_gateways__gateway_id__backups__backup_id__reviewed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayBackupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_enrollment_gateways__gateway_id__enrollment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayEnrollmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_isard_setup_gateways__gateway_id__isard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_vpn_conf_gateways__gateway_id__isard_vpn_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayVpnConfInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_vpn_conf_gateways__gateway_id__isard_vpn_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayIsardSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_log_gateways__gateway_id__log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayLog"];
                 };
             };
             /** @description Validation Error */

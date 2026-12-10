@@ -13,11 +13,22 @@ class CreateReservationRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class ReservationDeviceInfo(BaseModel):
+    """Equipo de la maqueta y su dirección desde la máquina de la reserva."""
+
+    name: str
+    address: str
+    # ¿Responde al ping del gateway? (nulo: sin datos recientes).
+    reachable: bool | None = None
+
+
 class ReservationMockupInfo(BaseModel):
     id: str
     slug: str
     name: str
     image_url: str | None
+    # Equipos de la maqueta (vacío si no tiene gateway con subred publicada).
+    devices: list[ReservationDeviceInfo] = []
 
     model_config = ConfigDict(from_attributes=True)
 

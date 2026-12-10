@@ -11,6 +11,7 @@ from app.models.training_center import TrainingCenter
 from app.models.user import User
 from app.models.mockup import (
     Mockup,
+    MockupDevice,
     MockupImage,
     MockupResource,
     MockupResourceTranslation,
@@ -21,6 +22,7 @@ from app.models.reservation import Reservation
 from app.models.vm_deployment import VmDeployment
 from app.models.isard_template import IsardCatalogTemplate
 from app.models.linked_account import LinkedAccount, PasswordOutbox
+from app.models.gateway import Gateway, GatewayBackup
 
 __all__ = [
     "Role",
@@ -32,6 +34,7 @@ __all__ = [
     "TrainingCenter",
     "User",
     "Mockup",
+    "MockupDevice",
     "MockupImage",
     "MockupTranslation",
     "MockupResource",
@@ -44,4 +47,6 @@ __all__ = [
     "LinkedAccount",
     "PasswordOutbox",
     "LinkedAccountStatus",
+    "Gateway",
+    "GatewayBackup",
 ]

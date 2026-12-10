@@ -7,7 +7,7 @@ Proyecto con separación backend / frontend:
 - `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM, Alembic
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
-Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`) y `web` (Nginx).
+Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`), `gateway-monitor-worker` (avisos de los gateways de las maquetas, `python -m app.workers.gateway_monitor`) y `web` (Nginx).
 No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona y best-effort desde `app/services/notifications.py`.
 
 ## Code Style
@@ -33,6 +33,7 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 - Enlace de acceso a la VM: lo obtiene el worker cuando se abre el acceso del alumno y solo se entrega por dos vías: el correo (vía `app/services/notifications.py`) y el botón de la reserva en ReMaKET, que solo ven el alumno de la reserva y el profesorado del centro de la maqueta. Se guarda en `vm_deployments.access_url` solo mientras dura el acceso y se borra al cortarlo (a partir de ahí tampoco funcionaría: la máquina se oculta y se elimina).
 - Workers: uno por integración o tarea, en `app/workers/<nombre>.py` y con servicio `<nombre>-worker`; se nombran por el sistema con el que hablan o por lo que hacen, y cada uno carga solo sus credenciales.
 - IsardVDI: solo `isard-worker` habla con IsardVDI y solo él carga sus credenciales (`isard.env`). La API nunca construye un `IsardClient`: lee lo que el worker deja en la base de datos (p. ej. `isard_templates`, `linked_accounts`). El worker es Manager de la categoría de ReMaKET y mantiene sus grupos y cuentas (`app/services/isard_directory.py`); ReMaKET es la fuente de verdad.
+- Gateways de las maquetas (MikroTik): el gateway llama a la API (`/gateways/*`, autenticado con su secreto) y ReMaKET nunca entra en él: sin túnel de gestión ni credenciales para conectarse a los gateways. Los scripts de RouterOS se generan en `app/integrations/routeros/`; diseño y decisiones en `docs/GATEWAYS.md`.
 - Contraseñas: nunca se guardan en claro. Para sincronizarlas con IsardVDI, la API las cifra con la clave pública del worker (`app/sealing.py`, `linked_accounts.queue_password`) en los puntos donde las ve en claro; un flujo nuevo que fije contraseñas debe hacer lo mismo.
 - CORS configurado con `allow_origins=[settings.web_url]`; nunca `"*"` en producción.
 - Priorizar cambios pequeños, coherentes con el dominio y listos para Docker Compose.
@@ -76,6 +77,7 @@ make check-contract   # los tipos TS del frontend coinciden con el OpenAPI del b
 make ci               # todo lo anterior
 make up && make smoke # lo que hace el job `stack`: stack completo + prueba de humo…
 make test-integration # …y tests de integración contra ese stack
+make chr && make test-chr  # lo que hace el job `chr`: de punta a punta con MikroTik virtuales (ver docs/GATEWAYS.md)
 ```
 
 Reglas:

@@ -32,6 +32,7 @@ from app.mail.transport import (
 from app.services.email_translations import (
     get_cancellation_to_student,
     get_cancellation_to_teachers,
+    get_gateway_alert,
     get_password_reset,
     get_reservation_confirmation,
     get_teacher_new_reservation,
@@ -326,3 +327,50 @@ def send_isard_status_email(
         ]
     )
     send_email(to, s[f"subject_{state}"], html_page(content))
+
+
+def send_gateway_alert_email(
+    to: str,
+    name: str,
+    kind: str,
+    gateway_name: str,
+    mockup_name: str | None,
+    since: datetime | None,
+    url: str,
+    detail: str | None = None,
+    advice: bool = False,
+    locale: str = "ES",
+) -> None:
+    """Aviso de un gateway: ``kind`` en offline, online, tunnel_down, tunnel_up, config_failed, manual_change.
+
+    ``advice`` añade qué comprobar (para el profesorado); ``detail``, el dato
+    técnico (para la administración).
+    """
+    s = get_gateway_alert(locale)
+    good = kind in ("online", "tunnel_up")
+    values = {
+        "name": escape(name),
+        "gateway_name": escape(gateway_name),
+        "mockup_name": escape(mockup_name or gateway_name),
+        "since": format_madrid(since, locale) if since else "—",
+    }
+    rows = [row(s["gateway_label"], escape(gateway_name))]
+    if mockup_name:
+        rows.append(row(s["mockup_label"], escape(mockup_name)))
+    if since:
+        rows.append(row(s["since_label"], format_madrid(since, locale)))
+    if detail:
+        rows.append(row(s["detail_label"], escape(detail)))
+    check = s.get(f"check_{kind}") if advice else None
+    content = "\n".join(
+        [
+            heading(s[f"heading_{kind}"], color=COLOR_SUCCESS if good else COLOR_DANGER),
+            f"      <p>{s['hello'].format(**values)}</p>",
+            f"      <p>{s[f'body_{kind}'].format(**values)}</p>",
+            table(*rows),
+            note(check) if check else "",
+            button(url, s["open"]),
+        ]
+    )
+    send_email(to, s[f"subject_{kind}"].format(**{**values, "mockup_name": mockup_name or gateway_name}),
+               html_page(content))

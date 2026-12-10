@@ -7,6 +7,7 @@
 #   GARAGE_RPC_SECRET                               64 hex (Garage no arranca con otro formato)
 #   S3_ACCESS_KEY                                   "GK" + 24 hex (formato de Garage)
 #   S3_SECRET_KEY                                   64 hex
+#   GATEWAY_SECRETS_KEY                             clave Fernet (32 bytes en base64url)
 #   ISARD_PASSWORD_PUBLIC_KEY / ..._PRIVATE_KEY     par RSA 3072 (PEM en base64): la
 #                                                   pública en .env, la privada en isard.env
 #
@@ -46,6 +47,7 @@ tr -d '\r' < .env.example | sed \
   -e "s|^GARAGE_ADMIN_TOKEN=.*|GARAGE_ADMIN_TOKEN=$(hex 32)|" \
   -e "s|^S3_ACCESS_KEY=.*|S3_ACCESS_KEY=GK$(hex 12)|" \
   -e "s|^S3_SECRET_KEY=.*|S3_SECRET_KEY=$(hex 32)|" \
+  -e "s|^GATEWAY_SECRETS_KEY=.*|GATEWAY_SECRETS_KEY=$(openssl rand -base64 32 | tr '+/' '-_')|" \
   -e "s|^ISARD_PASSWORD_PUBLIC_KEY=.*|ISARD_PASSWORD_PUBLIC_KEY=${public_key}|" \
   > .env
 chmod 600 .env

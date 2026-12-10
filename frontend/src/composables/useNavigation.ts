@@ -78,6 +78,15 @@ export const NAV_ENTRIES: NavEntry[] = [
     },
   },
   {
+    path: 'teacher/gateways',
+    roles: ['TEACHER'],
+    navLabel: 'nav.teacher_gateways',
+    card: {
+      title: 'dashboard.center_gateways',
+      description: 'dashboard.center_gateways_desc',
+    },
+  },
+  {
     path: 'students',
     roles: ['TEACHER'],
     navLabel: 'nav.students',
@@ -108,6 +117,11 @@ export const NAV_ENTRIES: NavEntry[] = [
     path: 'admin/mockups',
     roles: ['ADMIN'],
     navLabel: 'nav.mockups_admin',
+  },
+  {
+    path: 'admin/gateways',
+    roles: ['ADMIN'],
+    navLabel: 'nav.gateways',
   },
   {
     path: 'admin/statistics',
