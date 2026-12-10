@@ -61,7 +61,9 @@ make up     # storage-init + migrate + seed se ejecutan solos
 make smoke  # prueba de humo a través de nginx
 ```
 
-`docker-compose.yml` es el stack de producción (incluye los servicios de un solo uso `storage-init` y `migrate`). `compose.dev.yml` añade Mailpit (SMTP falso, UI en :8025) y `seed`; se usa con `make up` bajo el proyecto `remaket-dev` y nunca en producción. Un servicio nuevo que use la imagen del backend (p. ej. un worker nuevo) debe reutilizar el ancla `x-backend` y depender de `migrate` con `condition: service_completed_successfully`.
+`docker-compose.yml` es el stack de producción (incluye los servicios de un solo uso `storage-init` y `migrate`). `compose.dev.yml` añade Mailpit (SMTP falso, UI en :8025) y `seed`; se usa con `make up` bajo el proyecto `remaket-dev` y nunca en producción. `compose.staging.yml` añade solo Mailpit para un servidor público de pruebas (lo activa el playbook con `remaket_environment: staging`). Un servicio nuevo que use la imagen del backend (p. ej. un worker nuevo) debe reutilizar el ancla `x-backend` y depender de `migrate` con `condition: service_completed_successfully`.
+
+Despliegue en servidores: playbook de Ansible en `deploy/ansible/` (instalación y actualizaciones con copia y vuelta atrás; ver su README). Asume una máquina ya creada y accesible por SSH. Cualquier paso manual nuevo del despliegue debe acabar en el playbook; una variable o secreto nuevo basta con añadirlo a `.env.example` (y, si es un secreto, a `secret_for` de `scripts/init-env.sh`): el playbook lo añade al `.env` de los servidores existentes.
 
 ## Calidad y CI
 
@@ -69,7 +71,7 @@ make smoke  # prueba de humo a través de nginx
 
 ```bash
 make setup            # backend/.venv con el Python de .python-version + npm ci + hooks de pre-commit
-make lint             # ruff (backend) + vue-tsc (frontend)
+make lint             # ruff (backend) + vue-tsc (frontend) + ansible-lint (deploy/ansible)
 make test             # pytest (SQLite) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
 make build-frontend   # vite build

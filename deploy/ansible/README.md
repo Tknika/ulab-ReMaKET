@@ -1,0 +1,113 @@
+# Despliegue con Ansible
+
+Instala y actualiza ReMaKET en un servidor **ya creado y accesible por SSH** (la máquina, su IP y el registro DNS se preparan aparte).
+
+## Distribuciones soportadas
+
+Ubuntu 24.04 LTS, Ubuntu 26.04 LTS y Debian 13, en x86-64. Las tres están probadas en servidores reales (Hetzner Cloud) con la misma batería:
+
+1. Instalación desde cero, incluido el certificado de Let's Encrypt.
+2. Segunda ejecución sin ningún cambio.
+3. Actualización de la aplicación a una versión nueva.
+4. Actualización fallida a propósito: vuelta atrás con la base de datos restaurada.
+
+En Ubuntu 26.04 además se ha probado la migración de un servidor con el Docker de la distribución al oficial, conservando los datos, y el flujo completo con IsardVDI.
+
+Docker viene del repositorio oficial, así que la versión de Docker y compose es la misma en las tres. En cualquier otra distribución el playbook se detiene al empezar; `-e base_allow_unsupported_os=true` lo fuerza, bajo tu responsabilidad. ARM no está probado.
+
+## Qué hace
+
+| Rol | Qué deja en el servidor |
+|---|---|
+| `base` | Paquetes básicos, actualizaciones de seguridad automáticas, zona horaria, swap (`base_swap_mb`, 4 GB por defecto) y firewall `ufw` con solo SSH, 80 y 443 abiertos. |
+| `docker` | Docker Engine y el plugin de compose del [repositorio oficial de Docker](https://docs.docker.com/engine/install/): la misma versión en todas las distribuciones. Si el servidor tenía el Docker de la distribución, lo sustituye conservando imágenes, contenedores y volúmenes. |
+| `proxy` | Nginx del host como proxy inverso hacia `127.0.0.1:3003` y certificado de Let's Encrypt (reto HTTP, renovación automática con `certbot.timer`). |
+| `remaket` | `git clone` del repositorio en `/opt/remaket`, `.env` e `isard.env` (secretos generados en el servidor con `scripts/init-env.sh`), `docker compose up --wait` y comprobación de `/api/health`. |
+
+Requisitos:
+
+- En tu equipo: Ansible (`ansible-core` 2.17 o superior).
+- En el servidor: acceso SSH como `root` o con `sudo`, y el registro DNS de `remaket_domain` apuntando ya a su IP (Let's Encrypt lo comprueba). Si usas el proxy de Cloudflare, desactívalo (nube gris) al menos para la primera ejecución.
+
+## Inventario
+
+`inventory.yml` no se versiona: cada despliegue tiene el suyo. Parte de [`inventory.example.yml`](inventory.example.yml). Las variables principales:
+
+| Variable | Para qué |
+|---|---|
+| `remaket_domain` | Dominio público. Da `WEB_URL` y el certificado. |
+| `remaket_version` | Tag, rama o commit que se despliega. En producción, un tag de release. |
+| `remaket_environment` | `production` o `staging`. Staging añade [`compose.staging.yml`](../../compose.staging.yml) (Mailpit en `https://<dominio>/mail/`) y carga los datos demo con contraseñas aleatorias. |
+| `remaket_env` | Valores de `.env` (ver `.env.example`): SMTP, `ISARD_LOGIN_URL`, `ISARD_MAX_CONCURRENT_VMS`… |
+| `remaket_isard_env` | Valores de `isard.env` (ver `isard.env.example`): conexión del worker con IsardVDI. |
+| `remaket_repo_url` | Por defecto, el repositorio de GitHub por HTTPS. |
+| `proxy_letsencrypt_email` | Email para los avisos de Let's Encrypt (opcional). |
+
+El resto de variables, con sus valores por defecto, están en `roles/*/defaults/main.yml`.
+
+Los secretos que genera el servidor (JWT, Garage, `GATEWAY_SECRETS_KEY`, par de claves de las contraseñas de IsardVDI, Mailpit y usuarios demo en staging) se crean una sola vez, se quedan en `/opt/remaket/.env` e `isard.env` y nunca salen de ahí. Cuando una versión nueva añade claves a `.env.example` (variables o secretos nuevos), el playbook las añade al `.env` del servidor con `scripts/init-env.sh --update`, generando los secretos; nunca cambia un valor que ya exista. Los que vienen de fuera (contraseña SMTP, cuenta del worker en IsardVDI) se guardan cifrados con `ansible-vault`:
+
+```bash
+ansible-vault create host_vars/remaket.example.org/vault.yml   # vault_smtp_pass: …
+ansible-playbook site.yml --ask-vault-pass
+```
+
+### Repositorio privado
+
+Mientras el repositorio sea privado, el servidor no puede clonarlo por HTTPS. La opción más sencilla es que lo clone con tu clave de GitHub reenviando el agente SSH:
+
+```yaml
+ansible_ssh_common_args: "-o ForwardAgent=yes"
+remaket_repo_url: git@github.com:Tknika/ulab-ReMaKET.git
+```
+
+La alternativa es una *deploy key* de solo lectura en el servidor.
+
+## Actualizar
+
+Cambia `remaket_version` y vuelve a ejecutar el playbook. Para no tocar el sistema, basta con el rol de la aplicación:
+
+```bash
+ansible-playbook site.yml --tags remaket
+```
+
+Si la versión pedida es distinta de la desplegada, la actualización sigue estos pasos:
+
+1. **Código y build**: se pasa el código a la versión nueva, se completan `.env` e `isard.env` con lo que pida (claves y secretos nuevos) y se construyen las imágenes con la anterior aún en marcha.
+2. **Corte**: se para todo menos PostgreSQL (API, web, workers…), para que nadie escriba en la base de datos. A partir de aquí la web no responde, y los workers dejan de crear y cortar máquinas o de vigilar los gateways hasta que vuelven, momento en que se ponen al día.
+3. **Copia**: `pg_dump` de la base de datos en `/opt/remaket-backups/` (se guardan las 10 últimas, `remaket_backup_keep`).
+4. **Migraciones y arranque**: `docker compose up --wait`. El servicio `migrate` aplica las migraciones de Alembic antes de que arranque la API nueva.
+5. **Comprobación**: `/api/health` debe responder `ok`.
+
+Si cualquier paso falla, el playbook **vuelve solo a la versión anterior**: restaura el código, reconstruye sus imágenes, recrea la base de datos desde la copia (si llegó a hacerse) y arranca. Termina con error, indicando qué falló y los últimos logs.
+
+Antes de empezar, el playbook se detiene si alguien ha cambiado a mano el código del servidor: esos cambios se perderían.
+
+### Lo que no cubre
+
+- **Ficheros subidos** (imágenes y PDFs de las maquetas): no están en PostgreSQL sino en Garage (volúmenes `garage-meta` y `garage-data`); la base de datos solo guarda su referencia. La copia de la actualización es solo de la base de datos. Para la vuelta atrás basta, porque ninguna migración toca esos ficheros (como mucho, lo subido durante una actualización fallida queda huérfano en Garage, sin efecto visible). Pero no es una copia de seguridad completa: si se pierde el servidor, hace falta también una copia de Garage (ver `docs/DESPLIEGUE.md`).
+- **Migraciones irreversibles con datos nuevos**: la vuelta atrás restaura la base de datos tal como estaba justo antes de actualizar. Lo que se escriba con la versión nueva ya en marcha no se conserva si después se vuelve atrás a mano.
+- **Sin corte**: hay unos minutos sin servicio (los del `up --wait`). Para evitarlo harían falta migraciones compatibles con ambas versiones y dos instancias, algo que hoy no compensa.
+
+## Versión de Docker
+
+El playbook instala la última versión de Docker disponible la primera vez y **no la actualiza por su cuenta** (`unattended-upgrades` tampoco, porque solo aplica las actualizaciones de seguridad de la distribución). Así un cambio de versión de Docker no llega sin haberse probado. Para cambiarla:
+
+```bash
+ansible-playbook site.yml --tags docker -e docker_upgrade=true                                   # a la última
+ansible-playbook site.yml --tags docker -e docker_version=5:29.10.1-1~ubuntu.26.04~resolute     # a una concreta
+```
+
+Las versiones disponibles se ven en el servidor con `apt-cache madison docker-ce`.
+
+## Probar sin tocar nada
+
+```bash
+ansible-playbook site.yml --check --diff
+```
+
+Muestra qué cambiaría. Los pasos que dependen de los anteriores (build, arranque) no se simulan.
+
+## Lint
+
+`make lint-ansible` (incluido en `make lint` y en el job `ansible` del CI) pasa [ansible-lint](https://ansible.readthedocs.io/projects/lint/) sobre el playbook: sintaxis, módulos correctos, tareas idempotentes y buenas prácticas. Es análisis estático: no se conecta a ningún servidor.
