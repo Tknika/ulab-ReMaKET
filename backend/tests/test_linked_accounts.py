@@ -239,20 +239,25 @@ class TestConcurrentCreation:
             user_id, center_id = user.id, center.id
         yield user_id
         with Session(engine) as db:
+            db.execute(delete(PasswordOutbox).where(PasswordOutbox.user_id == user_id))
             db.execute(delete(LinkedAccount).where(LinkedAccount.user_id == user_id))
             db.execute(delete(User).where(User.id == user_id))
             db.execute(delete(TrainingCenter).where(TrainingCenter.id == center_id))
             db.commit()
 
-    def test_el_segundo_usa_la_cuenta_del_primero(self, engine: Engine, teacher_id: str) -> None:
+    def test_el_alta_usa_la_cuenta_del_worker_y_encola_la_contrasena(
+        self, engine: Engine, teacher_id: str, keys: tuple[str, str]
+    ) -> None:
         with Session(engine) as worker, Session(engine) as api:
             first = linked_accounts.ensure_account(worker, teacher_id)  # sin confirmar aún
             result: dict = {}
 
             def api_creates() -> None:
+                # Lo mismo que el alta de un profesor: encolar su contraseña.
                 try:
-                    result["account"] = linked_accounts.ensure_account(api, teacher_id)
-                    api.commit()
+                    result["queued"] = linked_accounts.queue_password(
+                        api, api.get(User, teacher_id), PASSWORD
+                    )
                 except Exception as exc:  # noqa: BLE001 - se comprueba abajo
                     result["error"] = exc
 
@@ -265,5 +270,11 @@ class TestConcurrentCreation:
             thread.join(timeout=10)
 
             assert "error" not in result, result.get("error")
-            assert result["account"].id == first.id
-            assert api.query(LinkedAccount).filter_by(user_id=teacher_id).count() == 1
+            assert result["queued"] is True
+            # Una sola cuenta, la del worker, y la contraseña encolada para él.
+            api.expire_all()
+            account = api.query(LinkedAccount).filter_by(user_id=teacher_id).one()
+            assert account.id == first.id
+            assert account.status == LinkedAccountStatus.NEEDS_PASSWORD
+            outbox = api.query(PasswordOutbox).filter_by(user_id=teacher_id).one()
+            assert unseal(keys[1], outbox.sealed) == PASSWORD
