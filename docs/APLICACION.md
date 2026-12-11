@@ -158,7 +158,10 @@ El esquema vive en `backend/app/models/` y se versiona con Alembic
 - `linked_accounts` — cuenta de cada profesor o administrador en IsardVDI y su
   estado (pendiente, vinculada, error, desactivada).
 - `password_outbox` — contraseñas pendientes de aplicar en IsardVDI, cifradas
-  con la clave pública del worker (la API no puede leerlas).
+  con la clave pública del worker (la API no puede leerlas). Una por usuario:
+  la más reciente sustituye a la pendiente, y el worker solo la borra si aún es
+  la que ha aplicado (si llegó otra mientras tanto, la aplica en el siguiente
+  ciclo).
 - `mockups.isard_user_id` — usuario de IsardVDI de cada maqueta, dueño de las
   máquinas de sus reservas.
 
