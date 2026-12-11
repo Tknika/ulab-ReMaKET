@@ -13,7 +13,7 @@ ENV VITE_MAX_UPLOAD_SIZE_MB=$VITE_MAX_UPLOAD_SIZE_MB
 RUN npm run build
 
 # ── Serve stage ───────────────────────────────────────────────
-FROM nginx:1.31.9-alpine AS runner
+FROM nginx:1.31.10-alpine AS runner
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
