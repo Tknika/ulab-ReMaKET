@@ -93,17 +93,26 @@ def queue_password(db: Session, user: User, password: str) -> bool:
     except SealingError:
         logger.exception("No se pudo cifrar la contraseña: revisa ISARD_PASSWORD_PUBLIC_KEY")
         return False
-    pending = (
-        db.query(PasswordOutbox)
-        .filter(PasswordOutbox.user_id == user.id, PasswordOutbox.provider == PROVIDER)
-        .first()
-    ) or PasswordOutbox(user_id=user.id, provider=PROVIDER)
-    pending.sealed = sealed
-    pending.attempts = 0
-    pending.last_error = None
-    pending.next_attempt_at = None
-    db.add(pending)
+    # Primero la cuenta y después la cola, en el mismo orden que el worker
+    # (``isard_directory.Directory.apply_passwords``), para no bloquearse mutuamente.
     ensure_account(db, user.id)
+    # Una fila por usuario: la contraseña nueva sustituye a la pendiente. Con
+    # el upsert, dos peticiones a la vez del mismo usuario no chocan con
+    # ``uq_password_outbox_user``: la segunda espera y deja la suya.
+    stmt = insert(PasswordOutbox).values(
+        id=str(uuid4()), user_id=user.id, provider=PROVIDER, sealed=sealed, attempts=0
+    )
+    db.execute(
+        stmt.on_conflict_do_update(
+            constraint="uq_password_outbox_user",
+            set_={
+                "sealed": stmt.excluded.sealed,
+                "attempts": 0,
+                "last_error": None,
+                "next_attempt_at": None,
+            },
+        )
+    )
     db.commit()
     return True
 

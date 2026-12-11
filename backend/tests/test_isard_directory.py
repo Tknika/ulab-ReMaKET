@@ -1,16 +1,18 @@
 """Sincronización del directorio de Remaket con IsardVDI (worker, sin red)."""
 
+from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.integrations.isard import IsardRequestError, IsardSettings, IsardTemplate, IsardUnavailable
 from app.models import Gateway, LinkedAccount, Mockup, PasswordOutbox, User
 from app.models.enums import LinkedAccountStatus as L
 from app.models.enums import Role
-from app.sealing import generate_keypair, seal
+from app.sealing import generate_keypair, seal, unseal
 from app.services import gateway_vpn, linked_accounts
 from app.services.isard_directory import (
     ADMINS_GID,
@@ -256,6 +258,96 @@ class TestPasswords:
         world.run(full=False)
         assert world.outbox() == 0 and world.isard.users == {}
 
+
+
+class TestPasswordRace:
+    """La API encola una contraseña nueva mientras el worker aplica la anterior.
+
+    Cada uno en su conexión, como en producción: la API confirma la nueva
+    mientras el worker espera a IsardVDI.
+    """
+
+    NEW = "Nueva-Clave-2026!"
+
+    @pytest.fixture()
+    def api(self, race_engine: Engine) -> Generator[Session, None, None]:
+        with Session(race_engine) as session:
+            yield session
+
+    @pytest.fixture()
+    def worker(self, race_engine: Engine) -> Generator[Session, None, None]:
+        with Session(race_engine) as session:
+            yield session
+
+    def _queue(self, api: Session, user_id: str, password: str) -> None:
+        assert linked_accounts.queue_password(api, api.get(User, user_id), password)
+
+    def _new_password_during_create(
+        self, isard: FakeIsard, api: Session, user_id: str, monkeypatch: pytest.MonkeyPatch,
+        error: Exception | None = None,
+    ) -> None:
+        """Mientras el worker crea la cuenta en IsardVDI, llega otra contraseña."""
+        create_user = isard.create_user
+
+        def slow_create_user(**kwargs):
+            monkeypatch.setattr(isard, "create_user", create_user)  # solo la primera vez
+            self._queue(api, user_id, self.NEW)
+            if error is not None:
+                raise error
+            return create_user(**kwargs)
+
+        monkeypatch.setattr(isard, "create_user", slow_create_user)
+
+    def _pending(self, api: Session, user_id: str) -> PasswordOutbox | None:
+        api.expire_all()
+        return api.query(PasswordOutbox).filter_by(user_id=user_id).one_or_none()
+
+    def _account(self, api: Session, user_id: str) -> LinkedAccount:
+        api.expire_all()
+        return api.query(LinkedAccount).filter_by(user_id=user_id).one()
+
+    def test_la_contrasena_nueva_no_se_borra_y_se_aplica_en_el_siguiente_ciclo(
+        self, api: Session, worker: Session, race_teacher: str, isard: FakeIsard,
+        settings: IsardSettings, keys, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._queue(api, race_teacher, PASSWORD)
+        self._new_password_during_create(isard, api, race_teacher, monkeypatch)
+        email = api.get(User, race_teacher).email
+
+        sync_directory(worker, isard, settings, NOW, full=False)
+        assert isard.user(email).password == PASSWORD
+        pending = self._pending(api, race_teacher)
+        assert pending is not None and unseal(keys[1], pending.sealed) == self.NEW
+
+        sync_directory(worker, isard, settings, NOW, full=False)
+        assert isard.user(email).password == self.NEW
+        assert self._pending(api, race_teacher) is None
+        assert self._account(api, race_teacher).status == L.LINKED
+
+    @pytest.mark.parametrize(
+        "error",
+        [IsardRequestError(400, "password_policy", "muy corta"), IsardRequestError(429, "too_many_requests")],
+        ids=["rechazo", "rechazo-pasajero"],
+    )
+    def test_un_fallo_con_la_anterior_no_afecta_a_la_nueva(
+        self, api: Session, worker: Session, race_teacher: str, isard: FakeIsard,
+        settings: IsardSettings, keys, monkeypatch: pytest.MonkeyPatch, error: Exception,
+    ) -> None:
+        self._queue(api, race_teacher, PASSWORD)
+        self._new_password_during_create(isard, api, race_teacher, monkeypatch, error)
+
+        sync_directory(worker, isard, settings, NOW, full=False)
+        # Ni se borra, ni hereda los intentos ni la espera de la anterior, ni
+        # la cuenta pasa a error por ella.
+        pending = self._pending(api, race_teacher)
+        assert pending is not None and unseal(keys[1], pending.sealed) == self.NEW
+        assert (pending.attempts, pending.last_error, pending.next_attempt_at) == (0, None, None)
+        assert self._account(api, race_teacher).status == L.NEEDS_PASSWORD
+
+        sync_directory(worker, isard, settings, NOW, full=False)
+        assert isard.user(api.get(User, race_teacher).email).password == self.NEW
+        assert self._pending(api, race_teacher) is None
+        assert self._account(api, race_teacher).status == L.LINKED
 
 class TestPeople:
     def _linked(self, world: World, **kw) -> User:

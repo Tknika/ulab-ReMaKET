@@ -58,7 +58,8 @@ class PasswordOutbox(Base):
     """Contraseña pendiente de sincronizar, cifrada para el worker (ver ``app.sealing``).
 
     Una por usuario y proveedor: la más reciente sustituye a la anterior. El
-    worker la borra en cuanto la aplica.
+    worker la borra en cuanto la aplica, salvo que mientras tanto haya llegado
+    otra: esa se queda para el siguiente ciclo.
     """
 
     __tablename__ = "password_outbox"

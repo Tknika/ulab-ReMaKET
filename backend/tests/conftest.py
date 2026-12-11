@@ -26,7 +26,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy import Engine, create_engine, delete, make_url, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
@@ -113,6 +113,55 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
         finally:
             session.close()
             transaction.rollback()
+
+
+# ── Carreras entre conexiones ─────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def race_engine(db_engine: Engine) -> Generator[Engine, None, None]:
+    """Engine sin pool para abrir varias sesiones con conexiones reales.
+
+    Para los tests de carreras: cada sesión es una transacción propia, fuera
+    de la que deshace ``db_session``, así que solo ven lo que se confirma.
+    """
+    engine = create_engine(db_engine.url, poolclass=NullPool)
+    yield engine
+    engine.dispose()
+
+
+RACE_PASSWORD = "ChangeMe123!"
+
+
+@pytest.fixture()
+def race_teacher(race_engine: Engine) -> Generator[str, None, None]:
+    """Profesor con centro confirmado de verdad (lo ven todas las conexiones).
+
+    Devuelve su id. Al acabar se borran él, su centro, su cuenta vinculada y su
+    contraseña en cola.
+    """
+    from app.models import LinkedAccount, PasswordOutbox, TrainingCenter
+
+    with Session(race_engine) as db:
+        center = TrainingCenter(name="Centro carrera", code=f"R{uuid4().hex[:6]}")
+        db.add(center)
+        db.flush()
+        user = User(
+            id=str(uuid4()), first_name="Profe", last_name="Carrera",
+            email=f"carrera-{uuid4().hex[:8]}@remaket.local",
+            password_hash=hash_password(RACE_PASSWORD), role=Role.TEACHER,
+            training_center_id=center.id,
+        )
+        db.add(user)
+        db.commit()
+        user_id, center_id = user.id, center.id
+    yield user_id
+    with Session(race_engine) as db:
+        db.execute(delete(PasswordOutbox).where(PasswordOutbox.user_id == user_id))
+        db.execute(delete(LinkedAccount).where(LinkedAccount.user_id == user_id))
+        db.execute(delete(User).where(User.id == user_id))
+        db.execute(delete(TrainingCenter).where(TrainingCenter.id == center_id))
+        db.commit()
 
 
 @pytest.fixture()

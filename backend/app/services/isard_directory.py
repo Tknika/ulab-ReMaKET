@@ -38,6 +38,7 @@ import secrets
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.integrations.isard import (
@@ -336,6 +337,14 @@ class Directory:
         )
 
     def apply_passwords(self) -> int:
+        """Aplica en IsardVDI las contraseñas en cola y las borra.
+
+        Mientras el worker aplica una, la API puede sustituirla por otra más
+        reciente en la misma fila (``linked_accounts.queue_password``). Por eso
+        el worker solo toca la fila si aún guarda la contraseña que ha leído
+        (``_same``): si no, la deja como está y la nueva se aplica en el
+        siguiente ciclo.
+        """
         rows = (
             self.db.query(PasswordOutbox)
             .filter(self._outbox_due())
@@ -346,17 +355,17 @@ class Directory:
         )
         applied = 0
         for row in rows:
-            user = row.user
+            row_id, sealed, user = row.id, row.sealed, row.user
             if not eligible(user):
-                self.db.delete(row)
+                self._discard(row_id, sealed)
                 self.db.commit()
                 continue
             account = self._account(user)
             try:
-                password = unseal(self.settings.password_private_key.get_secret_value(), row.sealed)
+                password = unseal(self.settings.password_private_key.get_secret_value(), sealed)
             except SealingError:
                 logger.error("No se pudo descifrar una contraseña: revisa el par de claves")
-                self._fail(account, row, "Las claves de cifrado de la API y del worker no coinciden")
+                self._fail(account, row_id, sealed, "Las claves de cifrado de la API y del worker no coinciden")
                 continue
             try:
                 self._sync_account(user, account, password)
@@ -365,28 +374,58 @@ class Directory:
                 raise
             except IsardError as exc:
                 self.db.rollback()
-                account = self._account(user)
-                row = self.db.get(PasswordOutbox, row.id)
-                if row is None:
-                    continue
-                row.attempts += 1
-                row.last_error = _short(exc)
-                if not exc.retryable or row.attempts >= _MAX_PASSWORD_ATTEMPTS:
-                    logger.warning("Cuenta de IsardVDI de %s no sincronizada: %s", user.email, row.last_error)
-                    self._fail(account, row, row.last_error)
-                else:
-                    row.next_attempt_at = self.now + timedelta(seconds=15 * 2 ** row.attempts)
-                    self.db.commit()
+                self._retry_or_fail(user, row_id, sealed, exc)
                 continue
-            self.db.delete(row)
+            self._discard(row_id, sealed)
             self.db.commit()
             applied += 1
         return applied
 
-    def _fail(self, account: LinkedAccount, row: PasswordOutbox, error: str) -> None:
-        account.status = Linked.ERROR
-        account.last_error = error
-        self.db.delete(row)  # no se guarda una contraseña que no se puede aplicar
+    @staticmethod
+    def _same(row_id: str, sealed: str):
+        """La fila, si aún guarda la contraseña que leyó el worker."""
+        return (PasswordOutbox.id == row_id) & (PasswordOutbox.sealed == sealed)
+
+    def _discard(self, row_id: str, sealed: str) -> bool:
+        """Borra la contraseña de la cola si no ha llegado otra. ¿La ha borrado?"""
+        result = self.db.execute(
+            delete(PasswordOutbox)
+            .where(self._same(row_id, sealed))
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount > 0
+
+    def _retry_or_fail(self, user: User, row_id: str, sealed: str, exc: IsardError) -> None:
+        error = _short(exc)
+        # Bloquea la fila hasta el commit: la API espera para sustituirla.
+        attempts = self.db.execute(
+            update(PasswordOutbox)
+            .where(self._same(row_id, sealed))
+            .values(attempts=PasswordOutbox.attempts + 1, last_error=error)
+            .returning(PasswordOutbox.attempts)
+            .execution_options(synchronize_session=False)
+        ).scalar()
+        if attempts is None:  # llegó otra contraseña: se aplicará en el siguiente ciclo
+            self.db.commit()
+            return
+        if not exc.retryable or attempts >= _MAX_PASSWORD_ATTEMPTS:
+            logger.warning("Cuenta de IsardVDI de %s no sincronizada: %s", user.email, error)
+            self._fail(self._account(user), row_id, sealed, error)
+            return
+        self.db.execute(
+            update(PasswordOutbox)
+            .where(PasswordOutbox.id == row_id)
+            .values(next_attempt_at=self.now + timedelta(seconds=15 * 2**attempts))
+            .execution_options(synchronize_session=False)
+        )
+        self.db.commit()
+
+    def _fail(self, account: LinkedAccount, row_id: str, sealed: str, error: str) -> None:
+        # No se guarda una contraseña que no se puede aplicar. Si ya llegó
+        # otra, se queda en la cola y la cuenta no pasa a error por la vieja.
+        if self._discard(row_id, sealed):
+            account.status = Linked.ERROR
+            account.last_error = error
         self.db.commit()
 
     def _account(self, user: User) -> LinkedAccount:
