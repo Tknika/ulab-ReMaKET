@@ -4,13 +4,21 @@ La API solo cifra la contraseña con la clave pública del worker y la deja en
 ``password_outbox``; nunca la guarda en claro ni habla con IsardVDI.
 """
 
+import threading
+from collections.abc import Generator
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, delete
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from app.integrations.isard import IsardSettings
-from app.models import LinkedAccount, PasswordOutbox
+from app.models import LinkedAccount, PasswordOutbox, TrainingCenter, User
 from app.models.enums import LinkedAccountStatus, Role
 from app.sealing import generate_keypair, unseal
+from app.services.auth_service import hash_password
 from app.services import linked_accounts, user_service
 
 PASSWORD = "ChangeMe123!"
@@ -201,3 +209,61 @@ class TestProfile:
 
     def test_requiere_autenticacion(self, client: TestClient) -> None:
         assert client.get("/users/me/linked-accounts").status_code == 401
+
+
+class TestConcurrentCreation:
+    """La API y el worker crean la misma cuenta a la vez, cada uno en su transacción."""
+
+    @pytest.fixture()
+    def engine(self, db_engine: Engine) -> Generator[Engine, None, None]:
+        engine = create_engine(db_engine.url, poolclass=NullPool)
+        yield engine
+        engine.dispose()
+
+    @pytest.fixture()
+    def teacher_id(self, engine: Engine) -> Generator[str, None, None]:
+        # Datos confirmados de verdad (fuera de la transacción de cada test):
+        # la otra conexión tiene que verlos. Se borran al acabar.
+        with Session(engine) as db:
+            center = TrainingCenter(name="Centro carrera", code=f"R{uuid4().hex[:6]}")
+            db.add(center)
+            db.flush()
+            user = User(
+                id=str(uuid4()), first_name="Profe", last_name="Carrera",
+                email=f"carrera-{uuid4().hex[:8]}@remaket.local",
+                password_hash=hash_password(PASSWORD), role=Role.TEACHER,
+                training_center_id=center.id,
+            )
+            db.add(user)
+            db.commit()
+            user_id, center_id = user.id, center.id
+        yield user_id
+        with Session(engine) as db:
+            db.execute(delete(LinkedAccount).where(LinkedAccount.user_id == user_id))
+            db.execute(delete(User).where(User.id == user_id))
+            db.execute(delete(TrainingCenter).where(TrainingCenter.id == center_id))
+            db.commit()
+
+    def test_el_segundo_usa_la_cuenta_del_primero(self, engine: Engine, teacher_id: str) -> None:
+        with Session(engine) as worker, Session(engine) as api:
+            first = linked_accounts.ensure_account(worker, teacher_id)  # sin confirmar aún
+            result: dict = {}
+
+            def api_creates() -> None:
+                try:
+                    result["account"] = linked_accounts.ensure_account(api, teacher_id)
+                    api.commit()
+                except Exception as exc:  # noqa: BLE001 - se comprueba abajo
+                    result["error"] = exc
+
+            thread = threading.Thread(target=api_creates)
+            thread.start()
+            # La API espera a que el worker confirme (o deshaga) su cuenta.
+            thread.join(timeout=0.5)
+            assert thread.is_alive()
+            worker.commit()
+            thread.join(timeout=10)
+
+            assert "error" not in result, result.get("error")
+            assert result["account"].id == first.id
+            assert api.query(LinkedAccount).filter_by(user_id=teacher_id).count() == 1

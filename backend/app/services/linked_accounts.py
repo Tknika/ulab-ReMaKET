@@ -16,7 +16,9 @@ su máquina.
 """
 
 import logging
+from uuid import uuid4
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.exceptions import ConflictError, NotFoundError, ValidationError
@@ -53,6 +55,31 @@ def _account(db: Session, user: User) -> LinkedAccount | None:
     )
 
 
+def ensure_account(db: Session, user_id: str) -> LinkedAccount:
+    """Cuenta vinculada del usuario, creándola si aún no existe.
+
+    La crean la API (al encolar una contraseña) y el worker (al repasar las
+    cuentas), cada uno en su transacción. Con ``ON CONFLICT DO NOTHING``, si
+    los dos la crean a la vez, el segundo espera al primero y usa su cuenta en
+    vez de fallar por la restricción única.
+    """
+    db.execute(
+        insert(LinkedAccount)
+        .values(
+            id=str(uuid4()),
+            user_id=user_id,
+            provider=PROVIDER,
+            status=LinkedAccountStatus.NEEDS_PASSWORD,
+        )
+        .on_conflict_do_nothing(constraint="uq_linked_account_user")
+    )
+    return (
+        db.query(LinkedAccount)
+        .filter(LinkedAccount.user_id == user_id, LinkedAccount.provider == PROVIDER)
+        .one()
+    )
+
+
 def queue_password(db: Session, user: User, password: str) -> bool:
     """Encola la contraseña para el worker. Devuelve False si no aplica.
 
@@ -76,8 +103,7 @@ def queue_password(db: Session, user: User, password: str) -> bool:
     pending.last_error = None
     pending.next_attempt_at = None
     db.add(pending)
-    if _account(db, user) is None:
-        db.add(LinkedAccount(user_id=user.id, provider=PROVIDER))
+    ensure_account(db, user.id)
     db.commit()
     return True
 
