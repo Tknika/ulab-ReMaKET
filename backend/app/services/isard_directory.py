@@ -55,7 +55,7 @@ from app.models.enums import Role
 from app.queries import full_name
 from app.sealing import SealingError, unseal
 from app.services import gateway_vpn
-from app.services.linked_accounts import PROVIDER, eligible
+from app.services.linked_accounts import PROVIDER, eligible, ensure_account
 
 logger = logging.getLogger(__name__)
 
@@ -390,16 +390,7 @@ class Directory:
         self.db.commit()
 
     def _account(self, user: User) -> LinkedAccount:
-        account = (
-            self.db.query(LinkedAccount)
-            .filter(LinkedAccount.user_id == user.id, LinkedAccount.provider == PROVIDER)
-            .first()
-        )
-        if account is None:
-            account = LinkedAccount(user_id=user.id, provider=PROVIDER, status=Linked.NEEDS_PASSWORD)
-            self.db.add(account)
-            self.db.flush()
-        return account
+        return ensure_account(self.db, user.id)
 
     def _target_group(self, user: User) -> str:
         if user.role == Role.ADMIN:
@@ -464,7 +455,7 @@ class Directory:
         )
         for user in candidates:
             if eligible(user) and user.id not in linked_ids:
-                self.db.add(LinkedAccount(user_id=user.id, provider=PROVIDER))
+                ensure_account(self.db, user.id)
         self.db.commit()
 
         accounts = (
