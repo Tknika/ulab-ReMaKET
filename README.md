@@ -9,7 +9,7 @@ Tras la limpieza del proyecto, la aplicación queda estandarizada sobre una arqu
 | Capa | Tecnología |
 | ---- | ---------- |
 | Frontend | Vue 3 · TypeScript · Vite · Nginx |
-| Backend | FastAPI · SQLAlchemy · Alembic |
+| Backend | FastAPI · SQLAlchemy (psycopg 3) · Alembic |
 | Base de datos | PostgreSQL 15 |
 | Ficheros | Garage (S3) |
 

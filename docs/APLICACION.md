@@ -176,7 +176,7 @@ interna. Añadir un nuevo tipo de recurso solo requiere un valor más en el enum
 
 Variables documentadas en `.env.example`:
 
-1. `DATABASE_URL`
+1. `DATABASE_URL` (el backend usa psycopg 3; una URL `postgresql://` se convierte en `postgresql+psycopg://`)
 2. `JWT_SECRET`
 3. `JWT_ALGORITHM`
 4. `JWT_EXPIRES_IN_SECONDS`

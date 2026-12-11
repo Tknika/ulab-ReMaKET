@@ -4,7 +4,7 @@
 
 Proyecto con separación backend / frontend:
 
-- `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM, Alembic
+- `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM con psycopg 3, Alembic
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
 Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`), `gateway-monitor-worker` (avisos de los gateways de las maquetas, `python -m app.workers.gateway_monitor`) y `web` (Nginx).

@@ -28,6 +28,7 @@ Soporta tres idiomas de forma obligatoria: **euskera (eu)**, **castellano (es)**
 | Validación/schemas | Pydantic | v2 |
 | Lenguaje backend | Python | 3.11+ |
 | ORM | SQLAlchemy | 2.x (declarative) |
+| Driver de PostgreSQL | psycopg | 3.x |
 | Migraciones | Alembic | 1.x |
 | Base de datos | PostgreSQL | 15+ |
 | Cola de tareas | Celery | 5.x |

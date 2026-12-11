@@ -1,4 +1,22 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+# Prefijos de URL de PostgreSQL sin driver (o con psycopg2) que SQLAlchemy
+# asociaría a psycopg2. El backend usa psycopg 3 (``postgresql+psycopg://``).
+_POSTGRES_SCHEMES = ("postgresql://", "postgres://", "postgresql+psycopg2://")
+
+
+def sqlalchemy_database_url(url: str) -> str:
+    """Devuelve la URL con el dialecto de psycopg 3 para SQLAlchemy.
+
+    Los ``.env`` existentes usan ``postgresql://``, que en SQLAlchemy apunta a
+    psycopg2; así no hay que tocarlos. Otros dialectos y URL que ya indican
+    ``postgresql+psycopg://`` se devuelven sin cambios.
+    """
+    for scheme in _POSTGRES_SCHEMES:
+        if url.startswith(scheme):
+            return "postgresql+psycopg://" + url[len(scheme) :]
+    return url
 
 
 class Settings(BaseSettings):
@@ -74,6 +92,11 @@ class Settings(BaseSettings):
     # Clave Fernet con la que la API cifra los secretos de los gateways (la
     # configuración WireGuard de su Remote VPN). La genera `make env`.
     gateway_secrets_key: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg3(cls, value: str) -> str:
+        return sqlalchemy_database_url(value)
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
