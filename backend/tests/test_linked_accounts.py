@@ -5,6 +5,7 @@ La API solo cifra la contraseña con la clave pública del worker y la deja en
 """
 
 import threading
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,6 +115,22 @@ class TestQueue:
         assert response.status_code == 204
         assert queued(db_session, teacher, keys) == NEW
         assert db_session.query(PasswordOutbox).count() == 1
+
+    def test_la_contrasena_nueva_no_hereda_los_fallos_de_la_anterior(
+        self, teacher, db_session, keys
+    ) -> None:
+        linked_accounts.queue_password(db_session, teacher, "Anterior-2026!")
+        row = db_session.query(PasswordOutbox).filter_by(user_id=teacher.id).one()
+        row.attempts, row.last_error = 3, "IsardVDI 429 too_many_requests"
+        row.next_attempt_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        db_session.commit()
+
+        linked_accounts.queue_password(db_session, teacher, NEW)
+        db_session.expire_all()
+        row = db_session.query(PasswordOutbox).filter_by(user_id=teacher.id).one()
+        assert unseal(keys[1], row.sealed) == NEW
+        # Sin intentos, error ni espera: el worker la aplica en el siguiente ciclo.
+        assert (row.attempts, row.last_error, row.next_attempt_at) == (0, None, None)
 
     def test_cambio_forzado(self, client: TestClient, teacher, auth_headers, db_session, keys) -> None:
         teacher.must_change_password = True
