@@ -31,22 +31,16 @@ logger = logging.getLogger(__name__)
 TUNNEL_GRACE = timedelta(minutes=5)
 
 
-def _aware(dt: datetime | None) -> datetime | None:
-    if dt is None or dt.tzinfo is not None:
-        return dt
-    return dt.replace(tzinfo=timezone.utc)
-
-
 def _check_connection(db: Session, gateway: Gateway, now: datetime) -> None:
     online = gateway_service.connection(gateway, now) is GatewayConnection.ONLINE
     if not online and gateway.alert_offline_since is None:
-        since = _aware(gateway.last_seen_at) or now
+        since = gateway.last_seen_at or now
         notifications.notify_gateway(
             db, gateway, "offline", since, "Sin heartbeats desde la última señal"
         )
         gateway.alert_offline_since = since
     elif online and gateway.alert_offline_since is not None:
-        notifications.notify_gateway(db, gateway, "online", _aware(gateway.alert_offline_since))
+        notifications.notify_gateway(db, gateway, "online", gateway.alert_offline_since)
         gateway.alert_offline_since = None
 
 
@@ -55,7 +49,7 @@ def _check_tunnel(db: Session, gateway: Gateway, now: datetime) -> None:
         return  # sin heartbeats no se sabe; ya lo cubre el aviso de conexión
     if gateway.vpn_conf_encrypted is None:
         return  # aún no tiene Remote VPN
-    applied = _aware(gateway.config_applied_at)
+    applied = gateway.config_applied_at
     if applied is not None and now - applied < TUNNEL_GRACE:
         return
     state = gateway_service.tunnel(gateway, now)
@@ -65,13 +59,13 @@ def _check_tunnel(db: Session, gateway: Gateway, now: datetime) -> None:
         and gateway_config.state(gateway, gateway_service.api_url()) is gateway_config.ConfigState.APPLIED
     )
     if (state is GatewayTunnel.DOWN or lost) and gateway.alert_tunnel_down_since is None:
-        since = _aware(gateway.tunnel_handshake_at) or now
+        since = gateway.tunnel_handshake_at or now
         notifications.notify_gateway(
             db, gateway, "tunnel_down", since, f"Sin handshake WireGuard con IsardVDI ({gateway.vpn_endpoint})"
         )
         gateway.alert_tunnel_down_since = since
     elif state is GatewayTunnel.UP and gateway.alert_tunnel_down_since is not None:
-        notifications.notify_gateway(db, gateway, "tunnel_up", _aware(gateway.alert_tunnel_down_since))
+        notifications.notify_gateway(db, gateway, "tunnel_up", gateway.alert_tunnel_down_since)
         gateway.alert_tunnel_down_since = None
 
 
@@ -81,7 +75,7 @@ def _check_config(db: Session, gateway: Gateway, now: datetime) -> None:
     state = gateway_config.state(gateway, gateway_service.api_url())
     if state is gateway_config.ConfigState.FAILED:
         notifications.notify_gateway(
-            db, gateway, "config_failed", _aware(gateway.config_error_at), gateway.config_error
+            db, gateway, "config_failed", gateway.config_error_at, gateway.config_error
         )
         gateway.alert_config_error = gateway.config_error
 
@@ -100,7 +94,7 @@ def _check_manual_change(db: Session, gateway: Gateway, now: datetime) -> None:
     for backup in pending:
         sections = ", ".join(backup.changed_sections or []) or "—"
         notifications.notify_gateway(
-            db, gateway, "manual_change", _aware(backup.created_at), f"Secciones: {sections}"
+            db, gateway, "manual_change", backup.created_at, f"Secciones: {sections}"
         )
         backup.notified_at = now
 

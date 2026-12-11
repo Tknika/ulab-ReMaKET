@@ -39,7 +39,7 @@ from app.models import AvailabilitySlot, Mockup, Reservation, VmDeployment
 from app.models.enums import DeploymentStatus as Status
 from app.models.enums import ReservationStatus
 from app.services import gateway_vpn, isard_catalog, notifications
-from app.services.vm_schedule import Margins, access_from, access_until, aware
+from app.services.vm_schedule import Margins, access_from, access_until
 
 logger = logging.getLogger(__name__)
 
@@ -262,15 +262,15 @@ class DeploymentCycle:
         """¿Hay que cortar ya el acceso y eliminar la máquina de esta reserva?"""
         if reservation.status == ReservationStatus.CANCELLED or reservation.slot.is_cancelled:
             return True
-        if self.now < aware(reservation.slot.ends_at):
+        if self.now < reservation.slot.ends_at:
             return False
         return self.now >= access_until(self.db, reservation, self.margins)
 
     def _deadline(self, dep: VmDeployment) -> datetime:
         """Hasta cuándo se insiste en tener lista la máquina antes de darla por fallida."""
         reservation = dep.reservation
-        since = max(aware(reservation.slot.starts_at), aware(dep.created_at or self.now))
-        return min(since + self.provision_timeout, aware(reservation.slot.ends_at))
+        since = max(reservation.slot.starts_at, dep.created_at or self.now)
+        return min(since + self.provision_timeout, reservation.slot.ends_at)
 
     # ── Pasos ─────────────────────────────────────────────────────────────
 
@@ -279,7 +279,7 @@ class DeploymentCycle:
         if (
             reservation.status == ReservationStatus.CANCELLED
             or reservation.slot.is_cancelled
-            or self.now >= aware(reservation.slot.ends_at)
+            or self.now >= reservation.slot.ends_at
         ):
             dep.status = Status.CLEANED
             dep.cleaned_at = self.now
@@ -294,7 +294,7 @@ class DeploymentCycle:
             # IsardVDI aplica el permiso de la Remote VPN al arrancar la máquina: sin él, no
             # llegaría a la maqueta en toda la sesión. Se espera a que el directorio ponga al
             # día el grupo del gateway, pero no más allá del inicio de la franja.
-            if self.now < aware(reservation.slot.starts_at):
+            if self.now < reservation.slot.starts_at:
                 raise GatewayAccessPending("El grupo del gateway de la maqueta aún no está al día en IsardVDI")
             logger.warning(
                 "Deployment %s: se crea sin el permiso del gateway %s (su grupo no está al día)",
@@ -315,8 +315,8 @@ class DeploymentCycle:
         dep.last_error = None
 
     def _provision_running(self, dep: VmDeployment) -> None:
-        started = aware(dep.provisioning_started_at or self.now)
-        if self.now >= aware(dep.reservation.slot.ends_at):
+        started = dep.provisioning_started_at or self.now
+        if self.now >= dep.reservation.slot.ends_at:
             raise DeploymentError("La máquina no estuvo lista antes de terminar la reserva")
         if self.now >= started + self.provision_timeout:
             raise DeploymentError("La máquina no arrancó en el tiempo previsto")

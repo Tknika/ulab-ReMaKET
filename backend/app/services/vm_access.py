@@ -15,7 +15,7 @@ from app.integrations.isard import get_isard_settings
 from app.models import Reservation, VmDeployment
 from app.models.enums import DeploymentStatus, ReservationStatus
 from app.schemas.reservation import ReservationVmInfo
-from app.services.vm_schedule import Margins, access_from, aware
+from app.services.vm_schedule import Margins, access_from
 
 _STATUS = {
     DeploymentStatus.PENDING: "preparing",
@@ -59,7 +59,7 @@ def _info(
         if (
             cancelled
             or not reservation.mockup.isard_template_id
-            or now >= aware(reservation.slot.ends_at)
+            or now >= reservation.slot.ends_at
         ):
             return None
         when = _pending_access(db, reservation, now, margins)
@@ -91,4 +91,4 @@ def _pending_access(
     empezada): el acceso se está abriendo y la web lo dice sin hora.
     """
     when = access_from(db, reservation, margins)
-    return when if aware(when) > now else None
+    return when if when > now else None

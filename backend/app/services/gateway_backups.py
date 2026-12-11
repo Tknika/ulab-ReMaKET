@@ -37,19 +37,13 @@ from app.models import Gateway, GatewayBackup, User
 RETRY_AFTER = timedelta(minutes=10)
 
 
-def _aware(dt: datetime | None) -> datetime | None:
-    if dt is None or dt.tzinfo is not None:
-        return dt
-    return dt.replace(tzinfo=timezone.utc)
-
-
 def due(gateway: Gateway, now: datetime) -> bool:
     """¿Toca pedirle una copia en este heartbeat? (sin ``commit``; anota la petición)."""
-    requested = _aware(gateway.backup_requested_at)
+    requested = gateway.backup_requested_at
     if requested is not None and now - requested < RETRY_AFTER:
         return False
-    checked = _aware(gateway.backup_checked_at)
-    applied = _aware(gateway.config_applied_at)
+    checked = gateway.backup_checked_at
+    applied = gateway.config_applied_at
     wanted = (
         checked is None
         or now - checked >= timedelta(minutes=max(5, settings.gateway_backup_minutes))
@@ -65,14 +59,14 @@ def record(db: Session, gateway: Gateway, text: str, secret: str, now: datetime)
     content = export.clean(text, secret)
     digest = export.digest(content)
     previous = gateway.backups[0] if gateway.backups else None
-    checked = _aware(gateway.backup_checked_at)
+    checked = gateway.backup_checked_at
     gateway.backup_checked_at = now
     gateway.backup_requested_at = None
     if previous is not None and previous.digest == digest:
         db.commit()
         return None
 
-    applied = _aware(gateway.config_applied_at)
+    applied = gateway.config_applied_at
     applied_in_between = applied is not None and (checked is None or applied > checked)
     changed = export.changed_sections(previous.content, content) if previous else None
     manual = (
@@ -129,7 +123,7 @@ def content(db: Session, gateway_id: str, backup_id: str) -> tuple[GatewayBackup
 def diff(db: Session, gateway_id: str, backup_id: str) -> str:
     """Cambios respecto a la copia anterior (diff unificado; vacío si es la primera)."""
     backup = _get(db, gateway_id, backup_id)
-    older = [b for b in backup.gateway.backups if _aware(b.created_at) < _aware(backup.created_at)]
+    older = [b for b in backup.gateway.backups if b.created_at < backup.created_at]
     if not older:
         return ""
     previous = older[0]
@@ -142,8 +136,8 @@ def diff(db: Session, gateway_id: str, backup_id: str) -> str:
         difflib.unified_diff(
             body(previous.content),
             body(backup.content),
-            fromfile=f"{_aware(previous.created_at):%Y-%m-%d %H:%M} UTC",
-            tofile=f"{_aware(backup.created_at):%Y-%m-%d %H:%M} UTC",
+            fromfile=f"{previous.created_at:%Y-%m-%d %H:%M} UTC",
+            tofile=f"{backup.created_at:%Y-%m-%d %H:%M} UTC",
             lineterm="",
         )
     )
