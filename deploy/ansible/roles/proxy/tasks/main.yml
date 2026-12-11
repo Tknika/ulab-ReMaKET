@@ -1,10 +1,80 @@
 ---
-- name: Instalar Nginx y certbot
+# Nginx del repositorio oficial de nginx.org (rama stable): la misma versión en
+# todas las distribuciones y con HTTP/2 (`http2 on;`). Si el servidor tenía el
+# de la distribución, lo sustituye (apt retira nginx-common).
+- name: Instalar lo que necesita el módulo deb822_repository
   ansible.builtin.apt:
-    name: [nginx, certbot]
+    name: python3-debian
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+- name: Crear el directorio de claves de APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Descargar la clave de firma del repositorio de nginx.org
+  ansible.builtin.get_url:
+    url: https://nginx.org/keys/nginx_signing.key
+    dest: /etc/apt/keyrings/nginx.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Añadir el repositorio de nginx.org
+  ansible.builtin.deb822_repository:
+    name: nginx
+    types: [deb]
+    uris: "https://nginx.org/packages/{{ ansible_facts['distribution'] | lower }}"
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [nginx]
+    architectures: ["{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"]
+    signed_by: /etc/apt/keyrings/nginx.asc
+  register: proxy_nginx_repo
+
+- name: Dar prioridad a nginx.org sobre la distribución
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/99nginx
+    content: |
+      Package: *
+      Pin: origin nginx.org
+      Pin: release o=nginx
+      Pin-Priority: 900
+    owner: root
+    group: root
+    mode: "0644"
+  register: proxy_nginx_pin
+
+- name: Ver qué nginx hay instalado
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, "--showformat=${Version}", nginx]
+  register: proxy_nginx_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Los paquetes de nginx.org llevan la distribución en la versión
+# (1.30.9-1~noble); los de la distribución, no. `present` no cambiaría uno por
+# otro, así que en ese caso se pide `latest`.
+- name: Instalar nginx de nginx.org
+  ansible.builtin.apt:
+    name: nginx
+    state: "{{ 'latest' if proxy_nginx_from_distro else 'present' }}"
+    update_cache: "{{ proxy_nginx_repo is changed or proxy_nginx_pin is changed }}"
+  vars:
+    proxy_nginx_from_distro: >-
+      {{ proxy_nginx_installed.rc == 0 and
+         not proxy_nginx_installed.stdout.endswith('~' ~ ansible_facts['distribution_release']) }}
+  notify: Reiniciar nginx
+
+- name: Instalar certbot
+  ansible.builtin.apt:
+    name: certbot
+    state: present
 
 - name: Crear el directorio de los retos de Let's Encrypt
   ansible.builtin.file:
@@ -14,10 +84,26 @@
     group: root
     mode: "0755"
 
-- name: Desactivar el sitio por defecto de Nginx
+- name: Configurar Nginx (nginx.conf propio, no el de cada paquete)
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar nginx
+
+# default.conf (nginx.org) es un servidor por defecto en el puerto 80; los de
+# sites-* son de cuando ReMaKET usaba el nginx de la distribución.
+- name: Borrar el sitio por defecto y los ficheros antiguos de ReMaKET
   ansible.builtin.file:
-    path: /etc/nginx/sites-enabled/default
+    path: "{{ item }}"
     state: absent
+  loop:
+    - /etc/nginx/conf.d/default.conf
+    - /etc/nginx/sites-enabled/default
+    - "/etc/nginx/sites-enabled/{{ proxy_domain }}"
+    - "/etc/nginx/sites-available/{{ proxy_domain }}"
   notify: Recargar nginx
 
 - name: Comprobar si ya hay certificado
@@ -30,7 +116,7 @@
 - name: Configurar el sitio de ReMaKET
   ansible.builtin.template:
     src: remaket.conf.j2
-    dest: "/etc/nginx/sites-available/{{ proxy_domain }}"
+    dest: /etc/nginx/conf.d/remaket.conf
     owner: root
     group: root
     mode: "0644"
@@ -38,16 +124,14 @@
     proxy_tls: "{{ proxy_cert.stat.exists }}"
   notify: Recargar nginx
 
-- name: Activar el sitio de ReMaKET
-  ansible.builtin.file:
-    src: "/etc/nginx/sites-available/{{ proxy_domain }}"
-    dest: "/etc/nginx/sites-enabled/{{ proxy_domain }}"
-    state: link
-    force: "{{ ansible_check_mode }}"  # en --check la plantilla aún no existe
-  notify: Recargar nginx
-
 - name: Aplicar la configuración de Nginx
   ansible.builtin.meta: flush_handlers
+
+- name: Arrancar Nginx al inicio
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
 
 - name: Obtener el certificado de Let's Encrypt
   when: not proxy_cert.stat.exists
@@ -66,7 +150,7 @@
     - name: Configurar el sitio con HTTPS
       ansible.builtin.template:
         src: remaket.conf.j2
-        dest: "/etc/nginx/sites-available/{{ proxy_domain }}"
+        dest: /etc/nginx/conf.d/remaket.conf
         owner: root
         group: root
         mode: "0644"
@@ -79,6 +163,14 @@
     name: certbot.timer
     state: started
     enabled: true
+
+# HTTP/3 va sobre QUIC (UDP 443). Con proxy_http3: false la regla se quita.
+- name: Abrir el UDP 443 para HTTP/3
+  community.general.ufw:
+    rule: allow
+    port: "443"
+    proto: udp
+    delete: "{{ not (proxy_http3 | bool) }}"
 
 - name: Aplicar la configuración con HTTPS
   ansible.builtin.meta: flush_handlers

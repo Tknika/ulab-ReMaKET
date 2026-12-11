@@ -17,3 +17,11 @@ proxy_mailpit: "{{ remaket_environment | default('production') == 'staging' }}"
 proxy_mailpit_upstream: "127.0.0.1:8025"
 
 proxy_acme_root: /var/www/letsencrypt
+
+# HTTP/3 (QUIC, UDP 443). Preparado pero apagado: aporta poco a esta aplicación
+# y muchas redes de los centros bloquean el UDP 443 (el navegador vuelve a TCP).
+# Con true, nginx escucha también en QUIC, anuncia `Alt-Svc` y se abre el UDP
+# 443 en ufw. Solo con certificado (HTTP/2 y HTTP/3 van siempre sobre TLS).
+proxy_http3: false
+
+proxy_worker_connections: 1024
