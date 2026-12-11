@@ -69,9 +69,10 @@ cd "$REPO_ROOT/backend"
 "$PYTHON" - <<'PY' || fail "Salvaguarda: no se ejecuta sobre esta base de datos (ver mensaje anterior)."
 import os, sys, time
 from sqlalchemy import create_engine, inspect
-from app.config import settings
+from app.config import settings, sqlalchemy_database_url
 
-if settings.database_url != os.environ["MIGRATIONS_DATABASE_URL"]:
+expected = sqlalchemy_database_url(os.environ["MIGRATIONS_DATABASE_URL"])
+if settings.database_url != expected:
     print(
         "✗ La configuración de la app no apunta a MIGRATIONS_DATABASE_URL. "
         "¿Hay otra variable database_url (en otra capitalización) exportada?",

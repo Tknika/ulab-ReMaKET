@@ -46,8 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.14 se añadirá al actualizar pydantic y psycopg2-binary, que en las
-        # versiones fijadas actuales no lo soportan.
+        # 3.14 se añadirá al actualizar pydantic: la versión fijada (pydantic-core
+        # 2.27) no publica ruedas para 3.14. El resto de dependencias ya lo admite.
         python: ["3.12", "3.13"]
     services:
       # Contenedor temporal: existe solo mientras dura este job. La suite crea

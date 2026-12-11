@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.auth.jwt import create_access_token
+from app.config import sqlalchemy_database_url
 from app.dependencies import get_db
 from app.main import app
 from app.models import User
@@ -82,7 +83,7 @@ def db_engine() -> Generator[Engine, None, None]:
             "desechable en Docker) o define TEST_DATABASE_URL.",
             returncode=4,
         )
-    server = make_url(server_url)
+    server = make_url(sqlalchemy_database_url(server_url))
     name = f"remaket_test_{uuid4().hex[:12]}"
     admin = create_engine(server, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     with admin.connect() as conn:
