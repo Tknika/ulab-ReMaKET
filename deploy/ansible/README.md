@@ -13,15 +13,15 @@ Ubuntu 24.04 LTS, Ubuntu 26.04 LTS y Debian 13, en x86-64. Las tres están proba
 
 En Ubuntu 26.04 además se ha probado la migración de un servidor con el Docker de la distribución al oficial, conservando los datos, y el flujo completo con IsardVDI.
 
-Docker viene del repositorio oficial, así que la versión de Docker y compose es la misma en las tres. En cualquier otra distribución el playbook se detiene al empezar; `-e base_allow_unsupported_os=true` lo fuerza, bajo tu responsabilidad. ARM no está probado.
+Docker y Nginx vienen de sus repositorios oficiales, así que su versión es la misma en las tres. En cualquier otra distribución el playbook se detiene al empezar; `-e base_allow_unsupported_os=true` lo fuerza, bajo tu responsabilidad. ARM no está probado.
 
 ## Qué hace
 
 | Rol | Qué deja en el servidor |
 |---|---|
-| `base` | Paquetes básicos, actualizaciones de seguridad automáticas, zona horaria, swap (`base_swap_mb`, 4 GB por defecto) y firewall `ufw` con solo SSH, 80 y 443 abiertos. |
+| `base` | Paquetes básicos, actualizaciones de seguridad automáticas (las de la distribución y las de nginx.org), zona horaria, swap (`base_swap_mb`, 4 GB por defecto) y firewall `ufw` con solo SSH, 80 y 443 abiertos. |
 | `docker` | Docker Engine y el plugin de compose del [repositorio oficial de Docker](https://docs.docker.com/engine/install/): la misma versión en todas las distribuciones. Si el servidor tenía el Docker de la distribución, lo sustituye conservando imágenes, contenedores y volúmenes. |
-| `proxy` | Nginx del host como proxy inverso hacia `127.0.0.1:3003` y certificado de Let's Encrypt (reto HTTP, renovación automática con `certbot.timer`). |
+| `proxy` | Nginx del host, del [repositorio oficial de nginx.org](https://nginx.org/en/linux_packages.html) (rama *stable*), como proxy inverso hacia `127.0.0.1:3003` con HTTP/2, y certificado de Let's Encrypt (reto HTTP, renovación automática con `certbot.timer`). Ver [Nginx del host](#nginx-del-host). |
 | `remaket` | `git clone` del repositorio en `/opt/remaket`, `.env` e `isard.env` (secretos generados en el servidor con `scripts/init-env.sh`), `docker compose up --wait` y comprobación de `/api/health`. |
 
 Requisitos:
@@ -91,7 +91,7 @@ Antes de empezar, el playbook se detiene si alguien ha cambiado a mano el códig
 
 ## Versión de Docker
 
-El playbook instala la última versión de Docker disponible la primera vez y **no la actualiza por su cuenta** (`unattended-upgrades` tampoco, porque solo aplica las actualizaciones de seguridad de la distribución). Así un cambio de versión de Docker no llega sin haberse probado. Para cambiarla:
+El playbook instala la última versión de Docker disponible la primera vez y **no la actualiza por su cuenta** (`unattended-upgrades` tampoco: solo aplica las actualizaciones de seguridad de la distribución y las de nginx.org). Así un cambio de versión de Docker no llega sin haberse probado. Para cambiarla:
 
 ```bash
 ansible-playbook site.yml --tags docker -e docker_upgrade=true                                   # a la última
@@ -99,6 +99,23 @@ ansible-playbook site.yml --tags docker -e docker_version=5:29.10.1-1~ubuntu.26.
 ```
 
 Las versiones disponibles se ven en el servidor con `apt-cache madison docker-ce`.
+
+## Nginx del host
+
+El rol `proxy` instala Nginx del repositorio de nginx.org, rama *stable*, con prioridad de apt (`/etc/apt/preferences.d/99nginx`) sobre el de la distribución: la misma versión en todos los servidores, en vez de la 1.24 de Ubuntu 24.04 o la 1.26 de Debian 13. `unattended-upgrades` aplica también sus actualizaciones (el rol `base` añade su origen, `base_unattended_upgrades_origins`). La rama *stable* solo recibe correcciones, y una vez al año pasa a la siguiente versión par (p. ej. de 1.30 a 1.32), que también llega sola; la configuración de ReMaKET no usa nada que cambie entre ellas.
+
+Toda la configuración es del playbook, sin depender de la que traiga el paquete:
+
+- `/etc/nginx/nginx.conf`: plantilla propia (`roles/proxy/templates/nginx.conf.j2`), con el usuario `nginx` del paquete de nginx.org.
+- `/etc/nginx/conf.d/remaket.conf`: el sitio de ReMaKET. Se borra `conf.d/default.conf`, el servidor por defecto del paquete.
+
+**HTTP/2** está activado en el servidor HTTPS (`http2 on;`). Los navegadores solo lo usan con TLS, así que antes de tener certificado el sitio va en HTTP/1.1; también puede quedarse en HTTP/1.1 detrás de un proxy con inspección TLS. Entre el Nginx del host y los contenedores todo sigue en HTTP/1.1. Para comprobarlo: `curl --http2 -sI https://<dominio>/ | head -1` debe empezar por `HTTP/2`.
+
+**HTTP/3** está preparado pero apagado (`proxy_http3: false`): aporta poco a esta aplicación y muchas redes de los centros bloquean el UDP 443 (el navegador vuelve a TCP sin más). Con `proxy_http3: true`, Nginx escucha también en QUIC, anuncia `Alt-Svc` y se abre el UDP 443 en `ufw`; al volver a `false`, se cierra.
+
+### Servidores instalados con el Nginx de la distribución
+
+Basta con volver a ejecutar el playbook (`--tags base,proxy` si no se quiere tocar la aplicación). El rol añade el repositorio, sustituye el paquete (apt retira `nginx-common`), escribe `nginx.conf` y el sitio en `conf.d/`, borra el antiguo de `sites-available`/`sites-enabled` y reinicia Nginx: unos segundos de corte. Los certificados y su renovación no cambian (certbot usa el webroot `proxy_acme_root` y recarga Nginx con `systemctl`).
 
 ## Probar sin tocar nada
 

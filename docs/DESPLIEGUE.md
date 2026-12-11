@@ -148,12 +148,34 @@ Inclúyela en las copias de seguridad de los secretos: sin ella no se pueden des
 
 ## Nginx del host
 
-Ejemplo mínimo para un dominio único:
+Ejemplo mínimo para un dominio único, con TLS y HTTP/2 (el playbook de Ansible deja una configuración equivalente, ver [`deploy/ansible/README.md`](../deploy/ansible/README.md#nginx-del-host)). `http2 on;` necesita Nginx 1.25.1 o posterior: la versión de los repositorios de algunas distribuciones (1.24 en Ubuntu 24.04) es anterior, así que conviene el [paquete de nginx.org](https://nginx.org/en/linux_packages.html), rama *stable*. Con una versión anterior, quitar `http2 on;` (el sitio funciona igual, en HTTP/1.1).
 
 ```nginx
 server {
     listen 80;
+    listen [::]:80;
     server_name remaket.example.com;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name remaket.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/remaket.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/remaket.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 60m;  # algo más que MAX_UPLOAD_SIZE_MB (50 por defecto)
 
     location / {
         proxy_pass http://127.0.0.1:3003;
@@ -165,6 +187,8 @@ server {
     }
 }
 ```
+
+HTTP/2 solo se usa con TLS. Para comprobarlo: `curl --http2 -sI https://remaket.example.com/ | head -1` debe empezar por `HTTP/2`. Entre el Nginx del host y el contenedor `web` todo va en HTTP/1.1 (`proxy_http_version 1.1`), y no hace falta más.
 
 El contenedor `web` limita las peticiones de los gateways por IP. Para ello toma la IP real de la cabecera `X-Real-IP` cuando la petición llega desde una red privada, así que el proxy del host debe ponerla, como en el ejemplo. `GATEWAY_MANAGEMENT_NETWORKS` (vacía por defecto) indica desde qué redes de los centros se puede administrar un gateway; sin ella, solo desde la LAN de su maqueta (ver `docs/GATEWAYS.md`).
 

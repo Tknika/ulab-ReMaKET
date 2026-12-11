@@ -32,6 +32,22 @@
     group: root
     mode: "0644"
 
+# Por defecto unattended-upgrades solo instala lo de la distribución. Se añaden
+# los orígenes de base_unattended_upgrades_origins (nginx.org, del rol proxy)
+# para no perder sus parches de seguridad. Docker no está: ver su rol.
+- name: Añadir orígenes a las actualizaciones automáticas
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/51remaket-unattended-upgrades
+    content: |
+      Unattended-Upgrade::Origins-Pattern {
+      {% for origin in base_unattended_upgrades_origins %}
+          "{{ origin }}";
+      {% endfor %}
+      };
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Fijar la zona horaria
   community.general.timezone:
     name: "{{ base_timezone }}"

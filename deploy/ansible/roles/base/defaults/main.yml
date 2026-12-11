@@ -27,3 +27,8 @@ base_packages:
   - openssl
   - ufw
   - unattended-upgrades
+
+# Orígenes de APT que unattended-upgrades actualiza además de los de la
+# distribución (formato Origins-Pattern). nginx.org: el Nginx del rol proxy.
+base_unattended_upgrades_origins:
+  - "origin=nginx,codename=${distro_codename},label=nginx"
