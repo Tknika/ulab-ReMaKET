@@ -42,6 +42,8 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 5. `isard-worker`: crea, da acceso y elimina las máquinas virtuales de las reservas en IsardVDI y mantiene las cuentas de su categoría (`backend/app/workers/isard.py`). Es el único proceso con credenciales de IsardVDI (ver `docs/DESPLIEGUE.md`).
 6. `gateway-monitor-worker`: vigila los gateways de las maquetas y avisa por correo de las incidencias (`backend/app/workers/gateway_monitor.py`, ver `docs/GATEWAYS.md`).
 
+La API y los workers se avisan de los cambios por PostgreSQL (`LISTEN/NOTIFY`), y la API se los pasa a la web en tiempo real (ver [Actualización en tiempo real](#actualización-en-tiempo-real)).
+
 ### Componentes retirados
 
 1. `redis`
@@ -79,6 +81,58 @@ Para ayudar a un centro, la administración puede ver y usar ReMaKET tal como lo
 2. El backend almacena en Garage (S3, bucket privado).
 3. Los recursos se sirven desde `/files/...`.
 4. El frontend normaliza URLs heredadas para resolverlas siempre contra el origen actual.
+
+### Actualización en tiempo real
+
+La API avisa a la web cuando cambia algo que se ve en pantalla, con *Server-Sent Events* en `GET /api/events`. Los eventos solo avisan: llevan un tipo y unos ids (`{"type": "gateway.changed", "gateway_id": "…"}`), nunca datos. La pantalla que lo recibe vuelve a pedir los suyos a su endpoint REST de siempre, así que los permisos siguen en un único sitio y por el stream no viaja nada sensible.
+
+**Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker` y `gateway-monitor-worker`. Todos publican en el canal `remaket_events` y la API lo escucha; no hay ningún servicio más.
+
+**Hooks del ORM (`backend/app/events.py`).** Nadie llama a `emit` a mano: una tabla declarativa (`RULES`) dice, por modelo, qué columnas importan, qué evento producen, con qué ids y para quién.
+
+1. `after_flush` anota los objetos creados, borrados o con cambios en esas columnas.
+2. `before_commit` hace `flush()`, resuelve las audiencias y publica con `pg_notify` en la misma transacción: si hay *rollback*, no sale nada, y un evento repetido en una transacción sale una vez.
+
+Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) no pasan por el ORM. Tras una de ellas, si el cambio se ve, se llama a `events.touch(db, Modelo, "evento", **columnas)` (p. ej. el *upsert* de `password_outbox` en `linked_accounts.queue_password`). También para los estados que se calculan al leer.
+
+**Eventos.**
+
+| Origen | Evento | Audiencia |
+|---|---|---|
+| `Reservation` (alta, baja, `status`) y `VmDeployment` (`status`, `access_url` presente o ausente, `last_error`) | `reservation.changed` (`reservation_id`) | el alumno y el profesorado del centro de la maqueta |
+| `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario |
+| `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
+| `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
+
+**Heartbeat de los gateways.** Llega cada minuto y no genera un evento por minuto: su telemetría (`last_seen_at`, `uptime_seconds`, `cpu_load`…) no emite, y `gateway_service.record_heartbeat` solo avisa si cambia la insignia visible (conexión, túnel, equipos que responden) o la alcanzabilidad de algún equipo. El paso a *Sin conexión* no lo marca ninguna petición: lo detecta `gateway-monitor-worker` al escribir `alert_offline_since`, y el evento sale solo.
+
+**Audiencias.** Cada evento lleva sus destinatarios como *tokens*: `admin`, `teachers:<centro>` y `user:<id>`. Cada conexión tiene los suyos según el usuario (`events.audience_of`) y solo recibe los eventos que comparten alguno. Con suplantación, los del usuario suplantado.
+
+**`GET /api/events`** (`backend/app/routers/events.py` y `backend/app/event_hub.py`):
+
+- Se autentica con la cabecera `Authorization` (el navegador lo leerá con `fetch`, no con `EventSource`, que no admite cabeceras): el token no va en la URL ni en los logs.
+- Responde `text/event-stream`. Primero `hello` con la versión de la API; después, los eventos de su audiencia, cada uno como `data: {…}`, y un comentario `: ping` cada 20 s para que los proxies no corten la conexión.
+- `resync` significa «se han podido perder eventos, vuelve a pedirlo todo»: lo recibe un cliente que va lento (su cola de 100 eventos se llena) o todos cuando la API pierde la conexión con PostgreSQL y se reconecta.
+- Vive unos 10 minutos (entre 9 y 10, para que no se reconecten todos a la vez), y nunca más allá de la caducidad del token. El cliente se reconecta y se vuelve a autenticar, de modo que una baja, un cambio de rol o de centro, o el fin de una suplantación se aplican solos.
+- Autentica, cierra la sesión de la base de datos y después empieza a enviar: una conexión abierta no ocupa el *pool*.
+- Como mucho 10 conexiones a la vez por usuario (`429` a partir de ahí); nunca por IP, porque el alumnado de un centro sale por la misma IP pública.
+- La API escucha el canal con una sola conexión de PostgreSQL dedicada (psycopg 3 asíncrono) y reparte los eventos a una cola por cliente.
+- Al apagar la API (SIGTERM, p. ej. en un despliegue), los streams se cierran solos y los navegadores se reconectan a la nueva; `--timeout-graceful-shutdown 5` acota la espera por el resto de conexiones.
+
+Para probarlo a mano (`-N` desactiva el búfer de curl):
+
+```bash
+TOKEN=$(curl -s localhost:3003/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"teacher@remaket.local","password":"ChangeMe123!"}' | jq -r .access_token)
+curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
+```
+
+**Añadir un evento.**
+
+1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
+2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
+3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
+4. Esta tabla.
 
 ### Importación de alumnado
 
