@@ -21,6 +21,7 @@ from uuid import uuid4
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app import events
 from app.exceptions import ConflictError, NotFoundError, ValidationError
 from app.integrations.isard import get_isard_settings
 from app.models import LinkedAccount, PasswordOutbox, User
@@ -113,6 +114,8 @@ def queue_password(db: Session, user: User, password: str) -> bool:
             },
         )
     )
+    # El upsert no pasa por el ORM: se avisa a mano (el perfil pasa a «sincronizando»).
+    events.touch(db, PasswordOutbox, "linked_account.changed", user_id=user.id, provider=PROVIDER)
     db.commit()
     return True
 

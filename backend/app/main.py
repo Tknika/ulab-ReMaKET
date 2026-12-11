@@ -1,14 +1,18 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.event_hub import hub
 from app.exceptions import DomainError
 from app.integrations.isard import get_isard_settings
 from app.routers import (
     auth_router,
+    events_router,
     mockups_router,
     reservations_router,
     server_hooks_router,
@@ -27,7 +31,18 @@ if _isard.password.get_secret_value() or _isard.password_private_key.get_secret_
         "credenciales de IsardVDI deben ir solo en isard.env, que carga el worker."
     )
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Eventos en tiempo real: los streams abiertos se cierran al recibir la
+    # señal de apagado, y la escucha de PostgreSQL al terminar.
+    hub.close_streams_on_exit()
+    yield
+    await hub.stop()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Remaket API",
     version="1.0.0",
     description="Plataforma de gestión de reservas para maquetas industriales",
@@ -56,6 +71,7 @@ app.include_router(reservations_router,     prefix="/reservations",     tags=["r
 app.include_router(uploads_router,          prefix="/files",            tags=["files"])
 app.include_router(server_hooks_router,     prefix="/server",           tags=["server-hooks"])
 app.include_router(gateways_router,         prefix="/gateways",         tags=["gateways"])
+app.include_router(events_router,           prefix="/events",           tags=["events"])
 
 
 @app.get("/health", tags=["health"])

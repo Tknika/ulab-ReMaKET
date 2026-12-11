@@ -25,11 +25,14 @@ anterior sigue valiendo hasta que se usa el nuevo código.
 
 import hashlib
 import secrets
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app import events
 from app.config import settings
 from app.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.integrations import routeros
@@ -165,6 +168,14 @@ def to_status(gateway: Gateway, now: datetime | None = None) -> GatewayStatusRes
         last_seen_at=gateway.last_seen_at,
         tunnel_handshake_at=gateway.tunnel_handshake_at,
     )
+
+
+def _badge(gateway: Gateway, now: datetime) -> tuple:
+    """Lo que se ve de un gateway en las listas, sin la hora de la última señal."""
+    status = to_status(gateway, now)
+    devices = gateway.mockup.devices if gateway.mockup is not None else []
+    reachable = tuple((d.id, device_reachable(d, gateway, now)) for d in devices)
+    return (status.connection, status.tunnel, status.devices_up, status.devices_total), reachable
 
 
 def to_center_response(gateway: Gateway, now: datetime | None = None) -> CenterGatewayResponse:
@@ -452,8 +463,8 @@ def gateway_of_mockup(db: Session, mockup: Mockup) -> Gateway | None:
     return db.query(Gateway).filter(Gateway.mockup_id == mockup.id).first()
 
 
-def ensure_not_in_use(db: Session, mockup_id: str) -> None:
-    """Impide cambiar la conexión de una maqueta mientras tiene una reserva en curso.
+def ongoing_reservations(mockup_ids: Iterable[str]) -> Select[tuple[Reservation]]:
+    """Reservas en curso de las maquetas.
 
     En curso = desde que se crea la máquina de la reserva hasta que se elimina
     (márgenes ``ISARD_LEAD_MINUTES`` y ``ISARD_GRACE_MINUTES``).
@@ -461,18 +472,22 @@ def ensure_not_in_use(db: Session, mockup_id: str) -> None:
     isard = get_isard_settings()
     margins = Margins.from_minutes(isard.lead_minutes, isard.grace_minutes)
     now = _now()
-    busy = (
-        db.query(Reservation.id)
+    return (
+        select(Reservation)
         .join(AvailabilitySlot, Reservation.slot_id == AvailabilitySlot.id)
-        .filter(
-            Reservation.mockup_id == mockup_id,
+        .where(
+            Reservation.mockup_id.in_(list(mockup_ids)),
             Reservation.status != ReservationStatus.CANCELLED,
             AvailabilitySlot.is_cancelled.is_(False),
             AvailabilitySlot.starts_at <= now + margins.lead,
             AvailabilitySlot.ends_at >= now - margins.grace,
         )
-        .first()
     )
+
+
+def ensure_not_in_use(db: Session, mockup_id: str) -> None:
+    """Impide cambiar la conexión de una maqueta mientras tiene una reserva en curso."""
+    busy = db.scalars(ongoing_reservations([mockup_id]).limit(1)).first()
     if busy is not None:
         raise ConflictError(
             "La maqueta tiene una reserva en curso: haz este cambio cuando termine"
@@ -605,6 +620,7 @@ def record_heartbeat(
     """Guarda el estado que envía el gateway; responde cuándo volver y qué configuración tener."""
     _lock(db, gateway)
     now = _now()
+    badge_before, devices_before = _badge(gateway, now)
     gateway.last_seen_at = now
     gateway.serial = report.serial or None
     gateway.model = report.model or None
@@ -633,6 +649,12 @@ def record_heartbeat(
     if action is None and gateway_backups.due(gateway, now):
         action = GatewayAction.BACKUP
     interval = _send_interval(gateway)
+    # La telemetría no emite eventos (ver app/events.py): solo si cambia lo que se ve.
+    badge_after, devices_after = _badge(gateway, now)
+    if badge_after != badge_before:
+        events.touch(db, gateway, "gateway.changed")
+    if devices_after != devices_before and gateway.mockup_id is not None:
+        events.touch(db, MockupDevice, "mockup.devices_changed", mockup_id=gateway.mockup_id)
     db.commit()
     return GatewayHeartbeatResponse(
         interval=interval,
