@@ -72,7 +72,7 @@ Despliegue en servidores: playbook de Ansible en `deploy/ansible/` (instalación
 ```bash
 make setup            # backend/.venv con el Python de .python-version + npm ci + hooks de pre-commit
 make lint             # ruff (backend) + vue-tsc (frontend) + ansible-lint (deploy/ansible)
-make test             # pytest (SQLite) + vitest
+make test             # pytest (PostgreSQL desechable en Docker) + vitest
 make test-migrations  # Alembic contra un PostgreSQL desechable en Docker
 make build-frontend   # vite build
 make check-contract   # los tipos TS del frontend coinciden con el OpenAPI del backend
@@ -88,9 +88,9 @@ Reglas:
 - Las tablas legacy que conserva la migración 009 están excluidas en `alembic/env.py` (`LEGACY_TABLES`). Cuando una migración las elimine, quitarlas también de esa lista.
 - Contrato backend ↔ frontend: tras cambiar un esquema de `backend/app/schemas/` (o la firma de un endpoint), ejecutar `make contract`, commitear `frontend/src/types/api.generated.ts` y corregir lo que señale `make lint-frontend`. Un tipo nuevo de la API se expone en `frontend/src/types/index.ts` como alias (`Schemas['...']`), nunca como interfaz escrita a mano.
 - pre-commit (`.pre-commit-config.yaml`, activado por `make setup`): antes de cada commit busca secretos (gitleaks), claves privadas, ficheros `.env` o muy grandes y errores de ruff. Si bloquea un commit, corregir la causa; `--no-verify` solo en casos justificados.
-- Dependabot (`.github/dependabot.yml`) abre PRs agrupados los días 1 y 15 de cada mes: por ecosistema, uno con menores y parches (`*-menores`, se mergea si el CI pasa) y otro con todas las versiones mayores (`*-mayores`, suele requerir cambios y puede quedarse abierto como recordatorio); los de seguridad (`*-seguridad`) llegan en cuanto se publica el aviso. No rebasa automáticamente: comentar `@dependabot rebase` antes de revisar un PR desactualizado. Si actualiza la imagen de PostgreSQL de `docker-compose.yml`, alinear también la de `.github/workflows/ci.yml` y `scripts/check-migrations.sh`.
+- Dependabot (`.github/dependabot.yml`) abre PRs agrupados los días 1 y 15 de cada mes: por ecosistema, uno con menores y parches (`*-menores`, se mergea si el CI pasa) y otro con todas las versiones mayores (`*-mayores`, suele requerir cambios y puede quedarse abierto como recordatorio); los de seguridad (`*-seguridad`) llegan en cuanto se publica el aviso. No rebasa automáticamente: comentar `@dependabot rebase` antes de revisar un PR desactualizado. Si actualiza la imagen de PostgreSQL de `docker-compose.yml`, alinear también las de `.github/workflows/ci.yml`, `scripts/check-migrations.sh` y `scripts/test-backend.sh`.
 - Versiones de referencia: Python en `.python-version`, Node en `.nvmrc`, imágenes Docker con versión exacta. Se actualizan en un PR propio para que el CI las valide.
-- Los tests unitarios del backend usan SQLite en memoria; las pruebas contra PostgreSQL real son las de `make test-migrations` y `make test-integration`.
+- Los tests unitarios del backend usan PostgreSQL, como producción: `make test-backend` levanta uno desechable en Docker, o usa el servidor de `TEST_DATABASE_URL` (el CI). La suite crea en él su propia base de datos con `alembic upgrade head` y ejecuta cada test en una transacción que se deshace al acabar, así que el código puede hacer `commit()`. Para lanzar pytest a mano, exportar `TEST_DATABASE_URL`. El código de producción no lleva ramas por dialecto para los tests.
 - Tests de integración (`tests/integration/`): caja negra por HTTP a través de nginx y Mailpit, sin importar código del backend. Todo flujo de negocio nuevo (endpoint, permiso, correo) debe tener aquí su test. Cada test crea sus propios datos con la fixture `world` y busca los correos por destinatario, así que no dependen del orden. Dejan datos en el stack de desarrollo: `make reset` lo limpia.
 
 ## Skills

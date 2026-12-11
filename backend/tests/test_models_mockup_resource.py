@@ -6,10 +6,11 @@ del API (los cuatro buckets por separado) y que un nuevo `kind` puede
 añadirse sin tocar el resto del sistema.
 """
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Mockup, MockupResource, MockupResourceTranslation
+from app.models import Mockup, MockupResource, MockupResourceTranslation, User
 from app.models.enums import Language, MaterialType, ResourceKind, Role
 
 
@@ -26,14 +27,20 @@ def _resource(kind: ResourceKind, *, language: Language = Language.ES) -> Mockup
     return resource
 
 
+@pytest.fixture()
+def owner(make_center, make_user) -> User:
+    """Profesor (y su centro) al que pertenecen las maquetas de los tests."""
+    return make_user(role=Role.TEACHER, training_center_id=make_center().id)
+
+
 class TestMockupResourceModel:
-    def test_las_vistas_por_tipo_filtran_por_kind(self, db_session: Session) -> None:
+    def test_las_vistas_por_tipo_filtran_por_kind(self, db_session: Session, owner: User) -> None:
         mockup = Mockup(
             id="m1",
             name="Maqueta",
             slug="maqueta",
-            training_center_id="c1",
-            created_by_id="u1",
+            training_center_id=owner.training_center_id,
+            created_by_id=owner.id,
         )
         mockup.resources = [
             _resource(ResourceKind.MATERIAL),
@@ -52,13 +59,13 @@ class TestMockupResourceModel:
             ResourceKind.TEACHING_RESOURCE
         ]
 
-    def test_las_vistas_por_tipo_estan_ordenadas_por_position(self, db_session: Session) -> None:
+    def test_las_vistas_por_tipo_estan_ordenadas_por_position(self, db_session: Session, owner: User) -> None:
         mockup = Mockup(
             id="m2",
             name="Maqueta",
             slug="maqueta-2",
-            training_center_id="c1",
-            created_by_id="u1",
+            training_center_id=owner.training_center_id,
+            created_by_id=owner.id,
         )
         for i in (2, 0, 1):
             r = MockupResource(
@@ -71,7 +78,7 @@ class TestMockupResourceModel:
         db_session.refresh(mockup)
         assert [r.position for r in mockup.materials] == [0, 1, 2]
 
-    def test_un_solo_kind_no_expone_columnas_del_otro(self, db_session: Session) -> None:
+    def test_un_solo_kind_no_expone_columnas_del_otro(self, db_session: Session, owner: User) -> None:
         material = _resource(ResourceKind.MATERIAL)
         material.translations[0].resource_type = MaterialType.PDF
         material.translations[0].url = "https://files.local/a.pdf"
@@ -82,8 +89,8 @@ class TestMockupResourceModel:
             id="m3",
             name="Maqueta",
             slug="maqueta-3",
-            training_center_id="c1",
-            created_by_id="u1",
+            training_center_id=owner.training_center_id,
+            created_by_id=owner.id,
         )
         mockup.resources = [material, practice]
         db_session.add(mockup)
@@ -95,13 +102,13 @@ class TestMockupResourceModel:
         assert mockup.practices[0].translations[0].pdf_url == "https://files.local/p.pdf"
         assert mockup.practices[0].translations[0].resource_type is None
 
-    def test_borrar_la_maqueta_elimina_sus_recursos(self, db_session: Session) -> None:
+    def test_borrar_la_maqueta_elimina_sus_recursos(self, db_session: Session, owner: User) -> None:
         mockup = Mockup(
             id="m4",
             name="Maqueta",
             slug="maqueta-4",
-            training_center_id="c1",
-            created_by_id="u1",
+            training_center_id=owner.training_center_id,
+            created_by_id=owner.id,
         )
         mockup.resources = [_resource(ResourceKind.MATERIAL)]
         db_session.add(mockup)
