@@ -5,20 +5,16 @@ La API solo cifra la contraseña con la clave pública del worker y la deja en
 """
 
 import threading
-from collections.abc import Generator
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, delete
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
 
 from app.integrations.isard import IsardSettings
-from app.models import LinkedAccount, PasswordOutbox, TrainingCenter, User
+from app.models import LinkedAccount, PasswordOutbox, User
 from app.models.enums import LinkedAccountStatus, Role
 from app.sealing import generate_keypair, unseal
-from app.services.auth_service import hash_password
 from app.services import linked_accounts, user_service
 
 PASSWORD = "ChangeMe123!"
@@ -211,44 +207,14 @@ class TestProfile:
         assert client.get("/users/me/linked-accounts").status_code == 401
 
 
-class TestConcurrentCreation:
-    """La API y el worker crean la misma cuenta a la vez, cada uno en su transacción."""
-
-    @pytest.fixture()
-    def engine(self, db_engine: Engine) -> Generator[Engine, None, None]:
-        engine = create_engine(db_engine.url, poolclass=NullPool)
-        yield engine
-        engine.dispose()
-
-    @pytest.fixture()
-    def teacher_id(self, engine: Engine) -> Generator[str, None, None]:
-        # Datos confirmados de verdad (fuera de la transacción de cada test):
-        # la otra conexión tiene que verlos. Se borran al acabar.
-        with Session(engine) as db:
-            center = TrainingCenter(name="Centro carrera", code=f"R{uuid4().hex[:6]}")
-            db.add(center)
-            db.flush()
-            user = User(
-                id=str(uuid4()), first_name="Profe", last_name="Carrera",
-                email=f"carrera-{uuid4().hex[:8]}@remaket.local",
-                password_hash=hash_password(PASSWORD), role=Role.TEACHER,
-                training_center_id=center.id,
-            )
-            db.add(user)
-            db.commit()
-            user_id, center_id = user.id, center.id
-        yield user_id
-        with Session(engine) as db:
-            db.execute(delete(PasswordOutbox).where(PasswordOutbox.user_id == user_id))
-            db.execute(delete(LinkedAccount).where(LinkedAccount.user_id == user_id))
-            db.execute(delete(User).where(User.id == user_id))
-            db.execute(delete(TrainingCenter).where(TrainingCenter.id == center_id))
-            db.commit()
+class TestConcurrency:
+    """Peticiones simultáneas, cada una en su transacción y su conexión."""
 
     def test_el_alta_usa_la_cuenta_del_worker_y_encola_la_contrasena(
-        self, engine: Engine, teacher_id: str, keys: tuple[str, str]
+        self, race_engine: Engine, race_teacher: str, keys: tuple[str, str]
     ) -> None:
-        with Session(engine) as worker, Session(engine) as api:
+        teacher_id = race_teacher
+        with Session(race_engine) as worker, Session(race_engine) as api:
             first = linked_accounts.ensure_account(worker, teacher_id)  # sin confirmar aún
             result: dict = {}
 
@@ -278,3 +244,38 @@ class TestConcurrentCreation:
             assert account.status == LinkedAccountStatus.NEEDS_PASSWORD
             outbox = api.query(PasswordOutbox).filter_by(user_id=teacher_id).one()
             assert unseal(keys[1], outbox.sealed) == PASSWORD
+
+    def test_dos_contrasenas_a_la_vez_dejan_una_fila_con_la_ultima(
+        self, race_engine: Engine, race_teacher: str, keys: tuple[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # Por ejemplo, un login y un cambio de contraseña del mismo usuario.
+        with Session(race_engine) as first, Session(race_engine) as second:
+            # La primera petición encola su contraseña, pero aún no confirma.
+            monkeypatch.setattr(first, "commit", lambda: None)
+            assert linked_accounts.queue_password(first, first.get(User, race_teacher), PASSWORD)
+            result: dict = {}
+
+            def second_queues() -> None:
+                try:
+                    result["queued"] = linked_accounts.queue_password(
+                        second, second.get(User, race_teacher), NEW
+                    )
+                except Exception as exc:  # noqa: BLE001 - se comprueba abajo
+                    result["error"] = exc
+
+            thread = threading.Thread(target=second_queues)
+            thread.start()
+            # La segunda espera a que la primera confirme…
+            thread.join(timeout=0.5)
+            assert thread.is_alive()
+            Session.commit(first)
+            thread.join(timeout=10)
+
+            # …y en vez de fallar por la restricción única, deja la suya.
+            assert "error" not in result, result.get("error")
+            assert result["queued"] is True
+            second.expire_all()
+            outbox = second.query(PasswordOutbox).filter_by(user_id=race_teacher).one()
+            assert unseal(keys[1], outbox.sealed) == NEW
+            assert (outbox.attempts, outbox.last_error, outbox.next_attempt_at) == (0, None, None)
