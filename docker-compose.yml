@@ -100,7 +100,9 @@ services:
         condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
-    command: uvicorn app.main:app --host 0.0.0.0 --port 4004 --proxy-headers --forwarded-allow-ips=*
+    # --timeout-graceful-shutdown: al parar, no espera más de 5 s a las conexiones
+    # abiertas (los streams de GET /events ya se cierran solos con la señal).
+    command: uvicorn app.main:app --host 0.0.0.0 --port 4004 --proxy-headers --forwarded-allow-ips=* --timeout-graceful-shutdown 5
 
   # Worker de IsardVDI (backend/app/workers/isard.py): máquinas de las reservas,
   # catálogo de plantillas y cuentas de la categoría de ReMaKET.

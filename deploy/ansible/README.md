@@ -111,6 +111,8 @@ Toda la configuración es del playbook, sin depender de la que traiga el paquete
 
 **HTTP/2** está activado en el servidor HTTPS (`http2 on;`). Los navegadores solo lo usan con TLS, así que antes de tener certificado el sitio va en HTTP/1.1; también puede quedarse en HTTP/1.1 detrás de un proxy con inspección TLS. Entre el Nginx del host y los contenedores todo sigue en HTTP/1.1. Para comprobarlo: `curl --http2 -sI https://<dominio>/ | head -1` debe empezar por `HTTP/2`.
 
+**Tiempo real:** `location = /api/events` reenvía los *Server-Sent Events* sin búfer ni gzip y con conexiones largas (ver «Nginx del host» en `docs/DESPLIEGUE.md`).
+
 **HTTP/3** está preparado pero apagado (`proxy_http3: false`): aporta poco a esta aplicación y muchas redes de los centros bloquean el UDP 443 (el navegador vuelve a TCP sin más). Con `proxy_http3: true`, Nginx escucha también en QUIC, anuncia `Alt-Svc` y se abre el UDP 443 en `ufw`; al volver a `false`, se cierra.
 
 ### Servidores instalados con el Nginx de la distribución

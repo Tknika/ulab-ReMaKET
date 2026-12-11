@@ -177,6 +177,20 @@ server {
 
     client_max_body_size 60m;  # algo más que MAX_UPLOAD_SIZE_MB (50 por defecto)
 
+    # Eventos en tiempo real (Server-Sent Events): sin búfer y con conexiones largas.
+    location = /api/events {
+        proxy_pass http://127.0.0.1:3003;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 15m;
+        gzip off;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3003;
         proxy_http_version 1.1;
@@ -187,6 +201,8 @@ server {
     }
 }
 ```
+
+El bloque `location = /api/events` es para las actualizaciones en tiempo real (*Server-Sent Events*, ver `docs/APLICACION.md`): sin él, Nginx acumula los eventos en su búfer y la web no los recibe hasta mucho después. El contenedor `web` ya lo hace con su propio Nginx, pero Nginx no reenvía la cabecera `X-Accel-Buffering` que pone la API, así que el proxy del host también lo necesita. Para comprobarlo, con un token de sesión: `curl -N https://remaket.example.com/api/events -H "Authorization: Bearer $TOKEN"` debe mostrar `data: {"type": "hello", …}` al momento y `: ping` cada 20 s.
 
 HTTP/2 solo se usa con TLS. Para comprobarlo: `curl --http2 -sI https://remaket.example.com/ | head -1` debe empezar por `HTTP/2`. Entre el Nginx del host y el contenedor `web` todo va en HTTP/1.1 (`proxy_http_version 1.1`), y no hace falta más.
 
