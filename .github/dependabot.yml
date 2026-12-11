@@ -12,6 +12,11 @@
 # PostgreSQL 15), que se cambian a propósito (ver "Versiones de referencia" en
 # AGENTS.md).
 #
+# Mensajes con el formato de Conventional Commits (ver AGENTS.md):
+# `build(deps): …` (`build(deps-dev): …` en las dependencias de desarrollo de
+# npm) y `ci(deps): …` en las GitHub Actions. El texto tras el prefijo lo
+# escribe Dependabot y siempre va en inglés.
+#
 # Sin rebases automáticos: cada merge en main no relanza el CI de todos los PRs
 # abiertos. Para actualizar uno antes de revisarlo, comentar `@dependabot rebase`.
 
@@ -27,6 +32,9 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    commit-message:
+      prefix: build
+      include: scope
     rebase-strategy: disabled
     groups:
       python-menores:
@@ -43,6 +51,9 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    commit-message:
+      prefix: build
+      include: scope
     rebase-strategy: disabled
     groups:
       frontend-menores:
@@ -61,6 +72,9 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    commit-message:
+      prefix: build
+      include: scope
     rebase-strategy: disabled
     groups:
       imagenes-menores:
@@ -83,6 +97,9 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    commit-message:
+      prefix: build
+      include: scope
     rebase-strategy: disabled
     groups:
       servicios-menores:
@@ -103,6 +120,9 @@ updates:
       interval: cron
       cronjob: "0 6 1,15 * *"
       timezone: Europe/Madrid
+    commit-message:
+      prefix: ci
+      include: scope
     rebase-strategy: disabled
     groups:
       actions:
