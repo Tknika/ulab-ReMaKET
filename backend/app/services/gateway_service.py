@@ -85,13 +85,6 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _aware(dt: datetime | None) -> datetime | None:
-    # SQLite (tests) devuelve fechas sin zona horaria.
-    if dt is None or dt.tzinfo is not None:
-        return dt
-    return dt.replace(tzinfo=timezone.utc)
-
-
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -129,7 +122,7 @@ def _stale_after(gateway: Gateway) -> timedelta:
 def connection(gateway: Gateway, now: datetime | None = None) -> GatewayConnection:
     if gateway.secret_hash is None:
         return GatewayConnection.PENDING
-    last_seen = _aware(gateway.last_seen_at)
+    last_seen = gateway.last_seen_at
     if last_seen is None or (now or _now()) - last_seen > _stale_after(gateway):
         return GatewayConnection.OFFLINE
     return GatewayConnection.ONLINE
@@ -140,8 +133,8 @@ def tunnel(gateway: Gateway, now: datetime | None = None) -> GatewayTunnel:
         return GatewayTunnel.UNKNOWN
     if not gateway.tunnel_peers:
         return GatewayTunnel.NOT_CONFIGURED
-    handshake = _aware(gateway.tunnel_handshake_at)
-    last_seen = _aware(gateway.last_seen_at)
+    handshake = gateway.tunnel_handshake_at
+    last_seen = gateway.last_seen_at
     # Se compara con el último heartbeat, que es cuando el gateway lo midió.
     if handshake is None or last_seen is None or last_seen - handshake > _TUNNEL_HANDSHAKE_MAX:
         return GatewayTunnel.DOWN
@@ -153,7 +146,7 @@ def device_reachable(device: MockupDevice, gateway: Gateway | None, now: datetim
     now = now or _now()
     if gateway is None or connection(gateway, now) is not GatewayConnection.ONLINE:
         return None
-    checked = _aware(device.checked_at)
+    checked = device.checked_at
     if checked is None or device.reachable is None or now - checked > _stale_after(gateway):
         return None
     return device.reachable
@@ -169,8 +162,8 @@ def to_status(gateway: Gateway, now: datetime | None = None) -> GatewayStatusRes
         name=gateway.name,
         connection=connection(gateway, now),
         tunnel=tunnel(gateway, now),
-        last_seen_at=_aware(gateway.last_seen_at),
-        tunnel_handshake_at=_aware(gateway.tunnel_handshake_at),
+        last_seen_at=gateway.last_seen_at,
+        tunnel_handshake_at=gateway.tunnel_handshake_at,
     )
 
 
@@ -185,13 +178,13 @@ def to_center_response(gateway: Gateway, now: datetime | None = None) -> CenterG
 def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayResponse:
     now = now or _now()
     manual = gateway_backups.unreviewed_manual_change(gateway)
-    expires = _aware(gateway.enrollment_expires_at)
+    expires = gateway.enrollment_expires_at
     pending_code = gateway.enrollment_token_hash and expires and expires > now
     return GatewayResponse(
         **to_center_response(gateway, now).model_dump(),
         training_center_id=gateway.training_center_id,
         training_center_name=gateway.training_center.name if gateway.training_center else None,
-        enrolled_at=_aware(gateway.enrolled_at),
+        enrolled_at=gateway.enrolled_at,
         enrollment_expires_at=expires if pending_code else None,
         serial=gateway.serial,
         model=gateway.model,
@@ -214,23 +207,23 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         local_subnet=mockup_network.for_gateway(gateway).subnet,
         router_ip=mockup_network.for_gateway(gateway).router_ip,
         config_state=gateway_config.state(gateway, api_url()),
-        config_applied_at=_aware(gateway.config_applied_at),
+        config_applied_at=gateway.config_applied_at,
         config_error=gateway.config_error,
         admin_password_custodied=gateway.admin_password_encrypted is not None,
-        admin_password_set_at=_aware(gateway.admin_password_set_at),
-        admin_password_revealed_at=_aware(gateway.admin_password_revealed_at),
+        admin_password_set_at=gateway.admin_password_set_at,
+        admin_password_revealed_at=gateway.admin_password_revealed_at,
         admin_password_revealed_by=(
             full_name(gateway.admin_password_revealed_by) if gateway.admin_password_revealed_by else None
         ),
         pending_action=gateway.pending_action,
-        pending_action_at=_aware(gateway.pending_action_at),
+        pending_action_at=gateway.pending_action_at,
         pending_action_by=full_name(gateway.pending_action_by) if gateway.pending_action_by else None,
         last_action=gateway.last_action,
-        last_action_at=_aware(gateway.last_action_at),
-        log_received_at=_aware(gateway.log_received_at),
-        backup_checked_at=_aware(gateway.backup_checked_at),
-        manual_change_at=_aware(manual.created_at) if manual else None,
-        created_at=_aware(gateway.created_at) or now,
+        last_action_at=gateway.last_action_at,
+        log_received_at=gateway.log_received_at,
+        backup_checked_at=gateway.backup_checked_at,
+        manual_change_at=manual.created_at if manual else None,
+        created_at=gateway.created_at or now,
     )
 
 
@@ -367,7 +360,7 @@ def _isard_setup(gateway: Gateway) -> GatewayIsardSetup:
         vpn_configured=gateway.vpn_conf_encrypted is not None,
         vpn_address=gateway.vpn_address,
         vpn_endpoint=gateway.vpn_endpoint,
-        vpn_configured_at=_aware(gateway.vpn_configured_at),
+        vpn_configured_at=gateway.vpn_configured_at,
     )
 
 
@@ -414,7 +407,7 @@ def reveal_admin_password(db: Session, gateway_id: str, admin: User) -> GatewayA
     return GatewayAdminPassword(
         username="admin",
         password=value,
-        set_at=_aware(gateway.admin_password_set_at),
+        set_at=gateway.admin_password_set_at,
         applied=gateway.admin_password_confirmed_at is not None,
         previous_password=gateway_admin.previous_password(gateway),
     )
@@ -447,7 +440,7 @@ def cancel_action(db: Session, gateway_id: str) -> GatewayResponse:
 def get_log(db: Session, gateway_id: str) -> GatewayLog:
     gateway = _get(db, gateway_id)
     return GatewayLog(
-        received_at=_aware(gateway.log_received_at),
+        received_at=gateway.log_received_at,
         lines=[GatewayLogLine.model_validate(line) for line in gateway.log_lines or []],
     )
 
@@ -580,7 +573,7 @@ def set_mockup_gateway(db: Session, mockup: Mockup, gateway_id: str | None) -> N
 def enroll(db: Session, token: str) -> str:
     """Canjea un código de alta por el script que instala el agente en el gateway."""
     gateway = db.query(Gateway).filter(Gateway.enrollment_token_hash == _hash(token)).first()
-    expires = _aware(gateway.enrollment_expires_at) if gateway else None
+    expires = gateway.enrollment_expires_at if gateway else None
     if gateway is None or expires is None or expires <= _now():
         raise NotFoundError("Código de alta no válido o caducado")
     secret = secrets.token_urlsafe(32)
@@ -657,12 +650,12 @@ def record_backup(db: Session, gateway: Gateway, report: GatewayBackupReport, se
 def _backup_response(backup: GatewayBackup) -> GatewayBackupResponse:
     return GatewayBackupResponse(
         id=backup.id,
-        created_at=_aware(backup.created_at),
+        created_at=backup.created_at,
         routeros_version=backup.routeros_version,
         size=len(backup.content.encode("utf-8")),
         manual_change=backup.manual_change,
         changed_sections=backup.changed_sections,
-        reviewed_at=_aware(backup.reviewed_at),
+        reviewed_at=backup.reviewed_at,
         reviewed_by=full_name(backup.reviewed_by) if backup.reviewed_by else None,
     )
 
@@ -674,7 +667,7 @@ def list_backups(db: Session, gateway_id: str) -> list[GatewayBackupResponse]:
 def backup_file(db: Session, gateway_id: str, backup_id: str) -> tuple[str, str]:
     """Nombre de fichero y contenido de una copia."""
     backup, text = gateway_backups.content(db, gateway_id, backup_id)
-    return f"{backup.gateway.name}-{_aware(backup.created_at):%Y%m%d-%H%M}.rsc", text
+    return f"{backup.gateway.name}-{backup.created_at:%Y%m%d-%H%M}.rsc", text
 
 
 def backup_diff(db: Session, gateway_id: str, backup_id: str) -> str:

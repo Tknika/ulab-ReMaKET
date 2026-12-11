@@ -11,8 +11,8 @@
 #   5. upgrade head   — y se pueden volver a aplicar
 #   6. seed.py        — los datos demo se cargan sobre el esquema resultante
 #
-# Los tests unitarios usan SQLite + create_all(), así que nunca ejecutan las
-# migraciones: este script cubre ese hueco.
+# Los tests unitarios ya aplican `upgrade head` sobre una base vacía; este
+# script cubre el resto: alembic check, enums, downgrade y seed.
 #
 # ¿Contra qué base de datos?
 #   - Si MIGRATIONS_DATABASE_URL está definida (CI), se usa esa base. Debe

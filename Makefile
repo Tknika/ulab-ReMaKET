@@ -66,8 +66,8 @@ lint-ansible:
 .PHONY: test test-backend test-frontend
 test: test-backend test-frontend ## Tests unitarios (pytest + vitest)
 
-test-backend:
-	cd $(BACKEND) && $(PYTHON) -m pytest
+test-backend: ## Tests del backend contra PostgreSQL (usa Docker si no hay TEST_DATABASE_URL)
+	PYTHON=$(PYTHON) scripts/test-backend.sh
 
 test-frontend:
 	cd $(FRONTEND) && npx vitest run

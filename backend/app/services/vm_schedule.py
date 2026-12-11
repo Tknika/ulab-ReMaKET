@@ -16,18 +16,13 @@ funcionar), se para y se elimina. Las reservas del mismo alumno no se cuentan co
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import AvailabilitySlot, Reservation
 from app.models.enums import ReservationStatus
-
-
-def aware(dt: datetime) -> datetime:
-    """Las fechas sin zona (SQLite) se interpretan como UTC."""
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -55,7 +50,7 @@ def _neighbours(db: Session, reservation: Reservation):
 
 
 def access_from(db: Session, reservation: Reservation, margins: Margins) -> datetime:
-    starts = aware(reservation.slot.starts_at)
+    starts = reservation.slot.starts_at
     earliest = starts - margins.lead
     previous_end = (
         _neighbours(db, reservation)
@@ -67,12 +62,12 @@ def access_from(db: Session, reservation: Reservation, margins: Margins) -> date
         .scalar()
     )
     if previous_end is not None:
-        earliest = max(earliest, aware(previous_end))
+        earliest = max(earliest, previous_end)
     return min(earliest, starts)
 
 
 def access_until(db: Session, reservation: Reservation, margins: Margins) -> datetime:
-    ends = aware(reservation.slot.ends_at)
+    ends = reservation.slot.ends_at
     latest = ends + margins.grace
     next_start = (
         _neighbours(db, reservation)
@@ -84,10 +79,10 @@ def access_until(db: Session, reservation: Reservation, margins: Margins) -> dat
         .scalar()
     )
     if next_start is not None:
-        latest = min(latest, aware(next_start))
+        latest = min(latest, next_start)
     return max(latest, ends)
 
 
 def vm_lifetime(starts_at: datetime, ends_at: datetime, margins: Margins) -> tuple[datetime, datetime]:
     """Intervalo máximo en que la máquina de una franja puede existir."""
-    return aware(starts_at) - margins.lead, aware(ends_at) + margins.grace
+    return starts_at - margins.lead, ends_at + margins.grace

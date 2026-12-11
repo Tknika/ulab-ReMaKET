@@ -319,18 +319,6 @@ def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode()).hexdigest()
 
 
-def _as_utc(value: datetime) -> datetime:
-    """Normaliza un datetime a UTC con zona.
-
-    Algunos backends (p. ej. SQLite) devuelven datetimes sin zona aunque la
-    columna sea `timezone=True`; sin esto la comparación con `now(utc)`
-    fallaría con TypeError.
-    """
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value
-
-
 def create_password_reset_token(db: Session, email: str) -> str | None:
     """Genera un token de reset, lo guarda en BD y devuelve el token en claro.
     Devuelve None si el email no existe (no revelamos si existe o no)."""
@@ -350,7 +338,7 @@ def reset_password_with_token(db: Session, raw_token: str, new_password: str) ->
     if user is None:
         raise ValidationError("Token inválido o caducado")
     if user.password_reset_token_expires_at is None or \
-            _as_utc(user.password_reset_token_expires_at) < datetime.now(timezone.utc):
+            user.password_reset_token_expires_at < datetime.now(timezone.utc):
         raise ValidationError("Token inválido o caducado")
     user.password_hash = hash_password(new_password)
     user.must_change_password = False

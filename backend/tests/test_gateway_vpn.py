@@ -1,7 +1,6 @@
 """Conexión de los gateways con IsardVDI: subred publicada, .conf de la Remote VPN y cifrado."""
 
 import base64
-import os
 
 import pytest
 from cryptography.fernet import Fernet
@@ -15,11 +14,13 @@ from app.models.enums import Role
 from app.services import gateway_vpn
 
 
-def _key() -> str:
-    return base64.b64encode(os.urandom(32)).decode()
+def _key(byte: int) -> str:
+    # Claves fijas: forman parte de los IDs de los tests parametrizados, que
+    # deben ser iguales en cada ejecución (p. ej. para repartirlos con pytest-xdist).
+    return base64.b64encode(bytes([byte]) * 32).decode()
 
 
-PRIVATE, SERVER = _key(), _key()
+PRIVATE, SERVER = _key(1), _key(2)
 
 
 def conf(address: str = "10.0.0.9", **over: str) -> str:

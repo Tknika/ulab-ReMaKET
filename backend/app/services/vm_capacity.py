@@ -19,7 +19,7 @@ from app.models import AvailabilitySlot, Mockup, Reservation
 from app.models.enums import ReservationStatus
 from app.services.vm_schedule import Margins, vm_lifetime
 
-#: Serializa las comprobaciones concurrentes (PostgreSQL), igual que el bloqueo
+#: Serializa las comprobaciones concurrentes, igual que el bloqueo
 #: del hueco serializa su aforo.
 _LOCK_KEY = 0x564D434150  # "VMCAP"
 
@@ -45,8 +45,7 @@ def ensure_vm_capacity(
     limit = settings.max_concurrent_vms
     if limit <= 0 or not slot.mockup.isard_template_id:
         return
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
 
     margins = Margins.from_minutes(settings.lead_minutes, settings.grace_minutes)
     start, end = vm_lifetime(slot.starts_at, slot.ends_at, margins)

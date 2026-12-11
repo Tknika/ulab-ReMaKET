@@ -24,11 +24,9 @@ def acquire_leadership(
     """Espera hasta ser el único worker activo de su tipo (``key``).
 
     Devuelve la conexión que lo garantiza: el bloqueo de PostgreSQL
-    (``pg_advisory_lock``) vive mientras siga abierta. En SQLite (tests) no
-    hay bloqueo.
+    (``pg_advisory_lock``) vive mientras siga abierta. Devuelve ``None`` si se
+    pide parar antes de obtenerlo.
     """
-    if db_engine.dialect.name != "postgresql":
-        return None
     waiting_logged = False
     while not stop.is_set():
         try:

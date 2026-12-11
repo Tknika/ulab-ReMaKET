@@ -1,26 +1,46 @@
 """Fixtures compartidas para la suite de tests.
 
-Los tests usan SQLite en memoria (no requieren PostgreSQL ni Docker) y
-sobreescriben la dependencia `get_db` de FastAPI. El envío de email se
-sustituye siempre por un doble para no depender de un servidor SMTP.
+Los tests usan PostgreSQL, la misma base de datos que producción:
+
+- El servidor lo indica ``TEST_DATABASE_URL`` (el CI usa un servicio
+  ``postgres``; en local, ``make test-backend`` levanta uno desechable en
+  Docker con ``scripts/test-backend.sh``).
+- La suite crea en ese servidor una base de datos propia, le aplica las
+  migraciones (``alembic upgrade head``) y la elimina al acabar: nunca toca
+  la base de datos de la URL.
+- Cada test se ejecuta dentro de una transacción que se deshace al final. La
+  sesión trabaja sobre un SAVEPOINT, así que el código puede hacer
+  ``commit()`` y ``rollback()`` con normalidad.
+
+La dependencia ``get_db`` de FastAPI se sustituye por esa sesión, y el envío
+de email por un doble para no depender de un servidor SMTP.
 """
 
+import os
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from app.auth.jwt import create_access_token
-from app.database import Base
 from app.dependencies import get_db
 from app.main import app
 from app.models import User
 from app.models.enums import Language, Role
-from app.services.auth_service import hash_password
+from app.services.auth_service import hash_password, pwd_context
+
+# bcrypt con el coste mínimo: con el de producción (12 rondas) cifrar las
+# contraseñas de los fixtures ocupa casi todo el tiempo de la suite. Solo
+# afecta a los tests; producción mantiene su coste.
+pwd_context.update(bcrypt__rounds=4)
 
 # ── Dobles de email ───────────────────────────────────────────────────────────
 
@@ -47,25 +67,52 @@ def _silence_email(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     return sent
 
 
-# ── Base de datos en memoria ──────────────────────────────────────────────────
+# ── Base de datos ─────────────────────────────────────────────────────────────
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def db_engine() -> Generator[Engine, None, None]:
+    """Base de datos desechable con el esquema de las migraciones."""
+    server_url = os.environ.get("TEST_DATABASE_URL")
+    if not server_url:
+        pytest.exit(
+            "Los tests necesitan PostgreSQL: usa `make test-backend` (levanta uno "
+            "desechable en Docker) o define TEST_DATABASE_URL.",
+            returncode=4,
+        )
+    server = make_url(server_url)
+    name = f"remaket_test_{uuid4().hex[:12]}"
+    admin = create_engine(server, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    engine = create_engine(server.set(database=name))
+    try:
+        config = Config()
+        config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+        with engine.begin() as conn:
+            config.attributes["connection"] = conn
+            command.upgrade(config, "head")
+        yield engine
+    finally:
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
 
 
 @pytest.fixture()
-def db_session() -> Generator[Session, None, None]:
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(bind=engine)
-    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    session = TestingSession()
-    try:
-        yield session
-    finally:
-        session.close()
-        Base.metadata.drop_all(bind=engine)
-        engine.dispose()
+def db_session(db_engine: Engine) -> Generator[Session, None, None]:
+    """Sesión dentro de una transacción que se deshace al acabar el test."""
+    with db_engine.connect() as conn:
+        transaction = conn.begin()
+        session = Session(bind=conn, autoflush=False, join_transaction_mode="create_savepoint")
+        try:
+            yield session
+        finally:
+            session.close()
+            transaction.rollback()
 
 
 @pytest.fixture()

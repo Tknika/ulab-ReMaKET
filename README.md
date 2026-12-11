@@ -65,13 +65,13 @@ npm run dev
 
 ## Calidad y CI
 
-Cada pull request y cada push a `main` ejecutan el workflow [CI](.github/workflows/ci.yml): lint, tests unitarios de backend y frontend en varias versiones de Python y Node, build del frontend y verificación de las migraciones contra PostgreSQL real.
+Cada pull request y cada push a `main` ejecutan el workflow [CI](.github/workflows/ci.yml): lint, tests unitarios de backend (contra PostgreSQL) y frontend en varias versiones de Python y Node, build del frontend y verificación de las migraciones contra PostgreSQL real.
 
 Los mismos pasos se ejecutan en local con `make` (Linux, macOS o WSL):
 
 ```bash
 make setup   # entorno del backend (Python de .python-version) + dependencias del frontend + hooks de pre-commit
-make ci      # lint + tests + build + migraciones
+make ci      # lint + tests + build + migraciones (los tests del backend y las migraciones necesitan Docker)
 make up && make test-integration   # tests de integración contra el stack completo
 make chr && make test-chr   # de punta a punta con MikroTik virtuales (CHR); ver docs/GATEWAYS.md
 make contract   # regenera los tipos TypeScript de la API tras cambiar un esquema del backend

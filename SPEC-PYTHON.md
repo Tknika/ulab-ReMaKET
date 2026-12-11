@@ -1327,7 +1327,7 @@ Centro demo: `CIFP-DEMO` / "Centro Demo". Los tres usuarios pertenecen a este ce
 - Un archivo por modelo, un archivo por router, un archivo por servicio.
 - Lógica de negocio en `services/`, no en routers.
 - Errores con `HTTPException(status_code=..., detail="...")`.
-- Tests con `pytest` + `httpx.AsyncClient` + base de datos SQLite en memoria para tests.
+- Tests con `pytest` + `httpx.AsyncClient` + PostgreSQL desechable para tests (una transacción por test que se deshace al final).
 
 ### TypeScript (frontend)
 - TypeScript estricto (`strict: true` en `tsconfig.json`).

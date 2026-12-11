@@ -4,7 +4,7 @@
 # a objetivos del Makefile, así que se pueden reproducir en local con `make ci`.
 #
 # Jobs:
-#   backend     ruff + pytest (SQLite) en Python 3.12 y 3.13.
+#   backend     ruff + pytest (PostgreSQL 15) en Python 3.12 y 3.13.
 #   frontend    vue-tsc + vitest + vite build en Node 22 y 24.
 #   ansible     ansible-lint del playbook de despliegue (deploy/ansible).
 #   contract    Los tipos TypeScript de la API (frontend/src/types/api.generated.ts)
@@ -49,6 +49,21 @@ jobs:
         # 3.14 se añadirá al actualizar pydantic y psycopg2-binary, que en las
         # versiones fijadas actuales no lo soportan.
         python: ["3.12", "3.13"]
+    services:
+      # Contenedor temporal: existe solo mientras dura este job. La suite crea
+      # en él su propia base de datos y la elimina al acabar.
+      postgres:
+        image: postgres:15.20-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v7
 
@@ -66,6 +81,8 @@ jobs:
 
       - name: Tests unitarios (pytest)
         run: make test-backend PYTHON=python
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   ansible:
     name: Ansible · lint
