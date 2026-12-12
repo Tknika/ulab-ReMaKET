@@ -31,7 +31,7 @@
             <VmAccess :vm="res.vm" />
             <CancelReservationButton
               :reservation-id="res.id as unknown as number"
-              @cancelled="load"
+              @cancelled="reload"
               @error="error = $event"
             />
           </div>
@@ -42,85 +42,58 @@
         {{ t('reservations.empty') }}
       </div>
 
-      <div v-if="error" class="alert">{{ error }}</div>
+      <div v-if="error || loadError" class="alert">{{ error ?? loadError }}</div>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getMyReservations } from '@/api/reservations'
-import type { ReservationListItem, ReservationStatus } from '@/types'
+import { queryKeys } from '@/queries/keys'
+import type { ReservationStatus } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import CancelReservationButton from '@/components/CancelReservationButton.vue'
 import VmAccess from '@/components/VmAccess.vue'
 import MockupDevicesList from '@/components/MockupDevicesList.vue'
+import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridTime, formatMadridDateTime } from '@/utils/datetime'
 
 const { t, locale } = useI18n()
-const reservations = ref<ReservationListItem[]>([])
-const loading = ref(false)
+const queryClient = useQueryClient()
 const error = ref<string | null>(null)
 
-async function load() {
-  loading.value = true
-  try {
-    reservations.value = await getMyReservations()
-  } finally {
-    loading.value = false
-  }
-}
-
-// Mientras una máquina se prepara o está a punto de abrirse, se refresca el
-// listado cada pocos segundos para que el botón de acceso aparezca sin
-// recargar la página. Con la máquina ya lista, más despacio, para que el estado
-// de los equipos de la maqueta siga al día (el gateway lo comprueba cada
-// minuto). (Pendiente: avisos del servidor en tiempo real.)
-const REFRESH_MS = 5_000
-const DEVICES_REFRESH_MS = 30_000
-const SOON_MS = 20 * 60_000
-let timer: ReturnType<typeof setInterval> | undefined
-let unmounted = false
-let lastFetch = 0
-
-function machineComingSoon(): boolean {
-  return reservations.value.some((r) => {
-    const vm = r.vm
-    if (!vm || r.status !== 'CONFIRMED') return false
-    if (vm.status === 'preparing' || vm.status === 'waiting') return true
-    return vm.status === 'scheduled' && !!vm.access_from && Date.parse(vm.access_from) - Date.now() < SOON_MS
-  })
-}
-
-function sessionWithDevices(): boolean {
-  return reservations.value.some(
-    (r) => r.status === 'CONFIRMED' && r.vm?.status === 'ready' && (r.mockup.devices?.length ?? 0) > 0,
-  )
-}
-
-async function refresh() {
-  const devicesDue = sessionWithDevices() && Date.now() - lastFetch >= DEVICES_REFRESH_MS
-  if (!machineComingSoon() && !devicesDue) return
-  try {
-    lastFetch = Date.now()
-    reservations.value = await getMyReservations()
-  } catch {
-    // Silencioso: se reintentará en la siguiente vuelta.
-  }
-}
-
-onMounted(async () => {
-  lastFetch = Date.now()
-  await load()
-  // Se puede salir de la página durante la primera carga.
-  if (unmounted) return
-  timer = setInterval(refresh, REFRESH_MS)
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.myReservations,
+  queryFn: getMyReservations,
 })
-onBeforeUnmount(() => {
-  unmounted = true
-  clearInterval(timer)
-})
+const loadError = computed(() => (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : null))
+const reservations = computed(() => data.value ?? [])
+
+function reload(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.myReservations })
+}
+
+// Los cambios de la reserva y de su máquina llegan como eventos del servidor.
+// Lo único que cambia solo con la hora es el paso de «se preparará a las…» a
+// «se está preparando» al llegar `access_from`: un único aviso a esa hora.
+const MAX_DELAY_MS = 2 ** 31 - 1 // lo máximo que admite setTimeout
+let accessTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  reservations,
+  (list) => {
+    clearTimeout(accessTimer)
+    const now = Date.now()
+    const next = Math.min(
+      ...list.map((r) => (r.vm?.access_from ? Date.parse(r.vm.access_from) : Infinity)).filter((at) => at > now),
+    )
+    if (Number.isFinite(next)) accessTimer = setTimeout(reload, Math.min(next - now + 1_000, MAX_DELAY_MS))
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearTimeout(accessTimer))
 
 function formatDateTime(iso: string) {
   return formatMadridDateTime(iso, locale.value, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

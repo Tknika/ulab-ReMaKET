@@ -2,7 +2,7 @@
   <div class="stack">
     <p class="text-sm" style="color: var(--muted); max-width: 48rem">{{ t('gateways.center_intro') }}</p>
 
-    <div v-if="error" class="alert">{{ error }}</div>
+    <div v-if="error || loadError" class="alert">{{ error ?? loadError }}</div>
     <div v-if="success" class="alert-success">{{ success }}</div>
 
     <LoadingSpinner v-if="loading && gateways.length === 0" :size="32" />
@@ -80,12 +80,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { assignCenterGateway, listCenterGateways } from '@/api/gateways'
 import { listManagedMockups } from '@/api/mockups'
 import type { CenterGateway, ManagedMockupSummary } from '@/types'
 import { useLocale } from '@/composables/useLocale'
+import { queryKeys } from '@/queries/keys'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
 import { pickTranslation } from '@/utils/i18n'
@@ -96,9 +98,14 @@ import ModalShell from './ModalShell.vue'
 const { t, locale } = useI18n()
 const { currentLocale } = useLocale()
 
-const gateways = ref<CenterGateway[]>([])
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.centerGateways,
+  queryFn: listCenterGateways,
+})
+const gateways = computed<CenterGateway[]>(() => data.value ?? [])
+const loadError = computed(() => (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : null))
 const mockups = ref<ManagedMockupSummary[]>([])
-const loading = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -116,17 +123,6 @@ function mockupName(m: ManagedMockupSummary): string {
 
 function fmt(iso: string): string {
   return formatMadridDateTime(iso, locale.value, { dateStyle: 'short', timeStyle: 'short' })
-}
-
-async function load(silent = false) {
-  if (!silent) loading.value = true
-  try {
-    gateways.value = await listCenterGateways()
-  } catch (e: unknown) {
-    if (!silent) error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    loading.value = false
-  }
 }
 
 async function openConfig(gw: CenterGateway) {
@@ -149,7 +145,7 @@ async function handleSave() {
     await assignCenterGateway(editing.value.id, selectedMockup.value)
     success.value = t('gateways.assignment_saved')
     editing.value = null
-    await load(true)
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))
     editing.value = null
@@ -157,18 +153,4 @@ async function handleSave() {
     saving.value = false
   }
 }
-
-// Refresco silencioso para ver cambiar el estado sin recargar la página.
-let timer: ReturnType<typeof setInterval> | undefined
-let unmounted = false
-onMounted(async () => {
-  await load()
-  // Se puede salir de la página durante la primera carga.
-  if (unmounted) return
-  timer = setInterval(() => void load(true), 30_000)
-})
-onUnmounted(() => {
-  unmounted = true
-  clearInterval(timer)
-})
 </script>

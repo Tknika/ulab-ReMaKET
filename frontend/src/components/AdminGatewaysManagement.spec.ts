@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import AdminGatewaysManagement from '@/components/AdminGatewaysManagement.vue'
 import type { Gateway, GatewayEnrollment } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 vi.mock('@/api/gateways', () => ({
   listGateways: vi.fn(),
@@ -76,8 +78,12 @@ const gateway: Gateway = {
 
 const COMMAND = '/tool fetch url="https://remaket.example/api/gateways/enroll/abc" dst-path=remaket.rsc; /import remaket.rsc; /file remove remaket.rsc'
 
+// Caché de datos nueva en cada montaje.
+let query = createTestQuery()
+
 function render() {
-  return mount(AdminGatewaysManagement, { global: { plugins: [i18n] }, attachTo: document.body })
+  query = createTestQuery()
+  return mount(AdminGatewaysManagement, { global: { plugins: [i18n, query.plugin] }, attachTo: document.body })
 }
 
 describe('AdminGatewaysManagement', () => {
@@ -222,15 +228,15 @@ describe('AdminGatewaysManagement', () => {
     expect(row).not.toContain('d267567adcb0e8f8')
   })
 
-  it('no deja un temporizador si se sale durante la primera carga', async () => {
-    let finish!: (v: never[]) => void
-    vi.mocked(api.listGateways).mockReturnValue(new Promise((r) => (finish = r)))
-    const spy = vi.spyOn(globalThis, 'setInterval')
+  it('se actualiza sola cuando el servidor avisa de un cambio en un gateway', async () => {
     const wrapper = render()
-    wrapper.unmount()
-    finish([])
     await flushPromises()
-    expect(spy.mock.calls.filter(([, ms]) => ms === 30_000)).toHaveLength(0)
-    spy.mockRestore()
+    expect(wrapper.get('tbody tr').text()).toContain('hex-01')
+
+    vi.mocked(api.listGateways).mockResolvedValue([{ ...gateway, name: 'hex-02' }])
+    await applyServerEvent(query.client, { type: 'gateway.changed', gateway_id: 'g1' })
+    await flushPromises()
+    expect(api.listGateways).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('tbody tr').text()).toContain('hex-02')
   })
 })

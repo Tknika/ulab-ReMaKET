@@ -67,20 +67,31 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { cancelGatewayAction, getGatewayLog, requestGatewayAction } from '@/api/gateways'
-import type { Gateway, GatewayAction, GatewayLog } from '@/types'
+import { queryKeys } from '@/queries/keys'
+import type { Gateway, GatewayAction } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
 import ModalShell from './ModalShell.vue'
 
 const props = defineProps<{ gateway: Gateway }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
-const log = ref<GatewayLog | null>(null)
-const error = ref<string | null>(null)
+const queryClient = useQueryClient()
+// Cuando el gateway entrega la acción o envía el registro, llega un evento y
+// se recargan el gateway y su registro.
+const { data: log, error: logError } = useQuery({
+  queryKey: computed(() => queryKeys.gatewayLog(props.gateway.id)),
+  queryFn: () => getGatewayLog(props.gateway.id),
+})
+const actionError = ref<string | null>(null)
+const error = computed(
+  () => actionError.value ?? (logError.value ? apiErrorMessage(logError.value, t('common.error_generic')) : null),
+)
 const busy = ref(false)
 // Desde que se pide el registro hasta que llega (también tras entregarse la acción).
 const waitingLog = ref(false)
@@ -102,12 +113,12 @@ function lineStyle(topics: string[]): Record<string, string> {
 
 async function run(fn: () => Promise<unknown>) {
   busy.value = true
-  error.value = null
+  actionError.value = null
   try {
     await fn()
-    emit('changed')
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {
     busy.value = false
   }
@@ -128,30 +139,11 @@ function cancel() {
   })
 }
 
-async function loadLog() {
-  try {
-    log.value = await getGatewayLog(props.gateway.id)
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  }
-}
-
-// Cuando llega un registro nuevo, se carga.
+// Cuando llega un registro nuevo, se deja de esperar.
 watch(
   () => props.gateway.log_received_at,
   () => {
     waitingLog.value = false
-    loadLog()
   },
 )
-
-// Mientras hay una acción a la espera, se refresca a menudo para ver cuándo la recoge.
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  loadLog()
-  timer = setInterval(() => {
-    if (props.gateway.pending_action || waitingLog.value) emit('changed')
-  }, 5_000)
-})
-onUnmounted(() => clearInterval(timer))
 </script>

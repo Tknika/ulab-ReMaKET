@@ -76,8 +76,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   getGatewayBackup,
   getGatewayBackupDiff,
@@ -85,6 +86,7 @@ import {
   requestGatewayAction,
   reviewGatewayBackup,
 } from '@/api/gateways'
+import { queryKeys } from '@/queries/keys'
 import type { Gateway, GatewayBackup } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
@@ -92,13 +94,22 @@ import LoadingSpinner from './LoadingSpinner.vue'
 import ModalShell from './ModalShell.vue'
 
 const props = defineProps<{ gateway: Gateway }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
-const backups = ref<GatewayBackup[]>([])
-const loading = ref(false)
+const queryClient = useQueryClient()
+// Cuando el gateway envía una copia, llega un evento y se recargan el gateway y sus copias.
+const backupsKey = computed(() => queryKeys.gatewayBackups(props.gateway.id))
+const { data, isPending: loading, error: loadError } = useQuery({
+  queryKey: backupsKey,
+  queryFn: () => listGatewayBackups(props.gateway.id),
+})
+const backups = computed<GatewayBackup[]>(() => data.value ?? [])
 const busy = ref(false)
-const error = ref<string | null>(null)
+const actionError = ref<string | null>(null)
+const error = computed(
+  () => actionError.value ?? (loadError.value ? apiErrorMessage(loadError.value, t('common.error_generic')) : null),
+)
 const openDiff = ref<string | null>(null)
 const diffLines = ref<string[]>([])
 // Desde que se pide una copia hasta que llega (también tras entregarse la acción).
@@ -116,24 +127,13 @@ function diffStyle(line: string): Record<string, string> {
   return {}
 }
 
-async function load() {
-  loading.value = true
-  try {
-    backups.value = await listGatewayBackups(props.gateway.id)
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    loading.value = false
-  }
-}
-
 async function run(fn: () => Promise<unknown>) {
   busy.value = true
-  error.value = null
+  actionError.value = null
   try {
     await fn()
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {
     busy.value = false
   }
@@ -143,15 +143,17 @@ function backupNow() {
   return run(async () => {
     await requestGatewayAction(props.gateway.id, 'backup')
     waiting.value = true
-    emit('changed')
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   })
 }
 
 function review(backup: GatewayBackup) {
   return run(async () => {
     const updated = await reviewGatewayBackup(props.gateway.id, backup.id)
-    backups.value = backups.value.map((b) => (b.id === updated.id ? updated : b))
-    emit('changed')
+    queryClient.setQueryData<GatewayBackup[]>(backupsKey.value, (list) =>
+      list?.map((b) => (b.id === updated.id ? updated : b)),
+    )
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   })
 }
 
@@ -178,22 +180,11 @@ function download(backup: GatewayBackup) {
   })
 }
 
-// Cuando el gateway envía una copia, se recarga la lista.
+// Cuando llega la copia pedida, se deja de esperar.
 watch(
   () => props.gateway.backup_checked_at,
   () => {
     waiting.value = false
-    load()
   },
 )
-
-// Mientras se espera la copia pedida, se refresca a menudo.
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  load()
-  timer = setInterval(() => {
-    if (props.gateway.pending_action === 'backup' || waiting.value) emit('changed')
-  }, 5_000)
-})
-onUnmounted(() => clearInterval(timer))
 </script>
