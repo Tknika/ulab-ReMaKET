@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import Language, Role
+from app.schemas.linked_account import LinkedAccountSummary
 from app.schemas.base import LooseEmail, StrongPassword
 
 
@@ -82,6 +83,8 @@ class ManagedUserResponse(BaseModel):
     training_center_id: str | None
     training_center_name: str | None
     created_at: datetime
+    # Sus cuentas en sistemas externos (hoy, IsardVDI); vacía si no tiene.
+    linked_accounts: list[LinkedAccountSummary] = []
 
     model_config = ConfigDict(from_attributes=True)
 

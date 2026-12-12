@@ -349,6 +349,7 @@
     "role": "Rol",
     "center": "Centro",
     "status": "Estado",
+    "linked_accounts": "Cuentas vinculadas",
     "empty": "No hay usuarios",
     "impersonate": "Iniciar sesión como"
   },
@@ -381,6 +382,7 @@
     "starts_at": "Inicio",
     "ends_at": "Fin",
     "capacity": "Capacidad",
+    "free_places": "Plazas libres: {free} de {capacity}",
     "no_slots": "Sin franjas disponibles",
     "slots_on_day": "Franjas del {date}",
     "cancel": "Cancelar reserva",

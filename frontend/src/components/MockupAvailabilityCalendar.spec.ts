@@ -7,9 +7,9 @@ import es from '@/i18n/locales/es.json'
 
 const i18n = createI18n({ legacy: false, locale: 'es', messages: { es } })
 
-function slot(startsAt: string, reservations = 0): PublicAvailabilitySlot {
+function slot(startsAt: string, reservations = 0, capacity = 1): PublicAvailabilitySlot {
   return {
-    id: startsAt, starts_at: startsAt, ends_at: startsAt, capacity: 1,
+    id: startsAt, starts_at: startsAt, ends_at: startsAt, capacity,
     is_cancelled: false, reservations_count: reservations, allowed_centers: [],
   }
 }
@@ -43,5 +43,18 @@ describe('MockupAvailabilityCalendar', () => {
       global: { plugins: [i18n] },
     })
     expect(day(wrapper, 23).classes()).toContain('calendar-day--full')
+  })
+
+  it('cada franja dice cuántas plazas le quedan libres', async () => {
+    const wrapper = mount(MockupAvailabilityCalendar, {
+      props: { slots: [slot('2026-11-24T09:00:00Z', 1, 3)] },
+      global: { plugins: [i18n] },
+    })
+    await day(wrapper, 24).trigger('click')
+    expect(wrapper.text()).toContain('Plazas libres: 2 de 3')
+
+    // Llega una reserva más (el calendario recibe las franjas nuevas).
+    await wrapper.setProps({ slots: [slot('2026-11-24T09:00:00Z', 3, 3)] })
+    expect(wrapper.text()).toContain('Plazas libres: 0 de 3')
   })
 })

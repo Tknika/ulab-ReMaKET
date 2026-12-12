@@ -52,7 +52,7 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createReservation } from '@/api/reservations'
 import { useAuth } from '@/composables/useAuth'
-import type { PublicAvailabilitySlot } from '@/types'
+import type { PublicAvailabilitySlot, ReservationListItem } from '@/types'
 import ModalShell from '@/components/ModalShell.vue'
 import { formatMadridDateTime } from '@/utils/datetime'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -64,7 +64,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  reserved: [slotId: string]
+  reserved: [reservation: ReservationListItem]
   error: [message: string]
 }>()
 
@@ -97,9 +97,9 @@ function formatSlotTime(isoString: string) {
 async function handleReserve() {
   loading.value = true
   try {
-    await createReservation({ slot_id: props.slot.id })
+    const reservation = await createReservation({ slot_id: props.slot.id })
     showConfirm.value = false
-    emit('reserved', props.slot.id)
+    emit('reserved', reservation)
   } catch (e: unknown) {
     showConfirm.value = false
     emit('error', apiErrorMessage(e, t('common.error_generic')))

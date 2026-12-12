@@ -205,9 +205,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '@/queries/keys'
 import { useLocale } from '@/composables/useLocale'
 import { getManagedMockup, createSlot, batchCreateSlots, cancelSlot, bulkCancelSlots } from '@/api/mockups'
 import { getPublicCenters } from '@/api/trainingCenters'
@@ -226,9 +228,15 @@ const { currentLocale } = useLocale()
 
 const mockupId = route.params.mockupId as string
 
-const mockup = ref<ManagedMockupDetail | null>(null)
+// Las franjas y sus reservas se actualizan con los avisos del servidor (otra
+// persona del centro crea o anula franjas, el alumnado reserva…).
+const queryClient = useQueryClient()
+const { data, isPending: pageLoading, error: loadError } = useQuery({
+  queryKey: queryKeys.managedMockup(mockupId),
+  queryFn: () => getManagedMockup(mockupId),
+})
+const mockup = computed<ManagedMockupDetail | null>(() => (data.value ? normalizeMockup(data.value) : null))
 const centers = ref<PublicTrainingCenter[]>([])
-const pageLoading = ref(false)
 const slotActionLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -325,28 +333,18 @@ function toggleAllowedCenter(centerId: string) {
     : [...ids, centerId]
 }
 
-async function loadMockup() {
-  pageLoading.value = true
-  try {
-    const [detail, publicCenters] = await Promise.all([
-      getManagedMockup(mockupId),
-      getPublicCenters().catch(() => [] as PublicTrainingCenter[]),
-    ])
-    mockup.value = normalizeMockup(detail)
-    centers.value = publicCenters
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    pageLoading.value = false
-  }
-}
+watch(loadError, (e) => {
+  if (e) error.value = apiErrorMessage(e, t('common.error_generic'))
+})
 
-async function refreshMockup() {
-  if (!mockup.value) return
-  mockup.value = normalizeMockup(await getManagedMockup(mockup.value.id))
-}
+onMounted(async () => {
+  centers.value = await getPublicCenters().catch(() => [] as PublicTrainingCenter[])
+})
 
-onMounted(loadMockup)
+function refreshMockup(): Promise<void> {
+  // La ficha pública (calendario del alumnado) se actualiza con el aviso.
+  return queryClient.invalidateQueries({ queryKey: queryKeys.mockup(mockupId) })
+}
 
 function toggleWeekday(day: number) {
   const days = form.value.weekdays

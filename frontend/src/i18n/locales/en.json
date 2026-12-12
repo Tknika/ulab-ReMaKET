@@ -349,6 +349,7 @@
     "role": "Role",
     "center": "Center",
     "status": "Status",
+    "linked_accounts": "Linked accounts",
     "empty": "No users",
     "impersonate": "Log in as"
   },
@@ -381,6 +382,7 @@
     "starts_at": "Start",
     "ends_at": "End",
     "capacity": "Capacity",
+    "free_places": "Free places: {free} of {capacity}",
     "no_slots": "No slots available",
     "slots_on_day": "Slots for {date}",
     "cancel": "Cancel reservation",

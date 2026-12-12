@@ -25,7 +25,7 @@ from app.main import app
 from app.models import Gateway, LinkedAccount, MockupDevice
 from app.models.enums import LinkedAccountStatus, Role
 from app.routers import events as events_router
-from tests.test_api_gateways import HEARTBEAT, _assign, _beat, _create, _enroll
+from tests.test_api_gateways import HEARTBEAT, _assign, _beat, _create, _enroll, _mockup_payload
 from tests.test_api_gateways import world as _gateways_world
 
 
@@ -83,7 +83,7 @@ def test_commit_emits_and_rollback_does_not(race_engine: Engine, race_teacher: s
     assert received() == [
         {
             "event": {"type": "linked_account.changed", "provider": "isard"},
-            "audience": [f"user:{race_teacher}"],
+            "audience": ["admin", f"user:{race_teacher}"],
         }
     ]
 
@@ -253,7 +253,7 @@ def test_heartbeat_emits_when_a_device_changes_reachability(
     assert types == ["gateway.changed", "mockup.devices_changed"]
     [(message, audience)] = _of_type(published, "mockup.devices_changed")
     assert message == {"type": "mockup.devices_changed", "mockup_id": mockup.id}
-    assert audience == {f"teachers:{world['center'].id}"}  # sin reservas en curso
+    assert audience == {"admin", f"teachers:{world['center'].id}"}  # sin reservas en curso
 
 
 def test_device_events_reach_students_with_an_ongoing_reservation(
@@ -287,9 +287,124 @@ def test_device_events_reach_students_with_an_ongoing_reservation(
     assert published == [
         (
             {"type": "mockup.devices_changed", "mockup_id": mockup.id},
-            {f"teachers:{center.id}", f"user:{now_student.id}"},
+            {"admin", f"teachers:{center.id}", f"user:{now_student.id}"},
         )
     ]
+
+
+def test_every_session_hears_public_events() -> None:
+    assert events.EVERYONE in events.audience_of("u1", Role.STUDENT, "c1")
+    assert events.EVERYONE in events.audience_of("u2", Role.ADMIN, None)
+
+
+def test_mockup_texts_and_removal_tell_admins_and_its_center(client, world, auth_headers, published) -> None:
+    teacher = auth_headers(world["teacher"])
+    mockup_id = world["mockup"].id
+    published.clear()
+
+    # Solo cambian los textos (tablas aparte): también avisa.
+    response = client.patch(f"/mockups/manage/{mockup_id}", json=_mockup_payload("PLC Siemens", None), headers=teacher)
+    assert response.status_code == 200, response.text
+    assert _of_type(published, "mockup.changed") == [
+        ({"type": "mockup.changed", "mockup_id": mockup_id}, {"admin", f"teachers:{world['center'].id}"})
+    ]
+
+    published.clear()
+    assert client.delete(f"/mockups/manage/{world['robot'].id}", headers=teacher).status_code == 204
+    [(message, audience)] = _of_type(published, "mockup.changed")
+    assert message == {"type": "mockup.changed", "mockup_id": world["robot"].id}
+    # La baja también es trabajo para isard-worker (el usuario de la maqueta).
+    assert audience == {"admin", f"teachers:{world['center'].id}", events.ISARD_WORKER}
+
+
+def test_slots_and_their_occupancy_go_to_everyone(client, world, auth_headers, make_user, published) -> None:
+    teacher = auth_headers(world["teacher"])
+    mockup_id = world["mockup"].id
+    published.clear()
+    starts = datetime.now(timezone.utc) + timedelta(days=2)
+    created = client.post(
+        f"/mockups/manage/{mockup_id}/slots",
+        json={"starts_at": starts.isoformat(), "ends_at": (starts + timedelta(hours=1)).isoformat(), "capacity": 2},
+        headers=teacher,
+    )
+    assert created.status_code == 201, created.text
+    assert published == [({"type": "slots.changed", "mockup_id": mockup_id}, {"users"})]
+
+    # Una reserva cambia la ocupación: avisa a todos (solo el id de la maqueta) y,
+    # aparte, a quien puede ver la reserva.
+    student = make_user(email="s@x.local", training_center_id=world["center"].id)
+    published.clear()
+    reserved = client.post("/reservations", json={"slot_id": created.json()["id"]}, headers=auth_headers(student))
+    assert reserved.status_code == 201, reserved.text
+    assert sorted(m["type"] for m, _ in published) == ["reservation.changed", "slots.changed"]
+    assert _of_type(published, "slots.changed") == [({"type": "slots.changed", "mockup_id": mockup_id}, {"users"})]
+
+    published.clear()
+    cancelled = client.patch(
+        f"/mockups/manage/{mockup_id}/slots/{created.json()['id']}/cancel", json={"reason": "Avería"}, headers=teacher
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert ({"type": "slots.changed", "mockup_id": mockup_id}, {"users"}) in published
+
+
+def _user_body(user, **changes) -> dict:
+    return {
+        "first_name": user.first_name, "last_name": user.last_name, "email": user.email,
+        "role": user.role.value, "locale": user.locale.value, "is_active": user.is_active,
+        "training_center_id": user.training_center_id, **changes,
+    }
+
+
+def test_user_changes_go_to_admins_and_the_students_teachers(client, world, auth_headers, make_user, published) -> None:
+    student = make_user(email="s@x.local", training_center_id=world["center"].id)
+    published.clear()
+    response = client.patch(
+        f"/users/students/{student.id}", json=_user_body(student, first_name="Ane"), headers=auth_headers(world["teacher"])
+    )
+    assert response.status_code == 200, response.text
+    assert _of_type(published, "user.changed") == [
+        ({"type": "user.changed", "user_id": student.id}, {"admin", f"teachers:{world['center'].id}"})
+    ]
+
+    # Un profesor: solo la administración (el profesorado no ve la lista de profesores).
+    published.clear()
+    response = client.patch(
+        f"/users/manage/{world['colleague'].id}",
+        json=_user_body(world["colleague"], first_name="Jon"),
+        headers=auth_headers(world["admin"]),
+    )
+    assert response.status_code == 200, response.text
+    assert _of_type(published, "user.changed") == [
+        ({"type": "user.changed", "user_id": world["colleague"].id}, {"admin"})
+    ]
+
+
+def test_the_template_catalog_tells_the_owners_center(db_session: Session, world, published) -> None:
+    from app.integrations.isard.client import IsardTemplate
+    from app.services import isard_catalog
+
+    db_session.add(
+        LinkedAccount(
+            user_id=world["teacher"].id, provider="isard", external_id="isard-t",
+            username="t@x.local", status=LinkedAccountStatus.LINKED,
+        )
+    )
+    db_session.commit()
+    assert _of_type(published, "isard_templates.changed") == [
+        ({"type": "isard_templates.changed"}, {f"teachers:{world['center'].id}"})
+    ]
+
+    published.clear()
+    now = datetime.now(timezone.utc)
+    catalog = [IsardTemplate("t1", "PLC", None, "isard-t", "Stopped"), IsardTemplate("t2", "CNC", None, "nadie", None)]
+    isard_catalog.sync(db_session, catalog, now=now)
+    # Una sola vez por sincronización, al centro del propietario.
+    assert published == [({"type": "isard_templates.changed"}, {f"teachers:{world['center'].id}"})]
+
+    # Sin cambios (solo synced_at): nada.
+    published.clear()
+    isard_catalog.sync(db_session, catalog, now=now + timedelta(minutes=1))
+    assert published == []
 
 
 def test_monitor_marking_a_gateway_offline_emits(client, world, auth_headers, db_session: Session, published) -> None:
@@ -302,7 +417,7 @@ def test_monitor_marking_a_gateway_offline_emits(client, world, auth_headers, db
     assert [m["type"] for m, _ in published] == ["gateway.changed"]
 
 
-def test_queued_password_marks_the_profile_as_syncing(db_session: Session, make_user, published) -> None:
+def test_queued_password_marks_the_account_as_syncing(db_session: Session, make_user, published) -> None:
     from app.models import PasswordOutbox
 
     admin = make_user(email="a@x.local", role=Role.ADMIN)
@@ -310,7 +425,7 @@ def test_queued_password_marks_the_profile_as_syncing(db_session: Session, make_
     events.touch(db_session, PasswordOutbox, "linked_account.changed", user_id=admin.id, provider="isard")
     db_session.commit()
     assert published == [
-        ({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}", events.ISARD_WORKER})
+        ({"type": "linked_account.changed", "provider": "isard"}, {"admin", f"user:{admin.id}", events.ISARD_WORKER})
     ]
 
 
@@ -326,7 +441,7 @@ def test_a_process_does_not_tell_itself(db_session: Session, make_user, publishe
         db_session.commit()
     finally:
         events.set_origin(None)
-    assert published == [({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}"})]
+    assert published == [({"type": "linked_account.changed", "provider": "isard"}, {"admin", f"user:{admin.id}"})]
 
 
 def test_touch_rejects_unknown_events(db_session: Session) -> None:

@@ -146,7 +146,10 @@ async function handleSave() {
     await assignCenterGateway(editing.value.id, selectedMockup.value)
     success.value = t('gateways.assignment_saved')
     editing.value = null
-    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
+    // Mis maquetas muestra el gateway de cada una.
+    await Promise.all(
+      [queryKeys.gateways, queryKeys.managedMockups].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    )
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))
     editing.value = null

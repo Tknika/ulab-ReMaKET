@@ -17,7 +17,7 @@ import httpx
 import pytest
 from conftest import BASE_URL, Api, World, expect, unique
 from test_gateways import HEARTBEAT, _enroll
-from test_isard import eventually
+from test_isard import WORKER_TIMEOUT, create_template, eventually, linked_teacher, mockup_body
 
 Event = dict
 Match = Callable[[Event], bool]
@@ -152,3 +152,143 @@ def test_gateway_heartbeat_reaches_admins_and_the_center_teachers_only(
     streams["admin"].wait_for(changed)
     streams["teacher"].wait_for(changed)
     streams["outsider"].assert_none(changed)
+
+
+def test_new_devices_reach_admins_and_the_center_teachers_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    mockup = world.mockup(teacher)
+    streams = {"admin": open_stream(admin), "teacher": open_stream(teacher.api), "outsider": open_stream(outsider.api)}
+
+    # Un equipo más en la maqueta: cambia cuántos cuentan los gateways y Mis maquetas.
+    network = {
+        "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
+        "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",
+        "devices": [{"name": "PLC", "ip": "192.168.0.10"}],
+    }
+    expect(teacher.api.patch(f"/mockups/manage/{mockup['id']}", json=mockup_body(mockup, network=network)), 200)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "mockup.devices_changed", "mockup_id": mockup["id"]}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+
+
+
+def test_editing_a_mockup_reaches_admins_and_its_center_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    student = world.student(center)
+    mockup = world.mockup(teacher)
+    streams = {
+        "admin": open_stream(admin),
+        "teacher": open_stream(teacher.api),
+        "outsider": open_stream(outsider.api),
+        "student": open_stream(student.api),
+    }
+
+    renamed = {**mockup, "translations": [{**t, "name": f"{t['name']} 2"} for t in mockup["translations"]]}
+    expect(teacher.api.patch(f"/mockups/manage/{mockup['id']}", json=mockup_body(renamed)), 200)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "mockup.changed", "mockup_id": mockup["id"]}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+    streams["student"].assert_none(changed, wait=0.5)
+
+
+def test_slots_and_their_occupancy_reach_every_session(
+    world: World, anonymous: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher = world.teacher(center)
+    student, foreign_student = world.student(center), world.student(other)
+    mockup = world.mockup(teacher)
+    streams = {"student": open_stream(student.api), "foreign": open_stream(foreign_student.api)}
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "slots.changed", "mockup_id": mockup["id"]}
+
+    # Una franja nueva: el calendario lo ve cualquiera con sesión.
+    slot = world.slot(teacher, mockup["id"], capacity=2)
+    streams["student"].wait_for(changed)
+    streams["foreign"].wait_for(changed)
+
+    # Una reserva ocupa una plaza: avisa también a quien no puede ver la reserva,
+    # sin más datos que el id de la maqueta.
+    world.reserve(student, slot["id"])
+    streams["foreign"].wait_for(changed)
+    streams["foreign"].assert_none(lambda e: e["type"] == "reservation.changed")
+
+
+def test_a_new_student_reaches_admins_and_the_center_teachers_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    streams = {"admin": open_stream(admin), "teacher": open_stream(teacher.api), "outsider": open_stream(outsider.api)}
+
+    student = world.student(center)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "user.changed", "user_id": student.id}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+
+
+def test_a_new_isard_template_reaches_the_owners_center(
+    world: World, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    owner, colleague = linked_teacher(world, center), world.teacher(center)
+    outsider = world.teacher(other)
+    streams = {"colleague": open_stream(colleague.api), "outsider": open_stream(outsider.api)}
+    for stream in streams.values():
+        stream.settle()
+
+    # El profesor crea una plantilla en IsardVDI; isard-worker sincroniza el catálogo.
+    create_template(owner, unique("Plantilla"))
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "isard_templates.changed"}
+
+    streams["colleague"].wait_for(changed, timeout=WORKER_TIMEOUT)
+    streams["outsider"].assert_none(changed)
+
+
+
+def test_linked_accounts_reach_the_admins_list(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    # Ya vinculado: sus propios avisos no se cruzan con los del alta de abajo.
+    outsider = linked_teacher(world, other)
+    streams = {"admin": open_stream(admin), "outsider": open_stream(outsider.api)}
+    for stream in streams.values():
+        stream.settle()
+
+    # Alta de un profesor: su contraseña va a la cola e isard-worker crea la cuenta.
+    teacher = world.teacher(center)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "linked_account.changed", "provider": "isard"}
+
+    streams["admin"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+
+    def linked_in_the_list() -> bool:
+        users = expect(admin.get("/users/manage"), 200)
+        [account] = next(u for u in users if u["id"] == teacher.id)["linked_accounts"]
+        return account["status"] == "LINKED" and not account["syncing"]
+
+    eventually(linked_in_the_list, "cuenta del profesor vinculada en la lista de usuarios")

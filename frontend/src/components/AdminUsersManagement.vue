@@ -34,6 +34,7 @@
             <th>{{ t('users.role') }}</th>
             <th>{{ t('users.center') }}</th>
             <th>{{ t('users.status') }}</th>
+            <th>{{ t('users.linked_accounts') }}</th>
             <th>{{ t('common.actions') }}</th>
           </tr>
         </thead>
@@ -53,33 +54,50 @@
                 {{ u.is_active ? t('common.active') : t('common.inactive') }}
               </span>
             </td>
-            <td class="flex gap-2">
-              <button
-                v-if="u.role !== 'ADMIN' && u.is_active"
-                class="btn-icon"
-                :title="t('users.impersonate')"
-                :aria-label="`${t('users.impersonate')} ${u.first_name} ${u.last_name}`"
-                :disabled="impersonatingId !== null"
-                @click="handleImpersonate(u)"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" transform="matrix(-1 0 0 1 24 0)" />
-                </svg>
-              </button>
-              <button class="btn-icon" :title="t('common.edit')" @click="openEdit(u)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                </svg>
-              </button>
-              <button class="btn-icon--danger" :title="t('common.delete')" @click="handleDelete(u.id)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
+            <td>
+              <!-- Solo el nombre de cada sistema, con el color de su estado; el estado, en el título. -->
+              <div v-if="u.linked_accounts.length" class="flex flex-wrap gap-1">
+                <StatusBadge
+                  v-for="account in u.linked_accounts"
+                  :key="account.provider"
+                  :variant="LINKED_ACCOUNT_LEVEL[linkedAccountState(account)]"
+                  :label="providerName(account.provider)"
+                  :title="accountTitle(account)"
+                  :aria-label="accountTitle(account)"
+                  role="img"
+                />
+              </div>
+              <span v-else class="text-sm" style="color: var(--muted)">—</span>
+            </td>
+            <td>
+              <div class="flex gap-2">
+                <button
+                  v-if="u.role !== 'ADMIN' && u.is_active"
+                  class="btn-icon"
+                  :title="t('users.impersonate')"
+                  :aria-label="`${t('users.impersonate')} ${u.first_name} ${u.last_name}`"
+                  :disabled="impersonatingId !== null"
+                  @click="handleImpersonate(u)"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" transform="matrix(-1 0 0 1 24 0)" />
+                  </svg>
+                </button>
+                <button class="btn-icon" :title="t('common.edit')" @click="openEdit(u)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+                <button class="btn-icon--danger" :title="t('common.delete')" @click="handleDelete(u.id)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
             </td>
           </tr>
           <tr v-if="filteredUsers.length === 0">
-            <td colspan="6" class="text-center py-8" style="color: var(--muted)">{{ t('users.empty') }}</td>
+            <td colspan="7" class="text-center py-8" style="color: var(--muted)">{{ t('users.empty') }}</td>
           </tr>
         </tbody>
       </table>
@@ -194,17 +212,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '@/queries/keys'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import { listManagedUsers, createManagedUser, updateManagedUser, deleteManagedUser } from '@/api/users'
 import { listCenters } from '@/api/trainingCenters'
-import type { ManagedUser, Role, Language, ManagedTrainingCenter } from '@/types'
+import type { LinkedAccountSummary, ManagedUser, Role, Language, ManagedTrainingCenter } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
+import { LINKED_ACCOUNT_LEVEL, linkedAccountState, providerName } from '@/utils/linkedAccounts'
 import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
+import StatusBadge from './base/StatusBadge.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -212,12 +234,25 @@ const { startImpersonation } = useAuth()
 const { currentLocale } = useLocale()
 const impersonatingId = ref<string | null>(null)
 
-const allUsers = ref<ManagedUser[]>([])
+// La lista se actualiza sola cuando cambia un usuario (otra persona lo edita,
+// cambia su contraseña provisional…).
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.adminUsers,
+  queryFn: listManagedUsers,
+})
+const allUsers = computed<ManagedUser[]>(() => data.value ?? [])
 const centers = ref<ManagedTrainingCenter[]>([])
-const loading = ref(false)
 const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
+/** «IsardVDI: Vinculada» (y el motivo, si hay error): lo que el color no dice. */
+function accountTitle(account: LinkedAccountSummary): string {
+  const state = t(`linked_accounts.status.${linkedAccountState(account)}`)
+  const text = `${providerName(account.provider)}: ${state}`
+  return account.last_error ? `${text} (${account.last_error})` : text
+}
+
 const activeTab = ref<'ALL' | 'ADMIN' | 'TEACHER' | 'STUDENT'>('ALL')
 const showCreateModal = ref(false)
 const editingUser = ref<ManagedUser | null>(null)
@@ -257,21 +292,21 @@ const filteredUsers = computed(() => {
   return allUsers.value.filter((u) => u.role === activeTab.value)
 })
 
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    const [users, centerList] = await Promise.all([listManagedUsers(), listCenters()])
-    allUsers.value = users
-    centers.value = centerList
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    loading.value = false
-  }
+function load(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers })
 }
 
-onMounted(load)
+watch(queryError, (e) => {
+  if (e) error.value = apiErrorMessage(e, t('common.error_generic'))
+})
+
+onMounted(async () => {
+  try {
+    centers.value = await listCenters()
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('common.error_generic'))
+  }
+})
 
 function openCreate() {
   createForm.value = emptyCreateForm()

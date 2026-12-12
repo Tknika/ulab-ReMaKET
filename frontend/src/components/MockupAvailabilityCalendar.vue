@@ -68,7 +68,7 @@
         <div class="text-sm">
           <span class="font-medium">{{ formatTime(slot.starts_at) }} – {{ formatTime(slot.ends_at) }}</span>
           <span class="ml-2" style="color: var(--muted)">
-            {{ t('slots.capacity') }}: {{ slot.capacity }}
+            {{ t('slots.free_places', { free: freePlaces(slot), capacity: slot.capacity }) }}
           </span>
         </div>
         <span v-if="slot.is_cancelled" class="tag text-xs">{{ t('slots.cancelled') }}</span>
@@ -124,6 +124,11 @@ const selectedDayLabel = computed(() => {
   if (!selectedDay.value) return ''
   return dayLabel(selectedDay.value)
 })
+
+/** Plazas que quedan: se actualizan solas cuando alguien reserva o anula. */
+function freePlaces(slot: PublicAvailabilitySlot): number {
+  return Math.max(0, slot.capacity - slot.reservations_count)
+}
 
 function formatTime(isoString: string) {
   return formatMadridTime(isoString, locale.value)

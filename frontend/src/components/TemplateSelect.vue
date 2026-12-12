@@ -62,7 +62,7 @@
       <p v-if="loading" role="status">{{ t('teacher_mockups.template_loading') }}</p>
       <div v-else-if="error" role="alert" class="template-select__error">
         <span>{{ error }}</span>
-        <button type="button" class="template-select__retry" @click="load">
+        <button type="button" class="template-select__retry" @click="refetch()">
           {{ t('teacher_mockups.template_retry') }}
         </button>
       </div>
@@ -76,7 +76,9 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery } from '@tanstack/vue-query'
 import { listIsardTemplates } from '@/api/mockups'
+import { queryKeys } from '@/queries/keys'
 import { apiErrorMessage } from '@/utils/apiError'
 import type { IsardTemplate } from '@/types'
 
@@ -100,9 +102,17 @@ const root = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 const open = ref(false)
 const query = ref('')
-const templates = ref<IsardTemplate[] | null>(null)
-const loading = ref(false)
-const error = ref<string | null>(null)
+// Se piden al abrir la lista por primera vez; después, isard-worker avisa
+// cuando cambia el catálogo (una plantilla nueva, renombrada o borrada).
+const wanted = ref(false)
+const { data: templates, isLoading: loading, error: loadError, refetch } = useQuery({
+  queryKey: queryKeys.isardTemplates,
+  queryFn: listIsardTemplates,
+  enabled: wanted,
+})
+const error = computed(() =>
+  loadError.value ? apiErrorMessage(loadError.value, t('teacher_mockups.template_load_error')) : null,
+)
 const activeIndex = ref(0)
 
 // Cerrado muestra el nombre guardado, que no depende de que IsardVDI responda.
@@ -125,23 +135,11 @@ function details(tpl: IsardTemplate): string {
   return tpl.owner
 }
 
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    templates.value = await listIsardTemplates()
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('teacher_mockups.template_load_error'))
-  } finally {
-    loading.value = false
-  }
-}
-
 function openList() {
   if (props.disabled || open.value) return
   open.value = true
   query.value = ''
-  if (templates.value === null && !loading.value) void load()
+  wanted.value = true
   const selected = filtered.value.findIndex((tpl) => tpl.id === props.templateId)
   activeIndex.value = selected >= 0 ? selected : 0
 }

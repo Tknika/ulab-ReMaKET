@@ -222,6 +222,7 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         config_error=gateway.config_error,
         admin_password_custodied=gateway.admin_password_encrypted is not None,
         admin_password_set_at=gateway.admin_password_set_at,
+        admin_password_applied=gateway.admin_password_confirmed_at is not None,
         admin_password_revealed_at=gateway.admin_password_revealed_at,
         admin_password_revealed_by=(
             full_name(gateway.admin_password_revealed_by) if gateway.admin_password_revealed_by else None

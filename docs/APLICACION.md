@@ -100,16 +100,19 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | Origen | Evento | Audiencia |
 |---|---|---|
 | `Reservation` (alta, baja, `status`) y `VmDeployment` (`status`, `access_url` presente o ausente, `last_error`) | `reservation.changed` (`reservation_id`) | el alumno y el profesorado del centro de la maqueta |
-| `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario |
+| `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario (su perfil) y la administración (la columna «Cuentas vinculadas» de Usuarios) |
 | `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
-| `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
-| `Mockup` (alta, baja y cualquier columna salvo `updated_at`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
+| `Mockup` (alta, baja y cualquier columna salvo `updated_at`) y sus textos, imágenes y recursos (`MockupTranslation`, `MockupImage`, `MockupResource`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
+| `AvailabilitySlot` (alta, baja, anulación) y su ocupación (`Reservation`: alta, baja, `status`) | `slots.changed` (`mockup_id`) | cualquier usuario con sesión (`users`): el calendario de una maqueta lo ve todo el mundo y el evento solo lleva su id |
+| `User` (alta, baja, nombre, email, rol, idioma, centro, activo, contraseña provisional) | `user.changed` (`user_id`) | la administración y, si es alumnado, el profesorado de su centro (el de antes y el de después) |
+| Catálogo de plantillas de IsardVDI (`IsardCatalogTemplate`, salvo `synced_at`) y cuentas de IsardVDI que se vinculan (`LinkedAccount.external_id`) | `isard_templates.changed` (sin ids: uno por sincronización) | el profesorado del centro del propietario de cada plantilla |
+| `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
 
 Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `RULES`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje.
 
 **Heartbeat de los gateways.** Llega cada minuto y no genera un evento por minuto: su telemetría (`last_seen_at`, `uptime_seconds`, `cpu_load`…) no emite, y `gateway_service.record_heartbeat` solo avisa si cambia la insignia visible (conexión, túnel, equipos que responden) o la alcanzabilidad de algún equipo. El paso a *Sin conexión* no lo marca ninguna petición: lo detecta `gateway-monitor-worker` al escribir `alert_offline_since`, y el evento sale solo.
 
-**Audiencias.** Cada evento lleva sus destinatarios como *tokens*: `admin`, `teachers:<centro>`, `user:<id>` y `worker:<nombre>`. Cada conexión tiene los suyos según el usuario (`events.audience_of`) y solo recibe los eventos que comparten alguno. Con suplantación, los del usuario suplantado. Un worker escucha el suyo, y un proceso nunca se avisa a sí mismo: el que declara su token al arrancar (`events.set_origin`) lo quita de lo que publica.
+**Audiencias.** Cada evento lleva sus destinatarios como *tokens*: `admin`, `teachers:<centro>`, `user:<id>`, `users` (cualquier sesión; solo para datos que todos pueden ver, como `slots.changed`) y `worker:<nombre>`. Cada conexión tiene los suyos según el usuario (`events.audience_of`) y solo recibe los eventos que comparten alguno. Con suplantación, los del usuario suplantado. Un worker escucha el suyo, y un proceso nunca se avisa a sí mismo: el que declara su token al arrancar (`events.set_origin`) lo quita de lo que publica.
 
 **`GET /api/events`** (`backend/app/routers/events.py` y `backend/app/event_hub.py`):
 
@@ -134,7 +137,7 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 
 - `src/queries/client.ts`: la caché, con `staleTime: Infinity` (los datos solo se vuelven a pedir por un evento), `refetchOnWindowFocus: false` y `retry: false` (un `401` lo gestiona el interceptor de axios).
 - `src/queries/keys.ts`: las claves. Son jerárquicas: invalidar `['gateways']` invalida también `['gateways', 'center']`.
-- `src/queries/events.ts`: el único fichero que conoce los eventos. Traduce cada uno a las claves que invalida; `resync` las invalida todas. TanStack Query vuelve a pedir al momento las que hay en pantalla, y las demás al volver a mostrarse.
+- `src/queries/events.ts`: el único fichero que conoce los eventos. Traduce cada uno a los datos que invalida (filtros de TanStack Query: una clave y, si hace falta, un predicado; p. ej. la ficha pública de una maqueta va por `slug` y el evento la encuentra por el `id` de sus datos); `resync` los invalida todos. TanStack Query vuelve a pedir al momento las que hay en pantalla, y las demás al volver a mostrarse.
 - `src/composables/useServerEvents.ts`: una conexión por pestaña, abierta desde `App.vue` mientras hay sesión.
   - Se reinicia cuando cambia el token: al iniciar o cerrar sesión y al empezar o terminar de suplantar. La caché es del usuario, así que con otro token se vacía.
   - Si la conexión falla, reconecta con *backoff* (de 1 s a 30 s); cuando la cierra el servidor tras su vida normal, al momento. Si no llega nada en 45 s (ni el `: ping`), la da por muerta.
@@ -147,12 +150,13 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 1. Leer los datos con `useQuery({ queryKey: queryKeys.loQueSea, queryFn: funcionDeSrcApi })`, con una clave nueva en `keys.ts` si no existe.
 2. En `events.ts`, añadir esa clave a los eventos que la cambian. Si ninguno la cambia, falta un evento en el backend (ver abajo).
 3. Tras una acción del usuario, `queryClient.invalidateQueries({ queryKey })` para verla al momento, sin esperar al evento.
-4. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave.
-5. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
+4. Un formulario de edición se rellena con la primera respuesta y no se vuelve a pisar con cada aviso: lo que cambie solo (p. ej. el estado de los equipos en la ficha de la maqueta) se lee directamente de los datos de la consulta. Con `gcTime: 0`, al volver a abrirlo se piden datos nuevos.
+5. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave: `useInvalidateAt(() => horas, clave)` (`src/composables/useInvalidateAt.ts`).
+6. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
 
 **Añadir un evento.**
 
-1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
+1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Un evento sin ids (`ids=lambda _snap: {}`, p. ej. `isard_templates.changed`) sale una vez por transacción. Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
 2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
 3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
 4. Esta tabla, y en `frontend/src/queries/events.ts` las claves que invalida.

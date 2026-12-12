@@ -67,9 +67,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getGatewayIsardSetup, removeGatewayVpnConf, uploadGatewayVpnConf } from '@/api/gateways'
+import { queryKeys } from '@/queries/keys'
 import type { GatewayIsardSetup } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
@@ -78,12 +80,22 @@ import LoadingSpinner from './LoadingSpinner.vue'
 import ModalShell from './ModalShell.vue'
 
 const props = defineProps<{ gatewayId: string; gatewayName: string }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
+const queryClient = useQueryClient()
 
-const setup = ref<GatewayIsardSetup | null>(null)
-const error = ref<string | null>(null)
+// Cuando isard-worker crea el grupo o añade el usuario de la maqueta, llega un
+// evento del gateway y la ficha se actualiza sola.
+const setupKey = computed(() => queryKeys.gatewayIsardSetup(props.gatewayId))
+const { data: setup, error: loadError } = useQuery({
+  queryKey: setupKey,
+  queryFn: () => getGatewayIsardSetup(props.gatewayId),
+})
+const actionError = ref<string | null>(null)
+const error = computed(
+  () => actionError.value ?? (loadError.value ? apiErrorMessage(loadError.value, t('common.error_generic')) : null),
+)
 const conf = ref('')
 const saving = ref(false)
 const replacing = ref(false)
@@ -97,18 +109,17 @@ async function onFile(event: Event) {
   if (file) conf.value = await file.text()
 }
 
-async function run(action: () => Promise<GatewayIsardSetup>, changed = true) {
+async function run(action: () => Promise<GatewayIsardSetup>) {
   saving.value = true
-  error.value = null
+  actionError.value = null
   try {
-    setup.value = await action()
-    if (changed) {
-      conf.value = ''
-      replacing.value = false
-      emit('changed')
-    }
+    queryClient.setQueryData(setupKey.value, await action())
+    conf.value = ''
+    replacing.value = false
+    // La lista muestra si la VPN está configurada.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {
     saving.value = false
   }
@@ -122,6 +133,4 @@ function remove() {
   if (!confirm(t('gateways.isard_conf_remove_confirm'))) return
   void run(() => removeGatewayVpnConf(props.gatewayId))
 }
-
-onMounted(() => run(() => getGatewayIsardSetup(props.gatewayId), false))
 </script>

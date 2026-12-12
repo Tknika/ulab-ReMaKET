@@ -18,10 +18,12 @@ escuchan (``app.event_listener``) la API, que lo reparte a los navegadores
 
 **Audiencia.** Cada evento lleva la lista de destinatarios, como *tokens*:
 ``admin`` (la administración), ``teachers:<centro>`` (el profesorado de un
-centro), ``user:<id>`` (un usuario) y ``worker:<nombre>`` (un worker, para
-el que el cambio es trabajo). Cada conexión tiene los suyos (``audience_of``)
-y solo recibe los eventos que comparten alguno. Un proceso no se avisa a sí
-mismo: el que declara su token con ``set_origin`` lo quita de lo que publica.
+centro), ``user:<id>`` (un usuario), ``users`` (cualquier usuario con sesión,
+para lo que todos pueden ver, como las franjas de una maqueta) y
+``worker:<nombre>`` (un worker, para el que el cambio es trabajo). Cada
+conexión tiene los suyos (``audience_of``) y solo recibe los eventos que
+comparten alguno. Un proceso no se avisa a sí mismo: el que declara su token
+con ``set_origin`` lo quita de lo que publica.
 
 **Lo que no ven los hooks.** Las sentencias masivas (``insert()``,
 ``update()`` o ``delete()`` de SQLAlchemy Core, ``Query.update``) no pasan
@@ -46,13 +48,19 @@ from sqlalchemy import event, inspect, select, text
 from sqlalchemy.orm import Session, SessionTransaction
 
 from app.models import (
+    AvailabilitySlot,
     Gateway,
     GatewayBackup,
+    IsardCatalogTemplate,
     LinkedAccount,
     Mockup,
     MockupDevice,
+    MockupImage,
+    MockupResource,
+    MockupTranslation,
     PasswordOutbox,
     Reservation,
+    User,
     VmDeployment,
 )
 from app.models.enums import Role
@@ -69,6 +77,8 @@ _PENDING = "remaket_events"
 # ── Audiencias ────────────────────────────────────────────────────────────────
 
 ADMINS = "admin"
+#: Cualquier usuario con sesión: solo para eventos de datos que todos pueden ver.
+EVERYONE = "users"
 
 
 def user(user_id: str) -> str:
@@ -101,7 +111,7 @@ def set_origin(token: str | None) -> None:
 
 def audience_of(user_id: str, role: Role, center_id: str | None) -> frozenset[str]:
     """Tokens de audiencia de una conexión: los eventos que puede recibir."""
-    tokens = {user(user_id)}
+    tokens = {EVERYONE, user(user_id)}
     if role == Role.ADMIN:
         tokens.add(ADMINS)
     elif role == Role.TEACHER and center_id is not None:
@@ -181,8 +191,9 @@ def _deployment_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     return {user(r.student_id) for r in rows} | _center_teachers(session, {r.mockup_id for r in rows})
 
 
-def _owner_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
-    return _users(snaps, "user_id")
+def _linked_account_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El usuario (su perfil) y la administración (la lista de usuarios)."""
+    return {ADMINS} | _users(snaps, "user_id")
 
 
 def _gateway_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
@@ -195,6 +206,45 @@ def _mockup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     return {ADMINS} | {teachers(c) for s in snaps for c in s.values("training_center_id")}
 
 
+def _mockup_parts_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """Lo mismo para las partes de la ficha (textos, imágenes, recursos)."""
+    return {ADMINS} | _center_teachers(session, {m for s in snaps for m in s.values("mockup_id")})
+
+
+def _everyone(session: Session, snaps: list[Snapshot]) -> set[str]:
+    return {EVERYONE}
+
+
+def _user_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """La administración y, si es alumnado, el profesorado de su centro (el de antes y el de ahora)."""
+    centers = {c for s in snaps if Role.STUDENT in s.values("role") for c in s.values("training_center_id")}
+    return {ADMINS} | {teachers(c) for c in centers}
+
+
+def _templates_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El profesorado del centro del propietario de cada plantilla (su profesor vinculado)."""
+    owners = {o for s in snaps for o in s.values("owner_id")}
+    if not owners:
+        return set()
+    centers = session.scalars(
+        select(User.training_center_id)
+        .join(LinkedAccount, LinkedAccount.user_id == User.id)
+        .where(LinkedAccount.external_id.in_(owners), User.role == Role.TEACHER)
+    )
+    return {teachers(c) for c in centers if c}
+
+
+def _linked_teacher_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El profesorado del centro del profesor que vincula (o desvincula) su cuenta."""
+    ids = {u for s in snaps for u in s.values("user_id")}
+    if not ids:
+        return set()
+    centers = session.scalars(
+        select(User.training_center_id).where(User.id.in_(ids), User.role == Role.TEACHER)
+    )
+    return {teachers(c) for c in centers if c}
+
+
 def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     ids = {g for s in snaps for g in s.values("gateway_id")}
     centers = session.scalars(select(Gateway.training_center_id).where(Gateway.id.in_(ids))) if ids else []
@@ -202,7 +252,12 @@ def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
 
 
 def _devices_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
-    """El profesorado del centro y el alumnado con una reserva en curso de la maqueta."""
+    """La administración, el profesorado del centro y el alumnado con una reserva en
+    curso de la maqueta.
+
+    La administración, por la lista de gateways: cuenta los equipos de cada maqueta,
+    y añadir o quitar uno no cambia el gateway.
+    """
     from app.services.gateway_service import ongoing_reservations
 
     mockup_ids = {m for s in snaps for m in s.values("mockup_id")}
@@ -211,7 +266,7 @@ def _devices_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     students = session.scalars(
         ongoing_reservations(mockup_ids).with_only_columns(Reservation.student_id).distinct()
     )
-    return {user(s) for s in students} | _center_teachers(session, mockup_ids)
+    return {ADMINS} | {user(s) for s in students} | _center_teachers(session, mockup_ids)
 
 
 def _to(*tokens: str) -> Audience:
@@ -269,7 +324,7 @@ RULES: tuple[Rule, ...] = (
         "linked_account.changed",
         keys=("user_id", "provider"),
         ids=_one("provider"),
-        audience=_owner_audience,
+        audience=_linked_account_audience,
         ignore=frozenset({"updated_at"}),
     ),
     Rule(
@@ -277,7 +332,7 @@ RULES: tuple[Rule, ...] = (
         "linked_account.changed",
         keys=("user_id", "provider"),
         ids=_one("provider"),
-        audience=_owner_audience,
+        audience=_linked_account_audience,
         columns=frozenset({"sealed", "last_error"}),
     ),
     Rule(
@@ -303,6 +358,58 @@ RULES: tuple[Rule, ...] = (
         ids=_one("id", "mockup_id"),
         audience=_mockup_audience,
         ignore=frozenset({"updated_at"}),
+    ),
+    # Guardar la ficha sustituye sus textos, imágenes y recursos.
+    *(
+        Rule(part, "mockup.changed", keys=("mockup_id",), ids=_one("mockup_id"), audience=_mockup_parts_audience)
+        for part in (MockupTranslation, MockupImage, MockupResource)
+    ),
+    # Las franjas y su ocupación: el calendario de la maqueta lo ve todo el que
+    # tiene sesión, y el evento solo lleva el id de la maqueta (público).
+    Rule(
+        AvailabilitySlot,
+        "slots.changed",
+        keys=("mockup_id",),
+        ids=_one("mockup_id"),
+        audience=_everyone,
+    ),
+    Rule(
+        Reservation,
+        "slots.changed",
+        keys=("mockup_id",),
+        ids=_one("mockup_id"),
+        audience=_everyone,
+        columns=frozenset({"status", "slot_id", "mockup_id"}),
+    ),
+    Rule(
+        User,
+        "user.changed",
+        keys=("id", "role", "training_center_id"),
+        ids=_one("id", "user_id"),
+        audience=_user_audience,
+        columns=frozenset(
+            {"first_name", "last_name", "email", "role", "locale", "is_active", "must_change_password", "training_center_id"}
+        ),
+    ),
+    # El catálogo lo sincroniza isard-worker de una vez: un solo aviso, sin ids.
+    Rule(
+        IsardCatalogTemplate,
+        "isard_templates.changed",
+        keys=("owner_id",),
+        ids=lambda _snap: {},
+        audience=_templates_audience,
+        ignore=frozenset({"synced_at"}),
+    ),
+    # Las plantillas de un profesor se ofrecen a su centro en cuanto su cuenta
+    # de IsardVDI queda vinculada.
+    Rule(
+        LinkedAccount,
+        "isard_templates.changed",
+        keys=("user_id", "external_id"),
+        # Solo si tiene (o tenía) usuario en IsardVDI.
+        ids=lambda snap: {} if snap.values("external_id") else None,
+        audience=_linked_teacher_audience,
+        columns=frozenset({"external_id"}),
     ),
     Rule(
         MockupDevice,

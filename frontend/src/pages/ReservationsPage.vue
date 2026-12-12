@@ -48,11 +48,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getMyReservations } from '@/api/reservations'
 import { queryKeys } from '@/queries/keys'
+import { useInvalidateAt } from '@/composables/useInvalidateAt'
 import type { ReservationStatus } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import CancelReservationButton from '@/components/CancelReservationButton.vue'
@@ -79,21 +80,7 @@ function reload(): Promise<void> {
 // Los cambios de la reserva y de su máquina llegan como eventos del servidor.
 // Lo único que cambia solo con la hora es el paso de «se preparará a las…» a
 // «se está preparando» al llegar `access_from`: un único aviso a esa hora.
-const MAX_DELAY_MS = 2 ** 31 - 1 // lo máximo que admite setTimeout
-let accessTimer: ReturnType<typeof setTimeout> | undefined
-watch(
-  reservations,
-  (list) => {
-    clearTimeout(accessTimer)
-    const now = Date.now()
-    const next = Math.min(
-      ...list.map((r) => (r.vm?.access_from ? Date.parse(r.vm.access_from) : Infinity)).filter((at) => at > now),
-    )
-    if (Number.isFinite(next)) accessTimer = setTimeout(reload, Math.min(next - now + 1_000, MAX_DELAY_MS))
-  },
-  { immediate: true },
-)
-onBeforeUnmount(() => clearTimeout(accessTimer))
+useInvalidateAt(() => reservations.value.map((r) => r.vm?.access_from), queryKeys.myReservations)
 
 function formatDateTime(iso: string) {
   return formatMadridDateTime(iso, locale.value, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

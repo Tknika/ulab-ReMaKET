@@ -349,6 +349,7 @@
     "role": "Rola",
     "center": "Zentroa",
     "status": "Egoera",
+    "linked_accounts": "Lotutako kontuak",
     "empty": "Ez dago erabiltzailerik",
     "impersonate": "Hasi saioa erabiltzaile honen gisa"
   },
@@ -381,6 +382,7 @@
     "starts_at": "Hasiera",
     "ends_at": "Amaiera",
     "capacity": "Edukiera",
+    "free_places": "Leku libreak: {free} / {capacity}",
     "no_slots": "Tarterik gabe",
     "slots_on_day": "{date} eguneko tarteak",
     "cancel": "Erreserba bertan behera utzi",

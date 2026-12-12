@@ -60,22 +60,24 @@
                 {{ t('students.pending_pwd_change') }}
               </span>
             </td>
-            <td class="flex gap-2">
-              <button class="btn-icon" :title="t('students.change_password')" @click="startPasswordChange(student)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                </svg>
-              </button>
-              <button class="btn-icon" :title="t('common.edit')" @click="startEdit(student)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                </svg>
-              </button>
-              <button class="btn-icon--danger" :title="t('common.delete')" @click="handleDelete(student.id)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
+            <td>
+              <div class="flex gap-2">
+                <button class="btn-icon" :title="t('students.change_password')" @click="startPasswordChange(student)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                  </svg>
+                </button>
+                <button class="btn-icon" :title="t('common.edit')" @click="startEdit(student)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+                <button class="btn-icon--danger" :title="t('common.delete')" @click="handleDelete(student.id)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
             </td>
           </tr>
           <tr v-if="students.length === 0">
@@ -181,8 +183,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '@/queries/keys'
 import {
   listMyStudents,
   createStudent,
@@ -200,8 +204,11 @@ import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 
 const { t } = useI18n()
-const students = ref<ManagedUser[]>([])
-const loading = ref(false)
+// La lista se actualiza sola cuando otra persona (u otra pestaña) da de alta,
+// edita o elimina alumnado del centro.
+const queryClient = useQueryClient()
+const { data, isPending: loading } = useQuery({ queryKey: queryKeys.centerStudents, queryFn: listMyStudents })
+const students = computed<ManagedUser[]>(() => data.value ?? [])
 const formLoading = ref(false)
 const importing = ref(false)
 const error = ref<string | null>(null)
@@ -236,16 +243,9 @@ const editForm = ref({
 })
 const pwdForm = ref(emptyPwdForm())
 
-async function load() {
-  loading.value = true
-  try {
-    students.value = await listMyStudents()
-  } finally {
-    loading.value = false
-  }
+function load(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.centerStudents })
 }
-
-onMounted(load)
 
 function openImportDialog() {
   importInputRef.value?.click()
