@@ -51,6 +51,7 @@ from app.models import (
     AvailabilitySlot,
     Gateway,
     GatewayBackup,
+    IsardCatalogTemplate,
     LinkedAccount,
     Mockup,
     MockupDevice,
@@ -59,6 +60,7 @@ from app.models import (
     MockupTranslation,
     PasswordOutbox,
     Reservation,
+    User,
     VmDeployment,
 )
 from app.models.enums import Role
@@ -212,6 +214,36 @@ def _everyone(session: Session, snaps: list[Snapshot]) -> set[str]:
     return {EVERYONE}
 
 
+def _user_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """La administración y, si es alumnado, el profesorado de su centro (el de antes y el de ahora)."""
+    centers = {c for s in snaps if Role.STUDENT in s.values("role") for c in s.values("training_center_id")}
+    return {ADMINS} | {teachers(c) for c in centers}
+
+
+def _templates_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El profesorado del centro del propietario de cada plantilla (su profesor vinculado)."""
+    owners = {o for s in snaps for o in s.values("owner_id")}
+    if not owners:
+        return set()
+    centers = session.scalars(
+        select(User.training_center_id)
+        .join(LinkedAccount, LinkedAccount.user_id == User.id)
+        .where(LinkedAccount.external_id.in_(owners), User.role == Role.TEACHER)
+    )
+    return {teachers(c) for c in centers if c}
+
+
+def _linked_teacher_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El profesorado del centro del profesor que vincula (o desvincula) su cuenta."""
+    ids = {u for s in snaps for u in s.values("user_id")}
+    if not ids:
+        return set()
+    centers = session.scalars(
+        select(User.training_center_id).where(User.id.in_(ids), User.role == Role.TEACHER)
+    )
+    return {teachers(c) for c in centers if c}
+
+
 def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     ids = {g for s in snaps for g in s.values("gateway_id")}
     centers = session.scalars(select(Gateway.training_center_id).where(Gateway.id.in_(ids))) if ids else []
@@ -347,6 +379,36 @@ RULES: tuple[Rule, ...] = (
         ids=_one("mockup_id"),
         audience=_everyone,
         columns=frozenset({"status", "slot_id", "mockup_id"}),
+    ),
+    Rule(
+        User,
+        "user.changed",
+        keys=("id", "role", "training_center_id"),
+        ids=_one("id", "user_id"),
+        audience=_user_audience,
+        columns=frozenset(
+            {"first_name", "last_name", "email", "role", "locale", "is_active", "must_change_password", "training_center_id"}
+        ),
+    ),
+    # El catálogo lo sincroniza isard-worker de una vez: un solo aviso, sin ids.
+    Rule(
+        IsardCatalogTemplate,
+        "isard_templates.changed",
+        keys=("owner_id",),
+        ids=lambda _snap: {},
+        audience=_templates_audience,
+        ignore=frozenset({"synced_at"}),
+    ),
+    # Las plantillas de un profesor se ofrecen a su centro en cuanto su cuenta
+    # de IsardVDI queda vinculada.
+    Rule(
+        LinkedAccount,
+        "isard_templates.changed",
+        keys=("user_id", "external_id"),
+        # Solo si tiene (o tenía) usuario en IsardVDI.
+        ids=lambda snap: {} if snap.values("external_id") else None,
+        audience=_linked_teacher_audience,
+        columns=frozenset({"external_id"}),
     ),
     Rule(
         MockupDevice,

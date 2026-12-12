@@ -17,7 +17,7 @@ import httpx
 import pytest
 from conftest import BASE_URL, Api, World, expect, unique
 from test_gateways import HEARTBEAT, _enroll
-from test_isard import eventually, mockup_body
+from test_isard import WORKER_TIMEOUT, create_template, eventually, linked_teacher, mockup_body
 
 Event = dict
 Match = Callable[[Event], bool]
@@ -227,3 +227,41 @@ def test_slots_and_their_occupancy_reach_every_session(
     world.reserve(student, slot["id"])
     streams["foreign"].wait_for(changed)
     streams["foreign"].assert_none(lambda e: e["type"] == "reservation.changed")
+
+
+def test_a_new_student_reaches_admins_and_the_center_teachers_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    streams = {"admin": open_stream(admin), "teacher": open_stream(teacher.api), "outsider": open_stream(outsider.api)}
+
+    student = world.student(center)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "user.changed", "user_id": student.id}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+
+
+def test_a_new_isard_template_reaches_the_owners_center(
+    world: World, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    owner, colleague = linked_teacher(world, center), world.teacher(center)
+    outsider = world.teacher(other)
+    streams = {"colleague": open_stream(colleague.api), "outsider": open_stream(outsider.api)}
+    for stream in streams.values():
+        stream.settle()
+
+    # El profesor crea una plantilla en IsardVDI; isard-worker sincroniza el catálogo.
+    create_template(owner, unique("Plantilla"))
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "isard_templates.changed"}
+
+    streams["colleague"].wait_for(changed, timeout=WORKER_TIMEOUT)
+    streams["outsider"].assert_none(changed)
+

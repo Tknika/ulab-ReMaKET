@@ -347,6 +347,66 @@ def test_slots_and_their_occupancy_go_to_everyone(client, world, auth_headers, m
     assert ({"type": "slots.changed", "mockup_id": mockup_id}, {"users"}) in published
 
 
+def _user_body(user, **changes) -> dict:
+    return {
+        "first_name": user.first_name, "last_name": user.last_name, "email": user.email,
+        "role": user.role.value, "locale": user.locale.value, "is_active": user.is_active,
+        "training_center_id": user.training_center_id, **changes,
+    }
+
+
+def test_user_changes_go_to_admins_and_the_students_teachers(client, world, auth_headers, make_user, published) -> None:
+    student = make_user(email="s@x.local", training_center_id=world["center"].id)
+    published.clear()
+    response = client.patch(
+        f"/users/students/{student.id}", json=_user_body(student, first_name="Ane"), headers=auth_headers(world["teacher"])
+    )
+    assert response.status_code == 200, response.text
+    assert _of_type(published, "user.changed") == [
+        ({"type": "user.changed", "user_id": student.id}, {"admin", f"teachers:{world['center'].id}"})
+    ]
+
+    # Un profesor: solo la administración (el profesorado no ve la lista de profesores).
+    published.clear()
+    response = client.patch(
+        f"/users/manage/{world['colleague'].id}",
+        json=_user_body(world["colleague"], first_name="Jon"),
+        headers=auth_headers(world["admin"]),
+    )
+    assert response.status_code == 200, response.text
+    assert _of_type(published, "user.changed") == [
+        ({"type": "user.changed", "user_id": world["colleague"].id}, {"admin"})
+    ]
+
+
+def test_the_template_catalog_tells_the_owners_center(db_session: Session, world, published) -> None:
+    from app.integrations.isard.client import IsardTemplate
+    from app.services import isard_catalog
+
+    db_session.add(
+        LinkedAccount(
+            user_id=world["teacher"].id, provider="isard", external_id="isard-t",
+            username="t@x.local", status=LinkedAccountStatus.LINKED,
+        )
+    )
+    db_session.commit()
+    assert _of_type(published, "isard_templates.changed") == [
+        ({"type": "isard_templates.changed"}, {f"teachers:{world['center'].id}"})
+    ]
+
+    published.clear()
+    now = datetime.now(timezone.utc)
+    catalog = [IsardTemplate("t1", "PLC", None, "isard-t", "Stopped"), IsardTemplate("t2", "CNC", None, "nadie", None)]
+    isard_catalog.sync(db_session, catalog, now=now)
+    # Una sola vez por sincronización, al centro del propietario.
+    assert published == [({"type": "isard_templates.changed"}, {f"teachers:{world['center'].id}"})]
+
+    # Sin cambios (solo synced_at): nada.
+    published.clear()
+    isard_catalog.sync(db_session, catalog, now=now + timedelta(minutes=1))
+    assert published == []
+
+
 def test_monitor_marking_a_gateway_offline_emits(client, world, auth_headers, db_session: Session, published) -> None:
     admin = auth_headers(world["admin"])
     gateway_id = _create(client, admin, training_center_id=world["center"].id)["gateway"]["id"]
