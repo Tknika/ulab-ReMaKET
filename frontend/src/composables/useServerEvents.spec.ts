@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
+import { QueryObserver } from '@tanstack/vue-query'
 import { createQueryClient } from '@/queries/client'
 import { queryKeys } from '@/queries/keys'
 import type { ServerEvent } from '@/queries/events'
@@ -12,6 +13,23 @@ vi.mock('@/api/axios', () => ({
   default: { defaults: { baseURL: '/api' } },
   handleUnauthorized: () => handleUnauthorized(),
 }))
+vi.mock('@/router', () => ({ default: { afterEach: () => () => undefined } }))
+
+/** Un router de mentira: `navigate()` hace lo que una navegación con sus `afterEach`. */
+function fakeRouter() {
+  let hooks: (() => Promise<void>)[] = []
+  return {
+    afterEach(hook: () => Promise<void>) {
+      hooks.push(hook)
+      return () => {
+        hooks = hooks.filter((h) => h !== hook)
+      }
+    },
+    async navigate() {
+      for (const hook of [...hooks]) await hook()
+    },
+  }
+}
 
 import {
   HIDDEN_CLOSE_MS,
@@ -228,9 +246,10 @@ describe('useServerEvents', () => {
     vi.stubGlobal('fetch', f.fn)
     const queries = createQueryClient()
     queries.setQueryData(queryKeys.myReservations, [])
+    const router = fakeRouter()
     const scope = effectScope()
-    scope.run(() => useServerEvents(queries))
-    return { f, queries, scope }
+    scope.run(() => useServerEvents(queries, router))
+    return { f, queries, scope, router }
   }
 
   afterEach(() => vi.unstubAllGlobals())
@@ -247,7 +266,11 @@ describe('useServerEvents', () => {
   })
 
   it('al cambiar el token (p. ej. al suplantar) reinicia el stream y vacía la caché', async () => {
-    const { f, queries, scope } = setup()
+    const { f, queries, scope, router } = setup()
+    // Una pantalla montada con sus datos.
+    const fetchData = vi.fn(async () => ['de t1'])
+    const observer = new QueryObserver(queries, { queryKey: queryKeys.myReservations, queryFn: fetchData })
+    const unsubscribe = observer.subscribe(() => undefined)
     await vi.advanceTimersByTimeAsync(0)
     auth.token.value = 't2'
     await nextTick()
@@ -255,6 +278,13 @@ describe('useServerEvents', () => {
     expect(f.streams[0].aborted).toBe(true)
     expect(f.last().headers.Authorization).toBe('Bearer t2')
     expect(queries.getQueryData(queryKeys.myReservations)).toBeUndefined()
+    // La pantalla de antes no vuelve a pedir sus datos con el token nuevo
+    // (podría no tener permiso): lo hace tras la navegación que sigue.
+    expect(fetchData).not.toHaveBeenCalled()
+    await router.navigate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchData).toHaveBeenCalledTimes(1)
+    unsubscribe()
 
     // Al cerrar la sesión, se cierra y no vuelve a abrirse.
     queries.setQueryData(queryKeys.myReservations, [])

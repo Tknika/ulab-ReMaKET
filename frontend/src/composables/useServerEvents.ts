@@ -1,9 +1,10 @@
-import { getCurrentScope, onScopeDispose, watch } from 'vue'
+import { getCurrentScope, nextTick, onScopeDispose, watch } from 'vue'
 import type { QueryClient } from '@tanstack/vue-query'
 import apiClient, { handleUnauthorized } from '@/api/axios'
 import { useAuth } from '@/composables/useAuth'
 import { queryClient } from '@/queries/client'
 import { applyServerEvent, type ServerEvent } from '@/queries/events'
+import appRouter from '@/router'
 import { getAuthToken } from '@/utils/auth'
 
 /** Primera espera antes de reconectar tras un fallo; se dobla en cada intento. */
@@ -178,11 +179,17 @@ export function createServerEvents(options: ServerEventsOptions): ServerEvents {
  *
  * - Se abre tras el login y se reinicia cuando cambia el token (login, logout,
  *   empezar o terminar de suplantar). La caché es del usuario: con otro token
- *   se vacía.
+ *   se vacía, sin volver a pedir nada hasta la navegación que sigue a todo
+ *   cambio de sesión (la pantalla que aún se ve es la de antes, y con el token
+ *   nuevo podría no tener permiso: p. ej. la del profesorado al dejar de
+ *   suplantar).
  * - En una pestaña oculta se cierra pasados unos minutos; al volver, reabre y
  *   vuelve a pedir lo que hay en pantalla.
  */
-export function useServerEvents(client: QueryClient = queryClient): ServerEvents {
+export function useServerEvents(
+  client: QueryClient = queryClient,
+  router: { afterEach: (hook: () => Promise<void>) => () => void } = appRouter,
+): ServerEvents {
   const { token, isAuthenticated } = useAuth()
   const events = createServerEvents({
     url: `${apiClient.defaults.baseURL ?? ''}/events`,
@@ -196,8 +203,18 @@ export function useServerEvents(client: QueryClient = queryClient): ServerEvents
   watch(token, async (now, before) => {
     if (now === before) return
     await client.cancelQueries()
-    if (now) await client.resetQueries()
-    else client.clear()
+    if (!now) {
+      client.clear()
+      return
+    }
+    for (const query of client.getQueryCache().getAll()) query.reset()
+    // Tras la navegación (y el render de la pantalla nueva), se pide lo que siga
+    // en pantalla; lo recién montado ya lo está pidiendo y no se repite.
+    const off = router.afterEach(async () => {
+      off()
+      await nextTick()
+      await client.refetchQueries({ type: 'active' }, { cancelRefetch: false })
+    })
   })
 
   const session = () => (isAuthenticated.value ? token.value : null)
