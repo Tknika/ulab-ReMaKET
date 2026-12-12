@@ -177,3 +177,53 @@ def test_new_devices_reach_admins_and_the_center_teachers_only(
     streams["teacher"].wait_for(changed)
     streams["outsider"].assert_none(changed)
 
+
+
+def test_editing_a_mockup_reaches_admins_and_its_center_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    student = world.student(center)
+    mockup = world.mockup(teacher)
+    streams = {
+        "admin": open_stream(admin),
+        "teacher": open_stream(teacher.api),
+        "outsider": open_stream(outsider.api),
+        "student": open_stream(student.api),
+    }
+
+    renamed = {**mockup, "translations": [{**t, "name": f"{t['name']} 2"} for t in mockup["translations"]]}
+    expect(teacher.api.patch(f"/mockups/manage/{mockup['id']}", json=mockup_body(renamed)), 200)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "mockup.changed", "mockup_id": mockup["id"]}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+    streams["student"].assert_none(changed, wait=0.5)
+
+
+def test_slots_and_their_occupancy_reach_every_session(
+    world: World, anonymous: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher = world.teacher(center)
+    student, foreign_student = world.student(center), world.student(other)
+    mockup = world.mockup(teacher)
+    streams = {"student": open_stream(student.api), "foreign": open_stream(foreign_student.api)}
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "slots.changed", "mockup_id": mockup["id"]}
+
+    # Una franja nueva: el calendario lo ve cualquiera con sesión.
+    slot = world.slot(teacher, mockup["id"], capacity=2)
+    streams["student"].wait_for(changed)
+    streams["foreign"].wait_for(changed)
+
+    # Una reserva ocupa una plaza: avisa también a quien no puede ver la reserva,
+    # sin más datos que el id de la maqueta.
+    world.reserve(student, slot["id"])
+    streams["foreign"].wait_for(changed)
+    streams["foreign"].assert_none(lambda e: e["type"] == "reservation.changed")

@@ -18,10 +18,12 @@ escuchan (``app.event_listener``) la API, que lo reparte a los navegadores
 
 **Audiencia.** Cada evento lleva la lista de destinatarios, como *tokens*:
 ``admin`` (la administración), ``teachers:<centro>`` (el profesorado de un
-centro), ``user:<id>`` (un usuario) y ``worker:<nombre>`` (un worker, para
-el que el cambio es trabajo). Cada conexión tiene los suyos (``audience_of``)
-y solo recibe los eventos que comparten alguno. Un proceso no se avisa a sí
-mismo: el que declara su token con ``set_origin`` lo quita de lo que publica.
+centro), ``user:<id>`` (un usuario), ``users`` (cualquier usuario con sesión,
+para lo que todos pueden ver, como las franjas de una maqueta) y
+``worker:<nombre>`` (un worker, para el que el cambio es trabajo). Cada
+conexión tiene los suyos (``audience_of``) y solo recibe los eventos que
+comparten alguno. Un proceso no se avisa a sí mismo: el que declara su token
+con ``set_origin`` lo quita de lo que publica.
 
 **Lo que no ven los hooks.** Las sentencias masivas (``insert()``,
 ``update()`` o ``delete()`` de SQLAlchemy Core, ``Query.update``) no pasan
@@ -46,11 +48,15 @@ from sqlalchemy import event, inspect, select, text
 from sqlalchemy.orm import Session, SessionTransaction
 
 from app.models import (
+    AvailabilitySlot,
     Gateway,
     GatewayBackup,
     LinkedAccount,
     Mockup,
     MockupDevice,
+    MockupImage,
+    MockupResource,
+    MockupTranslation,
     PasswordOutbox,
     Reservation,
     VmDeployment,
@@ -69,6 +75,8 @@ _PENDING = "remaket_events"
 # ── Audiencias ────────────────────────────────────────────────────────────────
 
 ADMINS = "admin"
+#: Cualquier usuario con sesión: solo para eventos de datos que todos pueden ver.
+EVERYONE = "users"
 
 
 def user(user_id: str) -> str:
@@ -101,7 +109,7 @@ def set_origin(token: str | None) -> None:
 
 def audience_of(user_id: str, role: Role, center_id: str | None) -> frozenset[str]:
     """Tokens de audiencia de una conexión: los eventos que puede recibir."""
-    tokens = {user(user_id)}
+    tokens = {EVERYONE, user(user_id)}
     if role == Role.ADMIN:
         tokens.add(ADMINS)
     elif role == Role.TEACHER and center_id is not None:
@@ -193,6 +201,15 @@ def _gateway_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
 def _mockup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     """La administración y el profesorado del centro de la maqueta."""
     return {ADMINS} | {teachers(c) for s in snaps for c in s.values("training_center_id")}
+
+
+def _mockup_parts_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """Lo mismo para las partes de la ficha (textos, imágenes, recursos)."""
+    return {ADMINS} | _center_teachers(session, {m for s in snaps for m in s.values("mockup_id")})
+
+
+def _everyone(session: Session, snaps: list[Snapshot]) -> set[str]:
+    return {EVERYONE}
 
 
 def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
@@ -308,6 +325,28 @@ RULES: tuple[Rule, ...] = (
         ids=_one("id", "mockup_id"),
         audience=_mockup_audience,
         ignore=frozenset({"updated_at"}),
+    ),
+    # Guardar la ficha sustituye sus textos, imágenes y recursos.
+    *(
+        Rule(part, "mockup.changed", keys=("mockup_id",), ids=_one("mockup_id"), audience=_mockup_parts_audience)
+        for part in (MockupTranslation, MockupImage, MockupResource)
+    ),
+    # Las franjas y su ocupación: el calendario de la maqueta lo ve todo el que
+    # tiene sesión, y el evento solo lleva el id de la maqueta (público).
+    Rule(
+        AvailabilitySlot,
+        "slots.changed",
+        keys=("mockup_id",),
+        ids=_one("mockup_id"),
+        audience=_everyone,
+    ),
+    Rule(
+        Reservation,
+        "slots.changed",
+        keys=("mockup_id",),
+        ids=_one("mockup_id"),
+        audience=_everyone,
+        columns=frozenset({"status", "slot_id", "mockup_id"}),
     ),
     Rule(
         MockupDevice,
