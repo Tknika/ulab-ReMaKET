@@ -99,7 +99,8 @@ class Wakeup:
     """Espera a que venza el intervalo de un worker **o** a un evento para él.
 
     Le despiertan los mensajes con alguno de sus ``tokens`` en la audiencia
-    (``events.worker("<nombre>")``); qué cambios los llevan lo dice ``RULES``.
+    (``events.worker("<nombre>")``); qué cambios los llevan lo declaran las reglas
+    de ``app/events/`` (``<nombre>_worker.py``).
     Un proceso nunca recibe sus propios eventos (``events.set_origin``).
 
     - Agrupa las ráfagas: tras el primer evento espera ``debounce`` segundos.
