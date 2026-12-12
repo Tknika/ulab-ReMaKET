@@ -1,8 +1,8 @@
 """Reparto de los eventos en tiempo real a las conexiones de ``GET /events``.
 
 La API escucha el canal de ``app.events`` con **una** conexión de PostgreSQL
-dedicada (``LISTEN``, asíncrona con psycopg 3) y reparte cada evento a las
-conexiones abiertas cuya audiencia coincide. Cada conexión tiene una cola
+dedicada (``LISTEN``, asíncrona, de ``app.event_listener``) y reparte cada
+evento a las conexiones abiertas cuya audiencia coincide. Cada conexión tiene una cola
 acotada:
 
 - si un cliente va lento y su cola se llena, se vacía y recibe ``resync``
@@ -19,17 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import logging
 import signal
 import threading
 from dataclasses import dataclass, field
 
-import psycopg
-from sqlalchemy import make_url
-
-from app.config import settings
-from app.events import CHANNEL
+from app import event_listener
 
 logger = logging.getLogger(__name__)
 
@@ -89,12 +84,6 @@ class Subscriber:
         return event
 
 
-def _conninfo() -> str:
-    """URL de libpq a partir de la de SQLAlchemy (``postgresql+psycopg://``)."""
-    url = make_url(settings.database_url).set(drivername="postgresql")
-    return url.render_as_string(hide_password=False)
-
-
 class EventHub:
     def __init__(self, conninfo: str | None = None) -> None:
         self._conninfo = conninfo
@@ -128,15 +117,12 @@ class EventHub:
 
     def dispatch(self, payload: str) -> None:
         """Reparte un mensaje de ``pg_notify`` a quien esté en su audiencia."""
-        try:
-            message = json.loads(payload)
-            event, audience = message["event"], frozenset(message["audience"])
-        except (ValueError, KeyError, TypeError):
-            logger.warning("Evento mal formado en %s: %.200s", CHANNEL, payload)
+        message = event_listener.parse(payload)
+        if message is None:
             return
         for subscriber in self._subscribers:
-            if subscriber.audience & audience:
-                subscriber.put(event)
+            if message.reaches(subscriber.audience):
+                subscriber.put(message.event)
 
     def _connected(self) -> None:
         for subscriber in self._subscribers:
@@ -170,9 +156,7 @@ class EventHub:
             delay = min(delay * 2, _RECONNECT_MAX_SECONDS)
 
     async def _listen(self) -> None:
-        conninfo = self._conninfo or _conninfo()
-        async with await psycopg.AsyncConnection.connect(conninfo, autocommit=True) as conn:
-            await conn.execute(f"LISTEN {CHANNEL}")
+        async with await event_listener.aconnect(self._conninfo or event_listener.conninfo()) as conn:
             self._connected()
             while True:
                 async for notify in conn.notifies(timeout=_IDLE_CHECK_SECONDS):

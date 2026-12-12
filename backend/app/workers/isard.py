@@ -19,8 +19,26 @@ intentos (sin bombardear el login) y, si la incidencia dura más de
 ``ISARD_OUTAGE_ALERT_MINUTES``, avisa a la administración una vez; también
 avisa cuando se recupera.
 
+**Cuándo da una vuelta.** Cada ``ISARD_POLL_INTERVAL_SECONDS`` y, además, en
+cuanto la API cambia algo que le toca: escucha el bus de eventos en tiempo real
+(``app.event_listener``, el mismo canal que la API) y le despiertan los
+mensajes para ``worker:isard``. Qué cambios los llevan (contraseñas en cola,
+reservas, maquetas con plantilla, gateways por sincronizar) lo declara
+``RULES`` en ``app.events``. Así una contraseña de IsardVDI pasa a «Vinculada»
+en uno o dos segundos, sin esperar al intervalo, que queda como red de
+seguridad por si se perdiera un aviso.
+
+- Una ráfaga de eventos (varios en un segundo) produce una sola vuelta.
+- Sus propios cambios no le avisan (``events.set_origin``): si no, cada
+  máquina que avanza le daría otra vuelta.
+- Mientras IsardVDI no responde, los eventos no adelantan la vuelta: se
+  respeta la espera creciente entre intentos.
+- Al empezar a escuchar, o al volver a hacerlo tras perder la conexión con
+  PostgreSQL, da una vuelta enseguida, por si se ha perdido algún evento.
+
 Solo un worker trabaja a la vez: se coordina con un bloqueo de PostgreSQL
-(``pg_advisory_lock``), así que lanzar dos por error no duplica máquinas.
+(``pg_advisory_lock``), así que lanzar dos por error no duplica máquinas. El
+que espera el bloqueo no escucha eventos; empieza a hacerlo al obtenerlo.
 
 Si ``ISARD_ENABLED`` no está activo, se queda inactivo (para no reiniciarse en
 bucle bajo un supervisor) sin tocar IsardVDI.
@@ -38,6 +56,7 @@ from pathlib import Path
 from sqlalchemy import Connection, Engine
 from sqlalchemy.orm import Session
 
+from app import event_listener, events
 from app.database import SessionLocal, engine
 from app.integrations.isard import (
     GLOBAL_FAILURES,
@@ -91,6 +110,11 @@ class Worker:
         self.outage_since: datetime | None = None
         self._outage_alerted = False
         self._consecutive_failures = 0
+
+    @property
+    def wakeable(self) -> bool:
+        """¿Pueden los eventos adelantar la vuelta? No durante una incidencia."""
+        return self.outage_since is None
 
     def _due(self, last: float | None, interval: int) -> bool:
         return last is None or self.monotonic() - last >= interval
@@ -218,20 +242,35 @@ def main() -> None:
 
     client = IsardClient(settings)
     worker = Worker(SessionLocal, client, settings)
-    lock = acquire_leadership(engine, stop)
-    logger.info("Worker iniciado (ciclo cada %ss)", settings.poll_interval_seconds)
+    events.set_origin(events.ISARD_WORKER)
+    wakeup = event_listener.Wakeup(event_listener.conninfo(), {events.ISARD_WORKER})
+    try:
+        run(worker, wakeup, engine, stop)
+    finally:
+        client.close()
+        logger.info("Worker detenido")
+
+
+def run(worker: Worker, wakeup: event_listener.Wakeup, db_engine: Engine, stop: threading.Event) -> None:
+    """Bucle del worker: vuelta, espera (intervalo o evento) y vuelta, mientras sea líder."""
+    lock = acquire_leadership(db_engine, stop)
+    logger.info(
+        "Worker iniciado (ciclo cada %ss o al llegar un evento)", worker.settings.poll_interval_seconds
+    )
     try:
         while not stop.is_set():
             if not leadership_alive(lock):
-                lock = acquire_leadership(engine, stop)
+                wakeup.close()  # el que espera el bloqueo no escucha
+                lock = acquire_leadership(db_engine, stop)
                 continue
             heartbeat()
-            stop.wait(worker.tick())
+            wakeup.listen()  # antes de la vuelta: lo que cambie mientras, despierta la siguiente
+            delay = worker.tick()
+            wakeup.wait(delay, stop, wake=worker.wakeable)
     finally:
-        client.close()
+        wakeup.close()
         if lock is not None:
             lock.close()
-        logger.info("Worker detenido")
 
 
 if __name__ == "__main__":

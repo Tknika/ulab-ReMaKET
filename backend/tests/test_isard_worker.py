@@ -1,11 +1,19 @@
-"""Tests del worker: vueltas, catálogo, barrido e incidencias de IsardVDI."""
+"""Tests del worker: vueltas, catálogo, barrido, incidencias de IsardVDI y bucle
+(intervalo, eventos y bloqueo de líder)."""
 
+import json
 import logging
+import threading
+from collections.abc import Generator
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.pool import NullPool
 
+from app import event_listener, events
+from app.events import CHANNEL
 from app.workers import isard as worker
 from app.integrations.isard import IsardAuthError, IsardSettings, IsardUnavailable
 from app.models import IsardCatalogTemplate, VmDeployment
@@ -198,3 +206,88 @@ class TestDirectory:
         clock.advance(SETTINGS.directory_interval_seconds)
         w.tick()
         assert isard.count("list_users") > calls
+
+
+# ── Bucle: intervalo, eventos y bloqueo de líder ──────────────────────────────
+
+
+class CountingWorker:
+    """Doble del worker: cuenta las vueltas y pide esperar ``delay`` tras cada una."""
+
+    settings = SETTINGS
+    wakeable = True
+
+    def __init__(self, delay: float = 30) -> None:
+        self.delay = delay
+        self.ticks = 0
+        self._changed = threading.Condition()
+
+    def tick(self) -> float:
+        with self._changed:
+            self.ticks += 1
+            self._changed.notify_all()
+        return self.delay
+
+    def wait_for(self, ticks: int, timeout: float = 5) -> bool:
+        with self._changed:
+            return self._changed.wait_for(lambda: self.ticks >= ticks, timeout)
+
+
+def _notify(engine: Engine, *audience: str) -> None:
+    payload = json.dumps({"event": {"type": "x.changed"}, "audience": list(audience)})
+    with engine.connect() as conn:
+        conn.execute(text("SELECT pg_notify(:c, :p)"), {"c": CHANNEL, "p": payload})
+        conn.commit()
+
+
+class TestRun:
+    @pytest.fixture()
+    def engine(self, db_engine: Engine) -> Generator[Engine, None, None]:
+        # Sin pool: cerrar la conexión del bloqueo lo libera de verdad.
+        engine = create_engine(db_engine.url, poolclass=NullPool)
+        yield engine
+        engine.dispose()
+
+    @pytest.fixture()
+    def running(self, engine: Engine) -> Generator[tuple[CountingWorker, event_listener.Wakeup], None, None]:
+        fake = CountingWorker()
+        dsn = event_listener.conninfo(engine.url.render_as_string(hide_password=False))
+        wakeup = event_listener.Wakeup(dsn, {events.ISARD_WORKER}, debounce=0.2)
+        stop = threading.Event()
+        thread = threading.Thread(target=worker.run, args=(fake, wakeup, engine, stop), daemon=True)
+        thread.start()
+        assert fake.wait_for(1)
+        yield fake, wakeup
+        stop.set()
+        thread.join(5)
+        assert not thread.is_alive()
+        assert not wakeup.listening  # al parar cierra la escucha
+
+    def test_un_evento_adelanta_la_vuelta_y_otro_no(self, running, engine: Engine) -> None:
+        fake, _ = running
+        _notify(engine, "admin", "user:1")  # no es para él
+        assert not fake.wait_for(2, timeout=1.5)
+        _notify(engine, "admin", events.ISARD_WORKER)
+        assert fake.wait_for(2)
+
+    def test_la_escucha_sobrevive_a_perder_el_bloqueo(self, running, engine: Engine) -> None:
+        fake, wakeup = running
+        listener = wakeup._conn.info.backend_pid
+        with engine.connect() as conn:
+            conn.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_locks "
+                    "WHERE locktype = 'advisory' AND objid = :k"
+                ),
+                {"k": worker.LOCK_KEY & 0xFFFFFFFF},
+            )
+            conn.commit()
+        # Al despertar ve que ha perdido el bloqueo: deja de escuchar, lo recupera
+        # (nadie más lo tiene), vuelve a escuchar y da una vuelta.
+        _notify(engine, events.ISARD_WORKER)
+        assert fake.wait_for(2)
+        assert wakeup.listening and wakeup._conn.info.backend_pid != listener
+        # Y los eventos le siguen despertando.
+        ticks = fake.ticks
+        _notify(engine, events.ISARD_WORKER)
+        assert fake.wait_for(ticks + 1)

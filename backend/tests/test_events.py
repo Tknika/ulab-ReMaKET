@@ -145,7 +145,7 @@ def test_a_new_reservation_goes_to_the_student_and_the_center_teachers(
     assert _of_type(published, "reservation.changed") == [
         (
             {"type": "reservation.changed", "reservation_id": response.json()["id"]},
-            {f"user:{student.id}", f"teachers:{center.id}"},
+            {f"user:{student.id}", f"teachers:{center.id}", events.ISARD_WORKER},
         )
     ]
 
@@ -156,7 +156,8 @@ def test_gateway_events_skip_teachers_of_other_centers(client, world, auth_heade
     gateway_id = created["gateway"]["id"]
     [(message, audience)] = _of_type(published, "gateway.changed")
     assert message == {"type": "gateway.changed", "gateway_id": gateway_id}
-    assert audience == {"admin", f"teachers:{world['center'].id}"}
+    # Gateway nuevo: también para isard-worker, que tiene que crear su grupo.
+    assert audience == {"admin", f"teachers:{world['center'].id}", events.ISARD_WORKER}
 
     # Al reparto llega a la administración y al profesorado del centro, a nadie más.
     hub = EventHub()
@@ -187,6 +188,29 @@ def test_moving_a_gateway_tells_both_centers(client, world, auth_headers, publis
     assert response.status_code == 200, response.text
     [(_, audience)] = _of_type(published, "gateway.changed")
     assert audience == {"admin", f"teachers:{world['center'].id}", f"teachers:{world['other'].id}"}
+
+
+def test_mockup_changes_tell_admins_and_its_center(world, db_session: Session, published) -> None:
+    mockup, center = world["mockup"], world["center"]
+
+    # La plantilla de IsardVDI (lo que necesita el worker para crear su usuario).
+    mockup.isard_template_id = "tpl-1"
+    db_session.commit()
+    assert published == [
+        ({"type": "mockup.changed", "mockup_id": mockup.id}, {"admin", f"teachers:{center.id}", events.ISARD_WORKER})
+    ]
+
+    # Otro cambio, que no es trabajo para isard-worker: solo las pantallas.
+    published.clear()
+    mockup.name = "Maqueta renombrada"
+    db_session.commit()
+    assert published == [({"type": "mockup.changed", "mockup_id": mockup.id}, {"admin", f"teachers:{center.id}"})]
+
+    # Solo ``updated_at``: nada.
+    published.clear()
+    mockup.updated_at = datetime.now(timezone.utc)
+    db_session.commit()
+    assert published == []
 
 
 def test_heartbeat_telemetry_does_not_emit(client, world, auth_headers, published) -> None:
@@ -285,6 +309,23 @@ def test_queued_password_marks_the_profile_as_syncing(db_session: Session, make_
     published.clear()
     events.touch(db_session, PasswordOutbox, "linked_account.changed", user_id=admin.id, provider="isard")
     db_session.commit()
+    assert published == [
+        ({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}", events.ISARD_WORKER})
+    ]
+
+
+def test_a_process_does_not_tell_itself(db_session: Session, make_user, published) -> None:
+    """``set_origin``: isard-worker no se avisa de sus propios cambios."""
+    from app.models import PasswordOutbox
+
+    admin = make_user(email="a@x.local", role=Role.ADMIN)
+    published.clear()
+    events.set_origin(events.ISARD_WORKER)
+    try:
+        events.touch(db_session, PasswordOutbox, "linked_account.changed", user_id=admin.id, provider="isard")
+        db_session.commit()
+    finally:
+        events.set_origin(None)
     assert published == [({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}"})]
 
 
