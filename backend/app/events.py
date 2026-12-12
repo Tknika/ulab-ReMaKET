@@ -12,13 +12,16 @@ los suyos a su endpoint REST, así que los permisos siguen en un único sitio.
   publica con ``pg_notify`` en la misma transacción. Si hay *rollback*, no
   sale nada; un evento repetido en una transacción sale una vez.
 
-Lo publican la API y los workers por igual (cualquier ``Session``). La API lo
-escucha y lo reparte a los navegadores (``app.event_hub`` y ``GET /events``).
+Lo publican la API y los workers por igual (cualquier ``Session``). Lo
+escuchan (``app.event_listener``) la API, que lo reparte a los navegadores
+(``app.event_hub`` y ``GET /events``), y los workers a los que despierta.
 
 **Audiencia.** Cada evento lleva la lista de destinatarios, como *tokens*:
 ``admin`` (la administración), ``teachers:<centro>`` (el profesorado de un
-centro) y ``user:<id>`` (un usuario). Cada conexión tiene los suyos
-(``audience_of``) y solo recibe los eventos que comparten alguno.
+centro), ``user:<id>`` (un usuario) y ``worker:<nombre>`` (un worker, para
+el que el cambio es trabajo). Cada conexión tiene los suyos (``audience_of``)
+y solo recibe los eventos que comparten alguno. Un proceso no se avisa a sí
+mismo: el que declara su token con ``set_origin`` lo quita de lo que publica.
 
 **Lo que no ven los hooks.** Las sentencias masivas (``insert()``,
 ``update()`` o ``delete()`` de SQLAlchemy Core, ``Query.update``) no pasan
@@ -74,6 +77,26 @@ def user(user_id: str) -> str:
 
 def teachers(center_id: str) -> str:
     return f"teachers:{center_id}"
+
+
+def worker(name: str) -> str:
+    return f"worker:{name}"
+
+
+#: ``isard-worker``: contraseñas en cola, reservas, maquetas y gateways por sincronizar.
+ISARD_WORKER = worker("isard")
+
+#: Token del proceso que publica (``set_origin``); ``None`` en la API.
+_origin: str | None = None
+
+
+def set_origin(token: str | None) -> None:
+    """Declara qué worker es este proceso: sus propios cambios no le avisan.
+
+    Si no, cada cambio que hace al trabajar le daría otra vuelta.
+    """
+    global _origin
+    _origin = token
 
 
 def audience_of(user_id: str, role: Role, center_id: str | None) -> frozenset[str]:
@@ -167,6 +190,11 @@ def _gateway_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     return {ADMINS} | {teachers(c) for s in snaps for c in s.values("training_center_id")}
 
 
+def _mockup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """La administración y el profesorado del centro de la maqueta."""
+    return {ADMINS} | {teachers(c) for s in snaps for c in s.values("training_center_id")}
+
+
 def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     ids = {g for s in snaps for g in s.values("gateway_id")}
     centers = session.scalars(select(Gateway.training_center_id).where(Gateway.id.in_(ids))) if ids else []
@@ -184,6 +212,11 @@ def _devices_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
         ongoing_reservations(mockup_ids).with_only_columns(Reservation.student_id).distinct()
     )
     return {user(s) for s in students} | _center_teachers(session, mockup_ids)
+
+
+def _to(*tokens: str) -> Audience:
+    """Audiencia fija (p. ej. un worker)."""
+    return lambda _session, _snaps: set(tokens)
 
 
 def _one(key: str, name: str | None = None) -> Callable[[Snapshot], dict[str, str] | None]:
@@ -264,12 +297,59 @@ RULES: tuple[Rule, ...] = (
         columns=frozenset({"reviewed_at", "manual_change"}),
     ),
     Rule(
+        Mockup,
+        "mockup.changed",
+        keys=("id", "training_center_id"),
+        ids=_one("id", "mockup_id"),
+        audience=_mockup_audience,
+        ignore=frozenset({"updated_at"}),
+    ),
+    Rule(
         MockupDevice,
         "mockup.devices_changed",
         keys=("mockup_id",),
         ids=_one("mockup_id"),
         audience=_devices_audience,
         columns=frozenset({"name", "ip", "position", "reachable", "mockup_id"}),
+    ),
+    # ── Trabajo para isard-worker ─────────────────────────────────────────
+    # Mismo tipo e ids que las reglas de las pantallas: en una transacción sale
+    # un solo mensaje, con la audiencia de todas.
+    # Contraseña nueva en cola (la API la sustituye en la misma fila).
+    Rule(
+        PasswordOutbox,
+        "linked_account.changed",
+        keys=("provider",),
+        ids=_one("provider"),
+        audience=_to(ISARD_WORKER),
+        columns=frozenset({"sealed"}),
+    ),
+    # Reserva nueva, anulada o cambiada de franja: su máquina.
+    Rule(
+        Reservation,
+        "reservation.changed",
+        keys=("id",),
+        ids=_one("id", "reservation_id"),
+        audience=_to(ISARD_WORKER),
+        columns=frozenset({"status", "slot_id"}),
+    ),
+    # Maqueta con plantilla: su usuario de IsardVDI.
+    Rule(
+        Mockup,
+        "mockup.changed",
+        keys=("id",),
+        ids=_one("id", "mockup_id"),
+        audience=_to(ISARD_WORKER),
+        columns=frozenset({"isard_template_id"}),
+    ),
+    # Gateway nuevo o reasignado: su grupo y su miembro.
+    Rule(
+        Gateway,
+        "gateway.changed",
+        keys=("id",),
+        ids=_one("id", "gateway_id"),
+        audience=_to(ISARD_WORKER),
+        columns=frozenset({"mockup_id", "isard_group_id", "isard_member_id"}),
     ),
     # Sin conexión, el estado de los equipos se vuelve desconocido; al asignar
     # o quitar el gateway, cambia de dónde sale.
@@ -383,6 +463,7 @@ def _before_commit(session: Session) -> None:
         audience: set[str] = set()
         for rule, snaps in by_rule.items():
             audience |= rule.audience(session, snaps)
+        audience.discard(_origin)
         if not audience:
             continue
         _publish(session, {"type": event_type, **dict(ids)}, audience)
