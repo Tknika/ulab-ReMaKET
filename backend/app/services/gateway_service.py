@@ -650,7 +650,7 @@ def record_heartbeat(
     if action is None and gateway_backups.due(gateway, now):
         action = GatewayAction.BACKUP
     interval = _send_interval(gateway)
-    # La telemetría no emite eventos (ver app/events.py): solo si cambia lo que se ve.
+    # La telemetría no emite eventos (ver app/events/screens.py): solo si cambia lo que se ve.
     badge_after, devices_after = _badge(gateway, now)
     if badge_after != badge_before:
         events.touch(db, gateway, "gateway.changed")

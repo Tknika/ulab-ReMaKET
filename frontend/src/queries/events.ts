@@ -7,7 +7,7 @@ import { queryKeys } from './keys'
  * pantallas solo leen sus datos con `useQuery` y una clave de `keys.ts`.
  *
  * Los eventos solo llevan un tipo y unos ids, nunca datos (ver
- * `backend/app/events.py`). Un evento que no está aquí se ignora.
+ * `backend/app/events/`). Un evento que no está aquí se ignora.
  */
 export type ServerEvent = { type: string } & Record<string, unknown>
 

@@ -88,7 +88,12 @@ La API avisa a la web cuando cambia algo que se ve en pantalla, con *Server-Sent
 
 **Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker` y `gateway-monitor-worker`. Todos publican en el canal `remaket_events`; lo escuchan la API, que se lo pasa a la web, e `isard-worker`, al que despierta (ver «Workers despertados por los eventos» más abajo). Todo el que escucha pasa por `backend/app/event_listener.py` (conexión con `LISTEN`, lectura del mensaje y a quién va). No hay ningún servicio más.
 
-**Hooks del ORM (`backend/app/events.py`).** Nadie llama a `emit` a mano: una tabla declarativa (`RULES`) dice, por modelo, qué columnas importan, qué evento producen, con qué ids y para quién.
+**Hooks del ORM (paquete `backend/app/events/`).** Nadie llama a `emit` a mano: unas reglas declarativas dicen, por modelo, qué columnas importan, qué evento producen, con qué ids y para quién. El mecanismo (`Rule`, `register()`, los hooks, `touch`, `set_origin`) está en `__init__.py`, y las reglas, agrupadas por interesado, un módulo cada uno:
+
+- `screens.py`: lo que ven las pantallas (la audiencia equivale a los permisos);
+- `isard_worker.py`: el trabajo de `isard-worker` (`worker:isard`).
+
+Cada módulo declara las suyas con `register(...)`. El paquete los importa todos, y `app.models` importa el paquete, así que cualquier proceso que publique (la API o cualquier worker) tiene todas las reglas. Por eso las reglas de un worker no están en su código (`app/workers/…`): la API tendría que importarlo y, si no lo hiciera, el evento no saldría, sin ningún error. `backend/tests/test_event_rules.py` comprueba que la API y cada worker cargan todas las reglas.
 
 1. `after_flush` anota los objetos creados, borrados o con cambios en esas columnas.
 2. `before_commit` hace `flush()`, resuelve las audiencias y publica con `pg_notify` en la misma transacción: si hay *rollback*, no sale nada, y un evento repetido en una transacción sale una vez.
@@ -108,7 +113,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | Catálogo de plantillas de IsardVDI (`IsardCatalogTemplate`, salvo `synced_at`) y cuentas de IsardVDI que se vinculan (`LinkedAccount.external_id`) | `isard_templates.changed` (sin ids: uno por sincronización) | el profesorado del centro del propietario de cada plantilla |
 | `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
 
-Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `RULES`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje.
+Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `app/events/isard_worker.py`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje con la audiencia de todas.
 
 **Heartbeat de los gateways.** Llega cada minuto y no genera un evento por minuto: su telemetría (`last_seen_at`, `uptime_seconds`, `cpu_load`…) no emite, y `gateway_service.record_heartbeat` solo avisa si cambia la insignia visible (conexión, túnel, equipos que responden) o la alcanzabilidad de algún equipo. El paso a *Sin conexión* no lo marca ninguna petición: lo detecta `gateway-monitor-worker` al escribir `alert_offline_since`, y el evento sale solo.
 
@@ -165,17 +170,17 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 
 **Añadir un evento.**
 
-1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Un evento sin ids (`ids=lambda _snap: {}`, p. ej. `isard_templates.changed`) sale una vez por transacción. Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
+1. Una regla en el módulo de su interesado (`screens.py` si se ve en una pantalla), dentro de su `register(...)`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Un evento sin ids (`ids=lambda _snap: {}`, p. ej. `isard_templates.changed`) sale una vez por transacción. Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
 2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
 3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
 4. Esta tabla, y en `frontend/src/queries/events.ts` las claves que invalida.
-5. Si el cambio es trabajo para un worker, una regla con sus columnas y `audience=_to(worker("<nombre>"))`.
+5. Si el cambio es trabajo para un worker, una regla con sus columnas y `audience=to(<SU_TOKEN>)` en su módulo (`app/events/<nombre>_worker.py`). Un worker nuevo que escuche es un módulo nuevo: se importa al final de `app/events/__init__.py` y el worker declara `EVENT_TOKEN` (el token con el que escucha y con el que llama a `set_origin`). `test_event_rules.py` falla si un worker escucha un token sin reglas, si hay reglas para un worker que no escucha o si un módulo de reglas no se importa.
 
 **Workers despertados por los eventos.** `isard-worker` da una vuelta cada `ISARD_POLL_INTERVAL_SECONDS` (10 s) y, además, en cuanto llega un mensaje para `worker:isard`. Así, al fijar la contraseña de IsardVDI, el perfil pasa a «Vinculada» en uno o dos segundos. El intervalo queda como red de seguridad por si se perdiera un aviso.
 
-- Qué le despierta no se decide en el worker sino en `RULES` (ver arriba): un cambio de pantalla que no es trabajo para él no le llega, y un trabajo que no se ve en ninguna pantalla le llega igual.
+- Qué le despierta no se decide en el worker sino en `app/events/isard_worker.py` (ver arriba): un cambio de pantalla que no es trabajo para él no le llega, y un trabajo que no se ve en ninguna pantalla le llega igual.
 - Espera «a un mensaje para él o a que venza el intervalo» con `event_listener.Wakeup`, que vale para cualquier worker. Tras el primer mensaje espera un segundo más: una ráfaga produce una sola vuelta.
-- No le avisan sus propios cambios (`events.set_origin(events.ISARD_WORKER)`): si no, cada máquina que avanza le daría otra vuelta.
+- No le avisan sus propios cambios (`events.set_origin(EVENT_TOKEN)`, que es `events.ISARD_WORKER`): si no, cada máquina que avanza le daría otra vuelta.
 - Mientras IsardVDI no responde, los eventos no adelantan la vuelta: se respeta la espera creciente entre intentos.
 - Solo escucha mientras tiene el bloqueo de líder. Al perderlo cierra la escucha; al recuperarlo, o al reconectar con PostgreSQL, vuelve a escuchar y da una vuelta enseguida, por si se ha perdido algo.
 - `gateway-monitor-worker` no escucha: lo que vigila depende de la hora, no de cambios en la base de datos.

@@ -22,9 +22,9 @@ avisa cuando se recupera.
 **Cuándo da una vuelta.** Cada ``ISARD_POLL_INTERVAL_SECONDS`` y, además, en
 cuanto la API cambia algo que le toca: escucha el bus de eventos en tiempo real
 (``app.event_listener``, el mismo canal que la API) y le despiertan los
-mensajes para ``worker:isard``. Qué cambios los llevan (contraseñas en cola,
-reservas, maquetas con plantilla, gateways por sincronizar) lo declara
-``RULES`` en ``app.events``. Así una contraseña de IsardVDI pasa a «Vinculada»
+mensajes para ``worker:isard`` (``EVENT_TOKEN``). Qué cambios los llevan
+(contraseñas en cola, reservas, maquetas con plantilla, gateways por
+sincronizar) lo declara ``app/events/isard_worker.py``. Así una contraseña de IsardVDI pasa a «Vinculada»
 en uno o dos segundos, sin esperar al intervalo, que queda como red de
 seguridad por si se perdiera un aviso.
 
@@ -75,6 +75,9 @@ HEARTBEAT = Path("/tmp/remaket-isard-worker.heartbeat")
 #: Identificador del bloqueo de PostgreSQL que garantiza un único worker activo.
 LOCK_KEY = 0x52454D414B4554  # "REMAKET"
 _MAX_BACKOFF_SECONDS = 300
+#: Lo que escucha del bus de eventos (y lo que no se avisa a sí mismo). Sus
+#: reglas están en ``app/events/isard_worker.py``.
+EVENT_TOKEN = events.ISARD_WORKER
 
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
@@ -242,8 +245,8 @@ def main() -> None:
 
     client = IsardClient(settings)
     worker = Worker(SessionLocal, client, settings)
-    events.set_origin(events.ISARD_WORKER)
-    wakeup = event_listener.Wakeup(event_listener.conninfo(), {events.ISARD_WORKER})
+    events.set_origin(EVENT_TOKEN)
+    wakeup = event_listener.Wakeup(event_listener.conninfo(), {EVENT_TOKEN})
     try:
         run(worker, wakeup, engine, stop)
     finally:
