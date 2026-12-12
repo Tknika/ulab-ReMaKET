@@ -93,7 +93,7 @@ The following documents must be maintained in `python-stack/skills/docs-maintain
 | `updated_at` | `DateTime(tz)` | onupdate now() | Last update timestamp |
 
 **Constraints:**
-- `UNIQUE(slot_id, student_id)` — `uq_slot_student` — A student cannot book the same slot twice.
+- `UNIQUE(slot_id, student_id) WHERE status <> 'CANCELLED'` — partial index `uq_slot_student_active` — A student cannot hold two live bookings for the same slot; a cancelled one does not block booking again.
 
 **Relationships:**
 - `student` → `User`

@@ -124,3 +124,41 @@ def test_cancelled_slot_cannot_be_reserved(world: World) -> None:
     response = student.api.post("/reservations", json={"slot_id": slot["id"]})
 
     assert response.status_code == 404
+
+
+def _rebook_after(cancel, world: World) -> None:
+    """Reservar, anular con ``cancel`` y volver a reservar la misma franja."""
+    teacher = world.teacher(world.center())
+    student = world.student(world.center())
+    slot = world.slot(teacher, world.mockup(teacher)["id"])
+    first = world.reserve(student, slot["id"])
+    cancel(teacher, student, first["id"])
+
+    again = expect(student.api.post("/reservations", json={"slot_id": slot["id"]}), 201)
+
+    assert again["id"] != first["id"]
+    assert again["status"] == "CONFIRMED"
+    mine = {r["id"]: r["status"] for r in expect(student.api.get("/reservations/me"), 200)}
+    assert mine == {first["id"]: "CANCELLED", again["id"]: "CONFIRMED"}
+    # Con una reserva viva en la franja no se reserva otra vez.
+    response = student.api.post("/reservations", json={"slot_id": slot["id"]})
+    assert response.status_code == 409, response.text
+
+
+def test_student_books_again_after_cancelling(world: World) -> None:
+    def cancel(_teacher, student, reservation_id: str) -> None:
+        expect(student.api.delete(f"/reservations/{reservation_id}"), 204)
+
+    _rebook_after(cancel, world)
+
+
+def test_student_books_again_after_teacher_cancellation(world: World) -> None:
+    def cancel(teacher, _student, reservation_id: str) -> None:
+        expect(
+            teacher.api.patch(
+                f"/reservations/{reservation_id}/teacher-cancel", json={"reason": "Avería"}
+            ),
+            204,
+        )
+
+    _rebook_after(cancel, world)

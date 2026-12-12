@@ -6,7 +6,9 @@ mantiene el comportamiento observable de la API.
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Reservation
@@ -296,6 +298,110 @@ class TestReservationFlow:
             json={"reason": "Motivo"},
         )
         assert response.status_code == 204
+
+    def _reservations_of(self, db_session: Session, slot: dict, student) -> list[Reservation]:
+        db_session.expire_all()
+        return (
+            db_session.query(Reservation)
+            .filter(Reservation.slot_id == slot["id"], Reservation.student_id == student.id)
+            .order_by(Reservation.created_at)
+            .all()
+        )
+
+    def test_alumno_vuelve_a_reservar_tras_anular(
+        self, client: TestClient, db_session: Session, make_center, make_user, auth_headers
+    ) -> None:
+        _, _, student, _, slot = self._setup(
+            client, make_center, make_user, auth_headers
+        )
+        created = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        ).json()
+        client.delete(f"/reservations/{created['id']}", headers=auth_headers(student))
+
+        response = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["id"] != created["id"]
+        assert response.json()["status"] == "CONFIRMED"
+        # La anulada se queda como historial.
+        statuses = {r.id: r.status for r in self._reservations_of(db_session, slot, student)}
+        assert statuses == {
+            created["id"]: ReservationStatus.CANCELLED,
+            response.json()["id"]: ReservationStatus.CONFIRMED,
+        }
+
+    def test_alumno_vuelve_a_reservar_tras_anulacion_del_profesor(
+        self, client: TestClient, db_session: Session, make_center, make_user, auth_headers
+    ) -> None:
+        _, teacher, student, _, slot = self._setup(
+            client, make_center, make_user, auth_headers
+        )
+        created = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        ).json()
+        client.patch(
+            f"/reservations/{created['id']}/teacher-cancel",
+            headers=auth_headers(teacher),
+            json={"reason": "Motivo"},
+        )
+
+        response = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        )
+
+        assert response.status_code == 201
+        cancelled = self._reservations_of(db_session, slot, student)[0]
+        assert cancelled.status == ReservationStatus.CANCELLED
+        assert cancelled.cancellation_reason == "Motivo"
+
+    def test_tras_volver_a_reservar_no_se_reserva_otra_vez(
+        self, client: TestClient, db_session: Session, make_center, make_user, auth_headers
+    ) -> None:
+        _, _, student, _, slot = self._setup(
+            client, make_center, make_user, auth_headers
+        )
+        created = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        ).json()
+        client.delete(f"/reservations/{created['id']}", headers=auth_headers(student))
+        client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        )
+
+        response = client.post(
+            "/reservations", headers=auth_headers(student), json={"slot_id": slot["id"]}
+        )
+
+        assert response.status_code == 409
+        assert len(self._reservations_of(db_session, slot, student)) == 2
+
+    def test_la_base_de_datos_impide_dos_reservas_vivas_en_la_franja(
+        self, client: TestClient, db_session: Session, make_center, make_user, auth_headers
+    ) -> None:
+        _, _, student, mockup, slot = self._setup(
+            client, make_center, make_user, auth_headers, capacity=5
+        )
+
+        def _add(status: ReservationStatus) -> None:
+            db_session.add(
+                Reservation(
+                    mockup_id=mockup["id"],
+                    slot_id=slot["id"],
+                    student_id=student.id,
+                    status=status,
+                )
+            )
+            db_session.flush()
+
+        _add(ReservationStatus.CANCELLED)
+        _add(ReservationStatus.CANCELLED)
+        _add(ReservationStatus.CONFIRMED)
+        with pytest.raises(IntegrityError, match="uq_slot_student_active"):
+            with db_session.begin_nested():
+                _add(ReservationStatus.CONFIRMED)
 
     def test_profesor_de_otro_centro_no_cancela(
         self, client: TestClient, make_center, make_user, auth_headers

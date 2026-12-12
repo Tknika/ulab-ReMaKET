@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -40,6 +40,14 @@ class Reservation(Base):
     )
     student: Mapped["User"] = relationship("User", back_populates="reservations")  # noqa: F821
 
+    # Un alumno no puede tener dos reservas vivas en la misma franja; las
+    # anuladas se quedan como historial y no impiden volver a reservar.
     __table_args__ = (
-        UniqueConstraint("slot_id", "student_id", name="uq_slot_student"),
+        Index(
+            "uq_slot_student_active",
+            "slot_id",
+            "student_id",
+            unique=True,
+            postgresql_where=text("status <> 'CANCELLED'"),
+        ),
     )
