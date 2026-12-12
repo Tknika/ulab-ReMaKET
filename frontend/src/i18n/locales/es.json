@@ -382,6 +382,7 @@
     "starts_at": "Inicio",
     "ends_at": "Fin",
     "capacity": "Capacidad",
+    "free_places": "Plazas libres: {free} de {capacity}",
     "no_slots": "Sin franjas disponibles",
     "slots_on_day": "Franjas del {date}",
     "cancel": "Cancelar reserva",
