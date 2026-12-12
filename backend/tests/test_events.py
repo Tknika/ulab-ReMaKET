@@ -151,6 +151,35 @@ def test_a_new_reservation_goes_to_the_student_and_the_center_teachers(
     ]
 
 
+def test_cancelling_and_booking_again_emits_for_each_reservation(
+    client, auth_headers, make_center, make_user, make_slot, published
+) -> None:
+    """La reserva nueva es otra fila: sus eventos llevan su id, no el de la anulada."""
+    center = make_center()
+    teacher = make_user(email="t@x.local", role=Role.TEACHER, training_center_id=center.id)
+    student = make_user(email="s@x.local", training_center_id=center.id)
+    mockup, slot = make_slot(training_center_id=center.id, created_by_id=teacher.id)
+    audience = {f"user:{student.id}", f"teachers:{center.id}", events.ISARD_WORKER}
+    slots_changed = ({"type": "slots.changed", "mockup_id": mockup.id}, {"users"})
+    first = client.post("/reservations", json={"slot_id": slot.id}, headers=auth_headers(student)).json()
+
+    published.clear()
+    cancelled = client.delete(f"/reservations/{first['id']}", headers=auth_headers(student))
+    assert cancelled.status_code == 204, cancelled.text
+    assert _of_type(published, "reservation.changed") == [
+        ({"type": "reservation.changed", "reservation_id": first["id"]}, audience)
+    ]
+    assert slots_changed in published
+
+    published.clear()
+    again = client.post("/reservations", json={"slot_id": slot.id}, headers=auth_headers(student))
+    assert again.status_code == 201, again.text
+    assert _of_type(published, "reservation.changed") == [
+        ({"type": "reservation.changed", "reservation_id": again.json()["id"]}, audience)
+    ]
+    assert slots_changed in published
+
+
 def test_gateway_events_skip_teachers_of_other_centers(client, world, auth_headers, published) -> None:
     admin = auth_headers(world["admin"])
     created = _create(client, admin, training_center_id=world["center"].id)

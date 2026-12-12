@@ -45,7 +45,7 @@ User ─────────────────────────
 | `users` | `UNIQUE(email)`, `INDEX(email)` |
 | `mockups` | `UNIQUE(slug)`, `INDEX(slug)` |
 | `availability_slots` | `INDEX(mockup_id, starts_at, ends_at)` |
-| `reservations` | `UNIQUE(slot_id, student_id)` — prevents double booking |
+| `reservations` | `UNIQUE(slot_id, student_id) WHERE status <> 'CANCELLED'` (partial index `uq_slot_student_active`) — prevents double booking, allows booking again after a cancellation |
 
 ## Principles
 
@@ -55,7 +55,7 @@ User ─────────────────────────
 4. **Index strategically** — Add `Index(...)` or `index=True` on `mapped_column` for fields used in `WHERE`, `JOIN` and `ORDER BY`. Compound indexes for common multi-column filters (e.g., `mockup_id + starts_at`). Avoid over-indexing (slows writes).
 5. **Referential integrity** — Use `ForeignKey` with appropriate `ondelete` behavior (`CASCADE` for dependent child records, `RESTRICT` for critical references that should block deletion).
 6. **UUIDs as primary keys** — Use `default=lambda: str(uuid4())` on all `id` columns. Prevents enumeration attacks and simplifies multi-environment scenarios.
-7. **Concurrency for reservations** — The `UNIQUE(slot_id, student_id)` constraint prevents a student booking the same slot twice at the DB level. For capacity enforcement (multiple students, limited capacity), use a `SELECT FOR UPDATE` or pessimistic lock in the reservation service.
+7. **Concurrency for reservations** — The partial unique index on `(slot_id, student_id) WHERE status <> 'CANCELLED'` prevents a student holding two live bookings for the same slot at the DB level (cancelled ones stay as history). For capacity enforcement (multiple students, limited capacity), use a `SELECT FOR UPDATE` or pessimistic lock in the reservation service.
 8. **Alembic autogenerate** — Use `alembic revision --autogenerate` after every model change. Always review the generated script before applying it — autogenerate misses some changes (server defaults, check constraints).
 
 ## SQLAlchemy 2.x Model Template
@@ -64,7 +64,7 @@ User ─────────────────────────
 from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
-from sqlalchemy import String, Boolean, ForeignKey, DateTime, UniqueConstraint, Index
+from sqlalchemy import String, Boolean, ForeignKey, DateTime, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from app.database import Base
@@ -82,7 +82,10 @@ class Reservation(Base):
     updated_at          : Mapped[datetime|None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
 
     __table_args__ = (
-        UniqueConstraint("slot_id", "student_id", name="uq_slot_student"),
+        Index(
+            "uq_slot_student_active", "slot_id", "student_id",
+            unique=True, postgresql_where=text("status <> 'CANCELLED'"),
+        ),
     )
 ```
 

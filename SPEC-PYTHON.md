@@ -512,7 +512,9 @@ class Reservation(Base):
     updated_at          = Column(DateTime(timezone=True), onupdate=func.now())
 
     __table_args__ = (
-        UniqueConstraint("slot_id", "student_id", name="uq_slot_student"),  # Un alumno no puede reservar el mismo hueco dos veces
+        # Un alumno no puede tener dos reservas vivas en el mismo hueco; las anuladas no cuentan
+        Index("uq_slot_student_active", "slot_id", "student_id", unique=True,
+              postgresql_where=text("status <> 'CANCELLED'")),
     )
 ```
 

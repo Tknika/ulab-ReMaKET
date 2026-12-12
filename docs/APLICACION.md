@@ -253,8 +253,12 @@ El esquema vive en `backend/app/models/` y se versiona con Alembic
   `mockup_resource_translations`. Los materiales usan `resource_type` (PDF/URL/VIDEO)
   y `url`; las prácticas, ejemplos y recursos docentes usan `pdf_url`.
 - `availability_slots` — huecos de disponibilidad con aforo (`capacity`).
-- `reservations` — reservas de alumnado; `UNIQUE(slot_id, student_id)` evita
-  la doble reserva y el servicio bloquea el hueco para respetar el aforo.
+- `reservations` — reservas de alumnado. El índice único parcial
+  `uq_slot_student_active` sobre `(slot_id, student_id) WHERE status <> 'CANCELLED'`
+  evita la doble reserva sin impedir volver a reservar una franja en la que el
+  alumno tenía una reserva anulada: la anulada se queda como historial (con su
+  motivo) y la nueva es otra fila, con su propia máquina. El servicio bloquea el
+  hueco para respetar el aforo.
 - `vm_deployments` — máquina virtual de IsardVDI de cada reserva (una por
   reserva) y su ciclo de vida (`PENDING` → `PROVISIONING` → `READY` →
   `CLEANING` → `CLEANED`, o `FAILED`). El enlace de acceso no se guarda.
