@@ -146,11 +146,10 @@
       :gateway-id="isardFor.id"
       :gateway-name="isardFor.name"
       @close="isardFor = null"
-      @changed="reload"
     />
 
     <!-- Acceso de administración (contraseña custodiada) -->
-    <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" @changed="reload" />
+    <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" />
 
     <!-- Acciones remotas (reiniciar, reintentar, registro) -->
     <GatewayRemoteActions v-if="actionsGateway" :gateway="actionsGateway" @close="actionsFor = null" />

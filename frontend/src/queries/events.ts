@@ -16,14 +16,21 @@ export function keysFor(event: ServerEvent): QueryKey[] {
     case 'reservation.changed':
       return [queryKeys.myReservations]
     case 'mockup.devices_changed':
-      // Mis reservas muestra si responden los equipos de la maqueta.
-      return [queryKeys.myReservations]
+      // Muestran si responden los equipos (o cuántos hay): Mis reservas, los
+      // gateways, Mis maquetas y la ficha de la maqueta.
+      return [
+        queryKeys.myReservations,
+        queryKeys.gateways,
+        queryKeys.managedMockups,
+        ...(typeof event.mockup_id === 'string' ? [queryKeys.mockup(event.mockup_id)] : []),
+      ]
     case 'linked_account.changed':
       return [queryKeys.myLinkedAccounts]
     case 'gateway.changed':
+      // Mis maquetas muestra el estado del gateway de cada una.
       return typeof event.gateway_id === 'string'
-        ? [queryKeys.gateways, queryKeys.gateway(event.gateway_id)]
-        : [queryKeys.gateways]
+        ? [queryKeys.gateways, queryKeys.gateway(event.gateway_id), queryKeys.managedMockups]
+        : [queryKeys.gateways, queryKeys.managedMockups]
     default:
       return []
   }

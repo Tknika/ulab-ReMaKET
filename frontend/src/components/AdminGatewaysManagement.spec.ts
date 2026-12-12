@@ -63,6 +63,7 @@ const gateway: Gateway = {
   config_error: null,
   admin_password_custodied: true,
   admin_password_set_at: '2030-01-01T09:00:00Z',
+  admin_password_applied: true,
   admin_password_revealed_at: null,
   admin_password_revealed_by: null,
   pending_action: null,

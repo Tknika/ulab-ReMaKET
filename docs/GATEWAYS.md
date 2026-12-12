@@ -604,7 +604,10 @@ asignados), en *Mis maquetas* y en la ficha de cada maqueta.
 Cada cambio de este estado se avisa en tiempo real (`gateway.changed`, ver
 «Actualización en tiempo real» en `docs/APLICACION.md`), pero no cada
 heartbeat: solo si cambia lo que se ve (conexión, túnel, equipos que
-responden) o algo de la configuración del gateway. La telemetría (última
+responden) o algo de la configuración del gateway. Las fichas que se abren
+desde la lista (*Conexión con IsardVDI*, *Acceso de administración*,
+*Acciones remotas*, *Copias de la configuración*) se actualizan con el mismo
+aviso, sin cerrarlas. La telemetría (última
 señal, tiempo encendido, CPU, memoria) no genera eventos, así que la web no
 muestra nada que cambie con cada heartbeat: la última señal solo *Sin
 conexión* (ahí ya no cambia) y, en vez del tiempo encendido, la hora de

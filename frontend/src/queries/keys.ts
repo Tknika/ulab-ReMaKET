@@ -16,4 +16,11 @@ export const queryKeys = {
   gateway: (id: string) => ['gateway', id] as const,
   gatewayBackups: (id: string) => ['gateway', id, 'backups'] as const,
   gatewayLog: (id: string) => ['gateway', id, 'log'] as const,
+  /** Conexión con IsardVDI (administración). */
+  gatewayIsardSetup: (id: string) => ['gateway', id, 'isard'] as const,
+  /** Mis maquetas (profesorado), con el estado de su gateway. */
+  managedMockups: ['mockups', 'managed'] as const,
+  /** Datos de una maqueta: ficha de edición… */
+  mockup: (id: string) => ['mockup', id] as const,
+  managedMockup: (id: string) => ['mockup', id, 'managed'] as const,
 }

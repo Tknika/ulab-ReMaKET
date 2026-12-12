@@ -199,12 +199,14 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/composables/useLocale'
 import { getManagedMockup, createMockup, updateMockup } from '@/api/mockups'
 import { listCenterGateways } from '@/api/gateways'
-import type { CenterGateway, IsardTemplate, Language } from '@/types'
+import { queryKeys } from '@/queries/keys'
+import type { CenterGateway, IsardTemplate, Language, ManagedMockupDetail } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import TemplateSelect from '@/components/TemplateSelect.vue'
 import GatewayStatusBadge from '@/components/GatewayStatusBadge.vue'
@@ -225,7 +227,6 @@ const { currentLocale } = useLocale()
 const mockupId = computed(() => route.params.mockupId as string | undefined)
 const isEdit = computed(() => !!mockupId.value)
 
-const fetchLoading = ref(false)
 const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -256,8 +257,11 @@ const emptyForm = () => ({
 
 const form = ref(emptyForm())
 // Gateway que conecta la maqueta con IsardVDI: uno de los del centro que esté
-// libre (o el que ya tiene). Se guarda con el resto de la ficha.
-const centerGateways = ref<CenterGateway[]>([])
+// libre (o el que ya tiene). Se guarda con el resto de la ficha. Su estado se
+// actualiza con los avisos del servidor.
+const queryClient = useQueryClient()
+const { data: gatewaysData } = useQuery({ queryKey: queryKeys.centerGateways, queryFn: listCenterGateways })
+const centerGateways = computed<CenterGateway[]>(() => gatewaysData.value ?? [])
 const gatewayId = ref<string | null>(null)
 const assignableGateways = computed(() =>
   centerGateways.value.filter((g) => !g.mockup_id || g.mockup_id === mockupId.value),
@@ -276,7 +280,20 @@ const network = ref(defaultNetwork())
 // La subred publicada es la del gateway guardado; si se elige otro, se verá al guardar.
 const savedGatewayId = ref<string | null>(null)
 const savedPublishedSubnet = ref<string | null>(null)
-const deviceStatuses = ref<Record<string, boolean | null>>({})
+// La ficha guardada: rellena el formulario al abrirlo y, después, solo da el
+// estado de los equipos, que se recarga cuando el servidor avisa de un cambio.
+// Sin caché al salir (`gcTime: 0`): el formulario se rellena siempre con datos
+// recién pedidos.
+const { data: saved, error: savedError, isPending } = useQuery({
+  queryKey: computed(() => queryKeys.managedMockup(mockupId.value ?? '')),
+  queryFn: () => getManagedMockup(mockupId.value!),
+  enabled: isEdit,
+  gcTime: 0,
+})
+const fetchLoading = computed(() => isEdit.value && isPending.value && !savedError.value)
+const deviceStatuses = computed<Record<string, boolean | null>>(() =>
+  Object.fromEntries((saved.value?.network.devices ?? []).map((d) => [d.ip, d.reachable ?? null])),
+)
 const publishedSubnet = computed(() =>
   gatewayId.value && gatewayId.value === savedGatewayId.value ? savedPublishedSubnet.value : null,
 )
@@ -289,55 +306,61 @@ const gatewayHelp = computed(() => {
   return g.tunnel === 'UP' ? t('gateways.teacher_help.ok') : t('gateways.teacher_help.tunnel')
 })
 
-onMounted(async () => {
-  listCenterGateways()
-    .then((list) => (centerGateways.value = list))
-    .catch(() => (centerGateways.value = []))
+onMounted(() => {
   if (!isEdit.value) {
     // New mockup: start with one translation in the user's language
     form.value.translations.push({ language: (currentLocale.value.toUpperCase() as Language), name: '', short_description: '', description: '' })
-    return
-  }
-  fetchLoading.value = true
-  try {
-    const detail = await getManagedMockup(mockupId.value!)
-    gatewayId.value = detail.gateway?.id ?? null
-    savedGatewayId.value = gatewayId.value
-    savedPublishedSubnet.value = detail.network.published_subnet ?? null
-    deviceStatuses.value = Object.fromEntries(detail.network.devices.map((d) => [d.ip, d.reachable ?? null]))
-    network.value = {
-      subnet: detail.network.subnet,
-      router_ip: detail.network.router_ip,
-      dhcp_enabled: detail.network.dhcp_enabled,
-      dhcp_start: detail.network.dhcp_start,
-      dhcp_end: detail.network.dhcp_end,
-      devices: detail.network.devices.map((d) => ({ name: d.name, ip: d.ip })),
-    }
-    form.value = {
-      translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
-      isard_template_id: detail.isard_template_id,
-      isard_template_name: detail.isard_template_name,
-      is_published: detail.is_published,
-      images: detail.images.map((i) => ({ url: i.url, alt_text: i.alt_text, position: i.position })),
-      materials: detail.materials.map((m) => ({
-        translations: m.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: tr.type, url: tr.url, pdf_url: null })),
-      })),
-      practices: detail.practices.map((p) => ({
-        translations: p.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
-      })),
-      examples: detail.examples.map((e) => ({
-        translations: e.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
-      })),
-      teaching_resources: detail.teaching_resources.map((tr) => ({
-        translations: tr.translations.map((t) => ({ language: t.language, title: t.title, description: t.description, type: null, url: null, pdf_url: t.pdf_url })),
-      })),
-    }
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    fetchLoading.value = false
   }
 })
+
+watch(savedError, (e) => {
+  if (e) error.value = apiErrorMessage(e, t('common.error_generic'))
+})
+
+// Solo la primera vez: lo que se está editando no se pisa con cada aviso.
+let filled = false
+watch(
+  saved,
+  (detail) => {
+    if (!detail || filled) return
+    filled = true
+    fill(detail)
+  },
+  { immediate: true },
+)
+
+function fill(detail: ManagedMockupDetail) {
+  gatewayId.value = detail.gateway?.id ?? null
+  savedGatewayId.value = gatewayId.value
+  savedPublishedSubnet.value = detail.network.published_subnet ?? null
+  network.value = {
+    subnet: detail.network.subnet,
+    router_ip: detail.network.router_ip,
+    dhcp_enabled: detail.network.dhcp_enabled,
+    dhcp_start: detail.network.dhcp_start,
+    dhcp_end: detail.network.dhcp_end,
+    devices: detail.network.devices.map((d) => ({ name: d.name, ip: d.ip })),
+  }
+  form.value = {
+    translations: detail.translations.map((tr) => ({ language: tr.language, name: tr.name, short_description: tr.short_description, description: tr.description })),
+    isard_template_id: detail.isard_template_id,
+    isard_template_name: detail.isard_template_name,
+    is_published: detail.is_published,
+    images: detail.images.map((i) => ({ url: i.url, alt_text: i.alt_text, position: i.position })),
+    materials: detail.materials.map((m) => ({
+      translations: m.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: tr.type, url: tr.url, pdf_url: null })),
+    })),
+    practices: detail.practices.map((p) => ({
+      translations: p.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
+    })),
+    examples: detail.examples.map((e) => ({
+      translations: e.translations.map((tr) => ({ language: tr.language, title: tr.title, description: tr.description, type: null, url: null, pdf_url: tr.pdf_url })),
+    })),
+    teaching_resources: detail.teaching_resources.map((tr) => ({
+      translations: tr.translations.map((t) => ({ language: t.language, title: t.title, description: t.description, type: null, url: null, pdf_url: t.pdf_url })),
+    })),
+  }
+}
 
 function goBack() {
   router.push(`/${currentLocale.value}/teacher/mockups`)
@@ -453,6 +476,11 @@ async function handleSave() {
     } else {
       await createMockup(payload)
     }
+    await Promise.all(
+      [queryKeys.managedMockups, queryKeys.gateways, ...(isEdit.value ? [queryKeys.mockup(mockupId.value!)] : [])].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
+      ),
+    )
     goBack()
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))

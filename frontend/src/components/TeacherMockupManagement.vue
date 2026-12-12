@@ -64,11 +64,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useLocale } from '@/composables/useLocale'
 import { listManagedMockups, deleteMockup } from '@/api/mockups'
+import { queryKeys } from '@/queries/keys'
 import type { ManagedMockupSummary } from '@/types'
 import LoadingSpinner from './LoadingSpinner.vue'
 import GatewayStatusBadge from './GatewayStatusBadge.vue'
@@ -79,21 +81,18 @@ const { t } = useI18n()
 const router = useRouter()
 const { currentLocale } = useLocale()
 
-const mockups = ref<ManagedMockupSummary[]>([])
-const loading = ref(false)
-const error = ref<string | null>(null)
+// El estado del gateway y de los equipos llega con los avisos del servidor.
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.managedMockups,
+  queryFn: listManagedMockups,
+})
+const mockups = computed<ManagedMockupSummary[]>(() => data.value ?? [])
+const actionError = ref<string | null>(null)
+const error = computed(
+  () => actionError.value ?? (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : null),
+)
 const success = ref<string | null>(null)
-
-async function load() {
-  loading.value = true
-  try {
-    mockups.value = await listManagedMockups()
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
 
 function openCreate() {
   router.push(`/${currentLocale.value}/teacher/mockups/new`)
@@ -109,13 +108,13 @@ function manageSlotsFor(id: string) {
 
 async function handleDelete(id: string) {
   if (!confirm(t('common.confirm_delete'))) return
+  actionError.value = null
   try {
     await deleteMockup(id)
     success.value = t('teacher_mockups.deleted')
-    await load()
+    await queryClient.invalidateQueries({ queryKey: queryKeys.managedMockups })
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   }
 }
 </script>
-

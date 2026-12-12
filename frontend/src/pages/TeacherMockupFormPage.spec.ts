@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createTestI18n } from '@/test-utils/i18n'
 import TeacherMockupFormPage from '@/pages/TeacherMockupFormPage.vue'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 const getManagedMockup = vi.fn()
 const updateMockup = vi.fn()
@@ -50,7 +52,10 @@ const detail = {
   },
 }
 
+let query = createTestQuery()
+
 async function mountPage() {
+  query = createTestQuery()
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -65,7 +70,7 @@ async function mountPage() {
   await router.push('/es/teacher/mockups/m1/edit')
   await router.isReady()
   return mount(TeacherMockupFormPage, {
-    global: { plugins: [router, createTestI18n()] },
+    global: { plugins: [router, createTestI18n(), query.plugin] },
   })
 }
 
@@ -331,6 +336,25 @@ describe('TeacherMockupFormPage – red de la maqueta', () => {
       dhcp_end: '192.168.88.199',
       devices: [{ name: 'PLC', ip: '192.168.0.10' }],
     })
+  })
+
+  it('el estado de los equipos se actualiza solo sin perder lo que se está editando', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+    expect(wrapper.text()).toContain('network.device_unknown')
+    await wrapper.get('#net-router').setValue('192.168.0.1')
+
+    const saved = await getManagedMockup.mock.results[0].value
+    getManagedMockup.mockResolvedValue({
+      ...saved,
+      network: { ...saved.network, devices: [{ ...saved.network.devices[0], reachable: true }] },
+    })
+    await applyServerEvent(query.client, { type: 'mockup.devices_changed', mockup_id: 'm1' })
+    await flushPromises()
+
+    expect(getManagedMockup).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('network.device_up')
+    expect((wrapper.get('#net-router').element as HTMLInputElement).value).toBe('192.168.0.1')
   })
 })
 

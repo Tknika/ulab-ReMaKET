@@ -95,7 +95,7 @@ con los datos exactos:
    publicada del gateway, que no cambia nunca).
 2. Edita los permisos de esa VPN y **compártela solo con el grupo** que indica
    la ficha (`Gateway <nombre>`). Si la ficha dice que el grupo aún no existe,
-   espera un minuto y vuelve a abrirla.
+   espera: en cuanto ReMaKET lo crea, la ficha se actualiza sola.
 3. Descarga el `.conf` de la VPN y **súbelo** en la ficha (o pega su
    contenido). ReMaKET lo guarda cifrado y no lo vuelve a mostrar.
 
@@ -181,7 +181,8 @@ pasa con un equipo de la maqueta):
    hiciste un cambio a propósito, revisa su copia y márcala como revisada.
 4. Al terminar, si quieres, *Generar una nueva* contraseña: el gateway la
    aplica en su siguiente aviso de estado. Hasta que lo confirme, la ficha
-   muestra también la anterior, por si es la que sigue valiendo.
+   muestra también la anterior, por si es la que sigue valiendo; cuando lo
+   confirma, la ficha deja de mostrarla sin tener que volver a abrirla.
 
 ## 8. Repetir el alta, cambiar de centro o retirar un gateway
 

@@ -17,11 +17,11 @@
           </div>
         </div>
         <CopyField
-          v-if="credentials?.previous_password"
+          v-if="credentials?.previous_password && !gateway.admin_password_applied"
           :label="t('gateways.admin_previous_password')"
           :value="credentials.previous_password"
         />
-        <p v-if="credentials && !credentials.applied" class="hint-box">{{ t('gateways.admin_not_applied') }}</p>
+        <p v-if="credentials && !gateway.admin_password_applied" class="hint-box">{{ t('gateways.admin_not_applied') }}</p>
         <p class="text-xs" style="color: var(--muted)">
           {{ t('gateways.admin_logged') }}
           <template v-if="gateway.admin_password_revealed_at">
@@ -38,33 +38,46 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQueryClient } from '@tanstack/vue-query'
 import { revealGatewayAdminPassword, rotateGatewayAdminPassword } from '@/api/gateways'
+import { queryKeys } from '@/queries/keys'
 import type { Gateway, GatewayAdminPassword } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
 import CopyField from './CopyField.vue'
 import ModalShell from './ModalShell.vue'
 
+// `gateway` sale de la lista, que se recarga con cada aviso del servidor: así se
+// ve cuándo el gateway aplica la contraseña nueva y quién la consultó por última vez.
 const props = defineProps<{ gateway: Gateway }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
+const queryClient = useQueryClient()
 const credentials = ref<GatewayAdminPassword | null>(null)
 const error = ref<string | null>(null)
 const busy = ref(false)
+
+// Si otra persona la cambia, la que se muestra ya no vale.
+watch(
+  () => props.gateway.admin_password_set_at,
+  () => {
+    credentials.value = null
+  },
+)
 
 function fmt(iso: string): string {
   return formatMadridDateTime(iso, locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
 
-async function reveal() {
+async function run(action: () => Promise<void>) {
   busy.value = true
   error.value = null
   try {
-    credentials.value = await revealGatewayAdminPassword(props.gateway.id)
-    emit('changed')
+    await action()
+    await queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {
@@ -72,18 +85,17 @@ async function reveal() {
   }
 }
 
-async function rotate() {
+function reveal() {
+  return run(async () => {
+    credentials.value = await revealGatewayAdminPassword(props.gateway.id)
+  })
+}
+
+function rotate() {
   if (!confirm(t('gateways.admin_rotate_confirm'))) return
-  busy.value = true
-  error.value = null
-  try {
+  return run(async () => {
     await rotateGatewayAdminPassword(props.gateway.id)
     credentials.value = null
-    emit('changed')
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    busy.value = false
-  }
+  })
 }
 </script>

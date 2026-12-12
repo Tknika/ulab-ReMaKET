@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import GatewayIsardSetup from '@/components/GatewayIsardSetup.vue'
 import type { GatewayIsardSetup as Setup } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 vi.mock('@/api/gateways', () => ({
   getGatewayIsardSetup: vi.fn(),
@@ -29,10 +31,13 @@ const PENDING: Setup = {
   vpn_configured_at: null,
 }
 
+let query = createTestQuery()
+
 function render() {
+  query = createTestQuery()
   return mount(GatewayIsardSetup, {
     props: { gatewayId: 'g1', gatewayName: 'hex-01' },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, query.plugin] },
     attachTo: document.body,
   })
 }
@@ -71,8 +76,9 @@ describe('GatewayIsardSetup', () => {
       vpn_endpoint: 'vdi.example.org:443',
       vpn_configured_at: '2030-01-01T09:00:00Z',
     })
-    const wrapper = render()
+    render()
     await flushPromises()
+    const invalidate = vi.spyOn(query.client, 'invalidateQueries')
     const textarea = document.body.querySelector('textarea')!
     textarea.value = '[Interface]\nAddress = 10.0.0.9'
     textarea.dispatchEvent(new Event('input'))
@@ -82,9 +88,24 @@ describe('GatewayIsardSetup', () => {
     await flushPromises()
 
     expect(api.uploadGatewayVpnConf).toHaveBeenCalledWith('g1', '[Interface]\nAddress = 10.0.0.9')
-    expect(wrapper.emitted('changed')).toHaveLength(1)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['gateways'] })
     expect(document.body.textContent).toContain('VPN configurada')
     expect(document.body.textContent).toContain('10.0.0.9')
     expect(document.body.querySelector('textarea')).toBeNull()
+  })
+
+  it('se actualiza sola cuando isard-worker crea el grupo', async () => {
+    vi.mocked(api.getGatewayIsardSetup).mockResolvedValue({ ...PENDING, isard_group_ready: false, isard_synced: false })
+    render()
+    await flushPromises()
+    expect(document.body.textContent).toContain('aún no ha creado este grupo')
+
+    vi.mocked(api.getGatewayIsardSetup).mockResolvedValue(PENDING)
+    await applyServerEvent(query.client, { type: 'gateway.changed', gateway_id: 'g1' })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('aún no ha creado este grupo')
+    // Otro gateway no la recarga.
+    await applyServerEvent(query.client, { type: 'gateway.changed', gateway_id: 'g2' })
+    expect(api.getGatewayIsardSetup).toHaveBeenCalledTimes(2)
   })
 })

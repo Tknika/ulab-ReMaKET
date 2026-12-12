@@ -102,7 +102,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | `Reservation` (alta, baja, `status`) y `VmDeployment` (`status`, `access_url` presente o ausente, `last_error`) | `reservation.changed` (`reservation_id`) | el alumno y el profesorado del centro de la maqueta |
 | `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario |
 | `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
-| `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
+| `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
 | `Mockup` (alta, baja y cualquier columna salvo `updated_at`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
 
 Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `RULES`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje.
@@ -147,8 +147,9 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 1. Leer los datos con `useQuery({ queryKey: queryKeys.loQueSea, queryFn: funcionDeSrcApi })`, con una clave nueva en `keys.ts` si no existe.
 2. En `events.ts`, añadir esa clave a los eventos que la cambian. Si ninguno la cambia, falta un evento en el backend (ver abajo).
 3. Tras una acción del usuario, `queryClient.invalidateQueries({ queryKey })` para verla al momento, sin esperar al evento.
-4. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave.
-5. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
+4. Un formulario de edición se rellena con la primera respuesta y no se vuelve a pisar con cada aviso: lo que cambie solo (p. ej. el estado de los equipos en la ficha de la maqueta) se lee directamente de los datos de la consulta. Con `gcTime: 0`, al volver a abrirlo se piden datos nuevos.
+5. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave.
+6. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
 
 **Añadir un evento.**
 

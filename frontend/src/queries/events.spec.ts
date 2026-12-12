@@ -12,6 +12,10 @@ const KEYS: QueryKey[] = [
   queryKeys.gatewayBackups('g1'),
   queryKeys.gatewayLog('g1'),
   queryKeys.gatewayBackups('g2'),
+  queryKeys.gatewayIsardSetup('g1'),
+  queryKeys.managedMockups,
+  queryKeys.managedMockup('m1'),
+  queryKeys.managedMockup('m2'),
 ]
 
 /** Una caché con todos los datos cargados; devuelve las claves que quedan invalidadas. */
@@ -23,9 +27,18 @@ async function invalidatedBy(event: { type: string } & Record<string, unknown>):
 }
 
 describe('eventos del servidor → claves de datos', () => {
-  it('una reserva o sus equipos invalidan Mis reservas', async () => {
+  it('una reserva invalida Mis reservas', async () => {
     expect(await invalidatedBy({ type: 'reservation.changed', reservation_id: 'r1' })).toEqual([queryKeys.myReservations])
-    expect(await invalidatedBy({ type: 'mockup.devices_changed', mockup_id: 'm1' })).toEqual([queryKeys.myReservations])
+  })
+
+  it('los equipos de una maqueta invalidan lo que muestra su estado, no otras maquetas', async () => {
+    expect(await invalidatedBy({ type: 'mockup.devices_changed', mockup_id: 'm1' })).toEqual([
+      queryKeys.myReservations,
+      queryKeys.adminGateways,
+      queryKeys.centerGateways,
+      queryKeys.managedMockups,
+      queryKeys.managedMockup('m1'),
+    ])
   })
 
   it('una cuenta vinculada invalida las cuentas del usuario', async () => {
@@ -38,6 +51,8 @@ describe('eventos del servidor → claves de datos', () => {
       queryKeys.centerGateways,
       queryKeys.gatewayBackups('g1'),
       queryKeys.gatewayLog('g1'),
+      queryKeys.gatewayIsardSetup('g1'),
+      queryKeys.managedMockups,
     ])
   })
 
@@ -48,6 +63,6 @@ describe('eventos del servidor → claves de datos', () => {
   it('hello y los eventos desconocidos no invalidan nada', async () => {
     expect(await invalidatedBy({ type: 'hello', version: '1.0.0' })).toEqual([])
     expect(await invalidatedBy({ type: 'otra.cosa', id: 'x' })).toEqual([])
-    expect(keysFor({ type: 'gateway.changed' })).toEqual([queryKeys.gateways])
+    expect(keysFor({ type: 'gateway.changed' })).toEqual([queryKeys.gateways, queryKeys.managedMockups])
   })
 })
