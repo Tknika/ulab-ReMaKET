@@ -30,6 +30,10 @@ class Settings(BaseSettings):
 
     # API
     api_port: int = 4004
+    # Versión desplegada: el commit con el que se construyeron las imágenes
+    # (build arg REMAKET_VERSION, ver docs/DESPLIEGUE.md). La web la compara con
+    # la de su bundle para avisar de que hay una versión nueva. Sin build, "dev".
+    remaket_version: str = "dev"
     web_url: str = "http://localhost:3003"
 
     # SMTP

@@ -3,10 +3,11 @@
 El navegador lo lee con ``fetch`` y la cabecera ``Authorization`` (no con
 ``EventSource``, que no admite cabeceras), así que el token no va en la URL.
 
-- Al conectar envía ``hello`` con la versión de la API; después, los eventos
-  de su audiencia (ver ``app.events``) y ``resync`` cuando se han podido
-  perder eventos. Un comentario ``: ping`` cada 20 s mantiene viva la conexión
-  en los proxies.
+- Al conectar envía ``hello`` con la versión desplegada (``REMAKET_VERSION``:
+  la web la compara con la de su bundle y, si no coincide, avisa de que hay
+  una versión nueva); después, los eventos de su audiencia (ver
+  ``app.events``) y ``resync`` cuando se han podido perder eventos. Un
+  comentario ``: ping`` cada 20 s mantiene viva la conexión en los proxies.
 - Vive unos 10 minutos, y nunca más allá de la caducidad del token: el cliente
   se reconecta y se vuelve a autenticar, así que una baja, un cambio de rol o
   de centro o el fin de una suplantación se aplican solos.
@@ -22,7 +23,7 @@ import random
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -30,6 +31,7 @@ from starlette.background import BackgroundTask
 
 from app import events
 from app.auth.guards import AuthContext, get_auth_context
+from app.config import settings
 from app.dependencies import get_db
 from app.event_hub import CLOSE, EventHub, Subscriber, TooManyStreams, hub
 
@@ -86,7 +88,6 @@ async def stream(
     },
 )
 async def stream_events(
-    request: Request,
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
@@ -100,7 +101,7 @@ async def stream_events(
     except TooManyStreams:
         raise HTTPException(status_code=429, detail="Demasiadas conexiones abiertas")
     return StreamingResponse(
-        stream(hub, subscriber, seconds, request.app.version),
+        stream(hub, subscriber, seconds, settings.remaket_version),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         # Por si el cliente se va antes de que empiece el stream.

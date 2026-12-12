@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app import events
 from app.auth.jwt import create_access_token
+from app.config import settings
 from app.dependencies import get_db
 from app.event_hub import MAX_STREAMS_PER_USER, QUEUE_SIZE, RESYNC, EventHub, Subscriber
 from app.main import app
@@ -589,6 +590,18 @@ def test_stream_does_not_hold_a_database_connection(
     assert response.headers["x-accel-buffering"] == "no"
     assert response.text.startswith('data: {"type": "hello"')
     assert checked_out == [0]
+
+
+def test_hello_and_health_carry_the_deployed_version(
+    client: TestClient, make_user, auth_headers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La web compara esta versión con la de su bundle (ver «Aviso de nueva versión»)."""
+    monkeypatch.setattr(settings, "remaket_version", "1a2b3c4d5e6f")
+    monkeypatch.setattr(events_router, "hub", _QuietHub())
+    monkeypatch.setattr(events_router, "MAX_LIFETIME_SECONDS", 0.1)
+    response = client.get("/events", headers=auth_headers(make_user(email="v@x.local")))
+    assert response.text.startswith('data: {"type": "hello", "version": "1a2b3c4d5e6f"}\n\n')
+    assert client.get("/health").json() == {"status": "ok", "version": "1a2b3c4d5e6f"}
 
 
 def test_stream_requires_a_valid_token(client: TestClient) -> None:
