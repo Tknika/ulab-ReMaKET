@@ -7,6 +7,10 @@ worker_processes auto;
 
 error_log /var/log/nginx/error.log notice;
 pid /run/nginx.pid;
+# Al recargar, los procesos antiguos esperan a que acaben sus conexiones; los
+# streams de /api/events duran minutos, así que se cortan a los 10 s (los
+# navegadores se reconectan al proceso nuevo).
+worker_shutdown_timeout 10s;
 
 events {
     worker_connections {{ proxy_worker_connections }};

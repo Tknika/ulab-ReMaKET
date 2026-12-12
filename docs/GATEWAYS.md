@@ -601,6 +601,12 @@ conexión, el túnel y la maqueta asignada (su estado se calcula solo con esos
 dos datos): en *Gateways* (todos los del centro, con una marca verde si están
 asignados), en *Mis maquetas* y en la ficha de cada maqueta.
 
+Cada cambio de este estado se avisa en tiempo real (`gateway.changed`, ver
+«Actualización en tiempo real» en `docs/APLICACION.md`), pero no cada
+heartbeat: solo si cambia lo que se ve (conexión, túnel, equipos que
+responden) o algo de la configuración del gateway. La telemetría (última
+señal, tiempo encendido, CPU, memoria) no genera eventos.
+
 ## IsardVDI: cómo funciona una Remote VPN
 
 Comprobado en IsardVDI 17.81.10 (código y API):

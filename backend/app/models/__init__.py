@@ -50,3 +50,7 @@ __all__ = [
     "Gateway",
     "GatewayBackup",
 ]
+
+# Hooks del ORM que publican los eventos en tiempo real (ver app/events.py): se
+# registran con los modelos, así que valen en la API y en los workers.
+from app import events as _events  # noqa: E402,F401

@@ -57,6 +57,7 @@ class Api:
     """Cliente de la API (a través de nginx, bajo /api) con un token opcional."""
 
     def __init__(self, token: str | None = None) -> None:
+        self.token = token
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._client = httpx.Client(
             base_url=f"{BASE_URL}/api", headers=headers, timeout=30

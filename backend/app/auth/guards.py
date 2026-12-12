@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -20,6 +21,8 @@ class AuthContext:
 
     user: User
     impersonator: User | None = None
+    #: Caducidad del token de la petición.
+    expires_at: datetime | None = None
 
     @property
     def impersonated(self) -> bool:
@@ -45,7 +48,7 @@ def get_auth_context(
     if user is None or not user.is_active:
         raise credentials_error
     if claims.actor is None:
-        return AuthContext(user=user)
+        return AuthContext(user=user, expires_at=claims.expires_at)
 
     # Token de suplantación: deja de valer en cuanto quien suplanta ya no
     # podría emitirlo (desactivado, sin rol de administrador…) o el usuario
@@ -65,7 +68,7 @@ def get_auth_context(
         method=request.method,
         path=request.url.path,
     )
-    return AuthContext(user=user, impersonator=impersonator)
+    return AuthContext(user=user, impersonator=impersonator, expires_at=claims.expires_at)
 
 
 def get_current_user(ctx: AuthContext = Depends(get_auth_context)) -> User:
