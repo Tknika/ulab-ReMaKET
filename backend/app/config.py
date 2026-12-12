@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_pass: str = ""
     smtp_from: str = "no-reply@remaket.local"
+    # Plazo de toda la conversación SMTP (conexión, TLS, autenticación y envío).
+    # El correo se envía dentro de la petición de la API y del ciclo de los
+    # workers: un relay que no responde no debe bloquearlos.
+    smtp_timeout_seconds: float = 10
 
     # Almacenamiento S3 (Garage)
     s3_endpoint: str = "localhost"

@@ -1,10 +1,12 @@
 """Tests de la orquestación de máquinas virtuales (sin red ni IsardVDI real)."""
 
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.orm import Session
 
+from app.config import settings as app_settings
 from app.integrations.isard import (
     IsardAuthError,
     IsardRequestError,
@@ -16,7 +18,9 @@ from app.models.enums import DeploymentStatus as S
 from app.models.enums import ReservationStatus, Role
 from app.services import deployment_service, notifications
 from app.services.deployment_service import deployment_name, run_cycle, sweep_orphans
+from app.services.email_service import send_email as real_send_email
 from tests.isard_fakes import FakeIsard
+from tests.smtp_fakes import fake_smtp
 
 UTC = timezone.utc
 START = datetime(2030, 1, 1, 10, 0, tzinfo=UTC)
@@ -492,6 +496,42 @@ class TestNotification:
         assert len(attempts) == 2
         # Reintentar el correo no crea otra máquina
         assert isard.count("create_deployment") == 1
+
+    def test_un_relay_que_no_responde_no_detiene_el_ciclo(
+        self, lab: Lab, isard: FakeIsard, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Transporte SMTP real contra un servidor que acepta y no contesta.
+        alice = lab.reserve(lab.alice)
+        bob = lab.reserve(lab.bob)
+        t0 = START - timedelta(minutes=14)
+        monkeypatch.setattr(app_settings, "smtp_host", "127.0.0.1")
+        monkeypatch.setattr(app_settings, "smtp_user", "")
+        monkeypatch.setattr(app_settings, "smtp_timeout_seconds", 0.3)
+        monkeypatch.setattr("app.services.email_service.send_email", real_send_email)
+
+        with fake_smtp("silent") as relay:
+            monkeypatch.setattr(app_settings, "smtp_port", relay.port)
+            started = time.monotonic()
+            drive(db_session, isard, t0, 5)
+            elapsed = time.monotonic() - started
+
+        # Cada correo agota su plazo y el ciclo sigue con la siguiente máquina.
+        assert elapsed < 5
+        for reservation in (alice, bob):
+            dep = lab.deployment(reservation)
+            assert dep.status == S.READY
+            assert dep.access_url is not None
+            assert dep.access_notified_at is None
+            assert dep.notify_attempts == 1
+            assert "timed out" in dep.last_error
+
+        # Con el relay de vuelta, el siguiente intento entrega el enlace.
+        with fake_smtp("ok") as relay:
+            monkeypatch.setattr(app_settings, "smtp_port", relay.port)
+            drive(db_session, isard, t0 + timedelta(minutes=2), 2)
+        assert lab.deployment(alice).access_notified_at is not None
+        assert lab.deployment(bob).access_notified_at is not None
+        assert isard.count("create_deployment") == 2
 
     def test_el_correo_se_envia_una_sola_vez(
         self, lab: Lab, isard: FakeIsard, db_session: Session, _silence_email: list[dict]
