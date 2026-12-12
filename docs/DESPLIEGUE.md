@@ -52,7 +52,15 @@ sudo ./scripts/deploy.sh
 
 `deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate`, `api` e `isard-worker` y se detiene sin arrancar la API.
 
-Equivalente manual: `docker compose up -d --build --wait`.
+Equivalente manual: `REMAKET_VERSION=$(git rev-parse --short=12 HEAD) docker compose up -d --build --wait`.
+
+### Versión desplegada
+
+Las imágenes de la API y de la web se construyen con la misma versión, el commit (12 caracteres), en el build arg `REMAKET_VERSION` de `docker-compose.yml`. La web la compara con la que anuncia la API y, si no coinciden, avisa a quien la tenga abierta de que hay una versión nueva y le ofrece recargar (ver «Aviso de nueva versión» en `docs/APLICACION.md`). `/api/health` la muestra: `{"status":"ok","version":"…"}`.
+
+- La fijan solos el playbook de Ansible, `scripts/deploy.sh` (el commit de la copia de trabajo) y `make up` (el commit, con `-dirty` si hay cambios sin commitear).
+- Al construir a mano, pasarla como arriba. Sin ella, las dos imágenes quedan con `dev`: la aplicación funciona igual, pero la web solo avisará de una versión nueva si la anterior se construyó con otra.
+- Construir las dos imágenes a la vez (`docker compose build`, sin elegir servicio): una API y una web de versiones distintas mostrarían el aviso a todo el mundo. Aun así, cada pestaña recarga como mucho una vez por versión.
 
 No ejecutar `seed.py` en producción: los usuarios demo tienen contraseñas conocidas.
 
@@ -241,7 +249,8 @@ A mano, el equivalente es:
 ```bash
 git fetch --tags && git checkout --detach v1.2.0      # la versión nueva
 scripts/init-env.sh --update                          # claves y secretos nuevos de .env.example
-sudo docker compose build --pull                      # con la anterior en marcha
+export REMAKET_VERSION=$(git rev-parse --short=12 HEAD)
+sudo -E docker compose build --pull                   # con la anterior en marcha
 sudo docker compose stop $(sudo docker compose config --services | grep -vx postgres)
 sudo docker compose exec -T postgres pg_dump -U postgres --format=custom remaket > /opt/remaket-backups/antes-de-v1.2.0.dump
 sudo ./scripts/deploy.sh                              # migraciones + arranque + verificación

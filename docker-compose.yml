@@ -15,6 +15,11 @@
 x-backend: &backend
   build:
     context: ./backend
+    args:
+      # Versión desplegada: el commit (12 caracteres), igual en la API y en la
+      # web, que avisa si no coinciden. La fijan `make up`, scripts/deploy.sh y
+      # el playbook de Ansible; sin ella, "dev" (ver docs/DESPLIEGUE.md).
+      REMAKET_VERSION: ${REMAKET_VERSION:-dev}
   env_file: .env
   environment: &backend-env
     DATABASE_URL: postgresql://postgres:postgres@postgres:5432/remaket
@@ -154,6 +159,7 @@ services:
       args:
         VITE_API_URL: /api
         VITE_MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-50}
+        REMAKET_VERSION: ${REMAKET_VERSION:-dev}
     restart: unless-stopped
     environment:
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-50}

@@ -21,6 +21,13 @@ PYTHON ?= $(if $(wildcard $(VENV)/bin/python),.venv/bin/python,python3)
 
 PYTHON_VERSION := $(shell cat .python-version)
 
+# Versión que se construye: el commit (12 caracteres, con -dirty si hay cambios
+# sin commitear). Va a la imagen de la API y al bundle de la web, que avisa si
+# no coinciden (ver «Aviso de nueva versión» en docs/APLICACION.md). Se puede
+# fijar a mano: `make up REMAKET_VERSION=prueba`.
+REMAKET_VERSION ?= $(shell git describe --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo dev)
+export REMAKET_VERSION
+
 .DEFAULT_GOAL := help
 
 .PHONY: help
