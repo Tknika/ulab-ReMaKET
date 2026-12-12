@@ -25,6 +25,7 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 - Todos los componentes son Vue SFCs con `<script setup lang="ts">` (Composition API).
 - Composables en `src/composables/` para lógica reutilizable (`useAuth`, `useLocale`, `useApi`).
 - Imports de tipos y funciones de API desde `src/api/` y `src/types/`. Los tipos de la API son alias de `src/types/api.generated.ts` (generado, no editar a mano).
+- Los datos se leen con TanStack Query (`useQuery`) y una clave de `src/queries/keys.ts`; `src/queries/events.ts` dice qué evento del servidor invalida cada clave, y las pantallas no saben que existe el stream. Las acciones siguen en `src/api/` y, al terminar, invalidan su clave. No se añade *polling* ni temporizadores de refresco: un estado que cambia solo con la hora se resuelve con un único `setTimeout` a esa hora.
 - **Tailwind CSS v4** para estilos: `globals.css` define las clases semánticas mediante `@apply`; nuevos componentes pueden usar utility classes directamente en templates. Los tokens de diseño (`:root`) y gradientes complejos se mantienen en CSS puro.
 
 ## Conventions

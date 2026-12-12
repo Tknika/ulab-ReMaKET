@@ -110,7 +110,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 
 **`GET /api/events`** (`backend/app/routers/events.py` y `backend/app/event_hub.py`):
 
-- Se autentica con la cabecera `Authorization` (el navegador lo leerá con `fetch`, no con `EventSource`, que no admite cabeceras): el token no va en la URL ni en los logs.
+- Se autentica con la cabecera `Authorization` (el navegador lo lee con `fetch`, no con `EventSource`, que no admite cabeceras): el token no va en la URL ni en los logs.
 - Responde `text/event-stream`. Primero `hello` con la versión de la API; después, los eventos de su audiencia, cada uno como `data: {…}`, y un comentario `: ping` cada 20 s para que los proxies no corten la conexión.
 - `resync` significa «se han podido perder eventos, vuelve a pedirlo todo»: lo recibe un cliente que va lento (su cola de 100 eventos se llena) o todos cuando la API pierde la conexión con PostgreSQL y se reconecta.
 - Vive unos 10 minutos (entre 9 y 10, para que no se reconecten todos a la vez), y nunca más allá de la caducidad del token. El cliente se reconecta y se vuelve a autenticar, de modo que una baja, un cambio de rol o de centro, o el fin de una suplantación se aplican solos.
@@ -127,12 +127,32 @@ TOKEN=$(curl -s localhost:3003/api/auth/login -H 'Content-Type: application/json
 curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 ```
 
+**En el navegador.** Las pantallas leen sus datos con TanStack Query (`@tanstack/vue-query`) y una clave por dato (`['reservations', 'me']`, `['gateway', id, 'backups']`…), y no saben que existe el stream:
+
+- `src/queries/client.ts`: la caché, con `staleTime: Infinity` (los datos solo se vuelven a pedir por un evento), `refetchOnWindowFocus: false` y `retry: false` (un `401` lo gestiona el interceptor de axios).
+- `src/queries/keys.ts`: las claves. Son jerárquicas: invalidar `['gateways']` invalida también `['gateways', 'center']`.
+- `src/queries/events.ts`: el único fichero que conoce los eventos. Traduce cada uno a las claves que invalida; `resync` las invalida todas. TanStack Query vuelve a pedir al momento las que hay en pantalla, y las demás al volver a mostrarse.
+- `src/composables/useServerEvents.ts`: una conexión por pestaña, abierta desde `App.vue` mientras hay sesión.
+  - Se reinicia cuando cambia el token: al iniciar o cerrar sesión y al empezar o terminar de suplantar. La caché es del usuario, así que con otro token se vacía.
+  - Si la conexión falla, reconecta con *backoff* (de 1 s a 30 s); cuando la cierra el servidor tras su vida normal, al momento. Si no llega nada en 45 s (ni el `: ping`), la da por muerta.
+  - Al reconectar se han podido perder eventos: el `hello` de la conexión nueva se trata como un `resync`.
+  - Con un `401`, lo mismo que el resto de la web: vuelve a la sesión propia si se suplantaba, o al login.
+  - Una pestaña oculta cierra el stream a los 5 minutos y, al volver a verse, reconecta (y hace `resync`).
+
+**Conectar una pantalla.**
+
+1. Leer los datos con `useQuery({ queryKey: queryKeys.loQueSea, queryFn: funcionDeSrcApi })`, con una clave nueva en `keys.ts` si no existe.
+2. En `events.ts`, añadir esa clave a los eventos que la cambian. Si ninguno la cambia, falta un evento en el backend (ver abajo).
+3. Tras una acción del usuario, `queryClient.invalidateQueries({ queryKey })` para verla al momento, sin esperar al evento.
+4. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave.
+5. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
+
 **Añadir un evento.**
 
 1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
 2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
 3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
-4. Esta tabla.
+4. Esta tabla, y en `frontend/src/queries/events.ts` las claves que invalida.
 
 ### Importación de alumnado
 
@@ -168,6 +188,7 @@ frontend/
     i18n/
     layouts/
     pages/
+    queries/
     router/
     styles/
     types/
