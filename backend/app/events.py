@@ -191,8 +191,9 @@ def _deployment_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     return {user(r.student_id) for r in rows} | _center_teachers(session, {r.mockup_id for r in rows})
 
 
-def _owner_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
-    return _users(snaps, "user_id")
+def _linked_account_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
+    """El usuario (su perfil) y la administración (la lista de usuarios)."""
+    return {ADMINS} | _users(snaps, "user_id")
 
 
 def _gateway_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
@@ -323,7 +324,7 @@ RULES: tuple[Rule, ...] = (
         "linked_account.changed",
         keys=("user_id", "provider"),
         ids=_one("provider"),
-        audience=_owner_audience,
+        audience=_linked_account_audience,
         ignore=frozenset({"updated_at"}),
     ),
     Rule(
@@ -331,7 +332,7 @@ RULES: tuple[Rule, ...] = (
         "linked_account.changed",
         keys=("user_id", "provider"),
         ids=_one("provider"),
-        audience=_owner_audience,
+        audience=_linked_account_audience,
         columns=frozenset({"sealed", "last_error"}),
     ),
     Rule(

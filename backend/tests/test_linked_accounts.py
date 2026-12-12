@@ -224,6 +224,68 @@ class TestProfile:
         assert client.get("/users/me/linked-accounts").status_code == 401
 
 
+class TestAdminList:
+    """Columna «Cuentas vinculadas» de la lista de usuarios de la administración."""
+
+    def _accounts(self, client: TestClient, admin, auth_headers) -> dict[str, list[dict]]:
+        response = client.get("/users/manage", headers=auth_headers(admin))
+        assert response.status_code == 200, response.text
+        return {u["email"]: u["linked_accounts"] for u in response.json()}
+
+    def test_estado_de_cada_cuenta(
+        self, client: TestClient, admin, teacher, center, make_user, auth_headers, db_session
+    ) -> None:
+        student = make_user(email="alumna@remaket.local", training_center_id=center.id)
+        retired = make_user(
+            email="ex@remaket.local", role=Role.TEACHER, training_center_id=center.id, is_active=False
+        )
+        db_session.add_all([
+            LinkedAccount(user_id=admin.id, provider="isard", status=LinkedAccountStatus.LINKED),
+            LinkedAccount(
+                user_id=teacher.id, provider="isard", status=LinkedAccountStatus.ERROR, last_error="rechazada"
+            ),
+            LinkedAccount(user_id=retired.id, provider="isard", status=LinkedAccountStatus.DISABLED),
+        ])
+        db_session.commit()
+        accounts = self._accounts(client, admin, auth_headers)
+
+        def summary(status: str, *, syncing: bool = False, last_error: str | None = None) -> list[dict]:
+            return [{"provider": "isard", "status": status, "syncing": syncing, "last_error": last_error}]
+
+        assert accounts[admin.email] == summary("LINKED")
+        assert accounts[teacher.email] == summary("ERROR", last_error="rechazada")
+        assert accounts[retired.email] == summary("DISABLED")
+        assert accounts[student.email] == []
+
+    def test_sin_fila_aun_y_contrasena_en_cola(
+        self, client: TestClient, admin, center, auth_headers, db_session
+    ) -> None:
+        # Un profesor recién creado: la API encola su contraseña (y crea la fila).
+        created = client.post(
+            "/users/teachers",
+            headers=auth_headers(admin),
+            json={"first_name": "Ana", "last_name": "G", "email": "ana@centro.eus",
+                  "password": NEW, "locale": "ES", "training_center_id": center.id},
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["linked_accounts"] == [
+            {"provider": "isard", "status": "NEEDS_PASSWORD", "syncing": True, "last_error": None}
+        ]
+
+    def test_profesor_sin_fila_ni_cola_queda_pendiente(
+        self, client: TestClient, admin, teacher, auth_headers
+    ) -> None:
+        assert self._accounts(client, admin, auth_headers)[teacher.email] == [
+            {"provider": "isard", "status": "NEEDS_PASSWORD", "syncing": False, "last_error": None}
+        ]
+
+    def test_sin_integracion_no_hay_cuentas(
+        self, client: TestClient, admin, teacher, auth_headers, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(linked_accounts, "get_isard_settings", lambda: IsardSettings())
+        assert self._accounts(client, admin, auth_headers)[teacher.email] == []
+
+
 class TestConcurrency:
     """Peticiones simultáneas, cada una en su transacción y su conexión."""
 

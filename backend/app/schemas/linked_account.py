@@ -17,6 +17,17 @@ class LinkedAccountResponse(BaseModel):
     last_synced_at: datetime | None
 
 
+class LinkedAccountSummary(BaseModel):
+    """Estado de una cuenta vinculada en la lista de usuarios de la administración."""
+
+    provider: str
+    status: LinkedAccountStatus
+    # Hay una contraseña en cola que el worker aún no ha aplicado.
+    syncing: bool
+    # Por qué el sistema externo rechazó la última sincronización (``ERROR``).
+    last_error: str | None
+
+
 class SyncLinkedAccountRequest(BaseModel):
     """Contraseña de Remaket, para sincronizarla con la cuenta vinculada."""
 

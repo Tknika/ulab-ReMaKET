@@ -26,7 +26,7 @@ from app.exceptions import ConflictError, NotFoundError, ValidationError
 from app.integrations.isard import get_isard_settings
 from app.models import LinkedAccount, PasswordOutbox, User
 from app.models.enums import LinkedAccountStatus, Role
-from app.schemas.linked_account import LinkedAccountResponse
+from app.schemas.linked_account import LinkedAccountResponse, LinkedAccountSummary
 from app.sealing import SealingError, seal
 from app.services.auth_service import verify_password
 
@@ -150,6 +150,44 @@ def list_for_user(db: Session, user: User) -> list[LinkedAccountResponse]:
             last_synced_at=account.last_synced_at if account else None,
         )
     ]
+
+
+def summaries(db: Session, users: list[User]) -> dict[str, list[LinkedAccountSummary]]:
+    """Estado de la cuenta de cada usuario, para la lista de la administración.
+
+    Quien tiene fila la muestra tal cual (también ``DISABLED`` al desactivarlo);
+    quien debe tener cuenta y aún no tiene fila, ``NEEDS_PASSWORD``, como en
+    su perfil. Dos consultas para toda la lista.
+    """
+    if not (users and _enabled()):
+        return {}
+    ids = [u.id for u in users]
+    accounts = {
+        a.user_id: a
+        for a in db.query(LinkedAccount).filter(
+            LinkedAccount.user_id.in_(ids), LinkedAccount.provider == PROVIDER
+        )
+    }
+    queued = {
+        user_id
+        for (user_id,) in db.query(PasswordOutbox.user_id).filter(
+            PasswordOutbox.user_id.in_(ids), PasswordOutbox.provider == PROVIDER
+        )
+    }
+    result: dict[str, list[LinkedAccountSummary]] = {}
+    for u in users:
+        account = accounts.get(u.id)
+        if account is None and not eligible(u):
+            continue
+        result[u.id] = [
+            LinkedAccountSummary(
+                provider=PROVIDER,
+                status=account.status if account else LinkedAccountStatus.NEEDS_PASSWORD,
+                syncing=u.id in queued,
+                last_error=account.last_error if account and account.status == LinkedAccountStatus.ERROR else None,
+            )
+        ]
+    return result
 
 
 def sync_with_password(db: Session, user: User, provider: str, password: str) -> None:

@@ -78,7 +78,10 @@ describe('eventos del servidor → claves de datos', () => {
   })
 
   it('una cuenta vinculada invalida las cuentas del usuario', async () => {
-    expect(await invalidatedBy({ type: 'linked_account.changed', provider: 'isard' })).toEqual([queryKeys.myLinkedAccounts])
+    expect(await invalidatedBy({ type: 'linked_account.changed', provider: 'isard' })).toEqual([
+      queryKeys.myLinkedAccounts,
+      queryKeys.adminUsers,
+    ])
   })
 
   it('un gateway invalida los listados y sus datos, no los de otros gateways', async () => {

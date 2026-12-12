@@ -83,7 +83,7 @@ def test_commit_emits_and_rollback_does_not(race_engine: Engine, race_teacher: s
     assert received() == [
         {
             "event": {"type": "linked_account.changed", "provider": "isard"},
-            "audience": [f"user:{race_teacher}"],
+            "audience": ["admin", f"user:{race_teacher}"],
         }
     ]
 
@@ -417,7 +417,7 @@ def test_monitor_marking_a_gateway_offline_emits(client, world, auth_headers, db
     assert [m["type"] for m, _ in published] == ["gateway.changed"]
 
 
-def test_queued_password_marks_the_profile_as_syncing(db_session: Session, make_user, published) -> None:
+def test_queued_password_marks_the_account_as_syncing(db_session: Session, make_user, published) -> None:
     from app.models import PasswordOutbox
 
     admin = make_user(email="a@x.local", role=Role.ADMIN)
@@ -425,7 +425,7 @@ def test_queued_password_marks_the_profile_as_syncing(db_session: Session, make_
     events.touch(db_session, PasswordOutbox, "linked_account.changed", user_id=admin.id, provider="isard")
     db_session.commit()
     assert published == [
-        ({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}", events.ISARD_WORKER})
+        ({"type": "linked_account.changed", "provider": "isard"}, {"admin", f"user:{admin.id}", events.ISARD_WORKER})
     ]
 
 
@@ -441,7 +441,7 @@ def test_a_process_does_not_tell_itself(db_session: Session, make_user, publishe
         db_session.commit()
     finally:
         events.set_origin(None)
-    assert published == [({"type": "linked_account.changed", "provider": "isard"}, {f"user:{admin.id}"})]
+    assert published == [({"type": "linked_account.changed", "provider": "isard"}, {"admin", f"user:{admin.id}"})]
 
 
 def test_touch_rejects_unknown_events(db_session: Session) -> None:

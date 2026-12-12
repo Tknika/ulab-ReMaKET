@@ -349,6 +349,7 @@
     "role": "Rola",
     "center": "Zentroa",
     "status": "Egoera",
+    "linked_accounts": "Lotutako kontuak",
     "empty": "Ez dago erabiltzailerik",
     "impersonate": "Hasi saioa erabiltzaile honen gisa"
   },

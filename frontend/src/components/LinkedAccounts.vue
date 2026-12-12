@@ -83,6 +83,7 @@ import { useAuth } from '@/composables/useAuth'
 import { queryKeys } from '@/queries/keys'
 import type { LinkedAccount } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
+import { LINKED_ACCOUNT_LEVEL, linkedAccountState, providerName } from '@/utils/linkedAccounts'
 import ModalShell from './ModalShell.vue'
 import PasswordInput from './PasswordInput.vue'
 import StatusBadge from './base/StatusBadge.vue'
@@ -101,24 +102,9 @@ const syncPassword = ref('')
 const syncError = ref<string | null>(null)
 const syncing = ref(false)
 
-const PROVIDERS: Record<string, string> = { isard: 'IsardVDI' }
-
-function providerName(provider: string): string {
-  return PROVIDERS[provider] ?? provider
-}
-
 function badge(account: LinkedAccount): { variant: 'ok' | 'warn' | 'danger' | 'neutral'; label: string } {
-  if (account.syncing) return { variant: 'warn', label: t('linked_accounts.status.syncing') }
-  switch (account.status) {
-    case 'LINKED':
-      return { variant: 'ok', label: t('linked_accounts.status.linked') }
-    case 'ERROR':
-      return { variant: 'danger', label: t('linked_accounts.status.error') }
-    case 'DISABLED':
-      return { variant: 'neutral', label: t('linked_accounts.status.disabled') }
-    default:
-      return { variant: 'warn', label: t('linked_accounts.status.needs_password') }
-  }
+  const state = linkedAccountState(account)
+  return { variant: LINKED_ACCOUNT_LEVEL[state], label: t(`linked_accounts.status.${state}`) }
 }
 
 function hint(account: LinkedAccount): string | null {

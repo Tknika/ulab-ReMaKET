@@ -265,3 +265,30 @@ def test_a_new_isard_template_reaches_the_owners_center(
     streams["colleague"].wait_for(changed, timeout=WORKER_TIMEOUT)
     streams["outsider"].assert_none(changed)
 
+
+
+def test_linked_accounts_reach_the_admins_list(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    # Ya vinculado: sus propios avisos no se cruzan con los del alta de abajo.
+    outsider = linked_teacher(world, other)
+    streams = {"admin": open_stream(admin), "outsider": open_stream(outsider.api)}
+    for stream in streams.values():
+        stream.settle()
+
+    # Alta de un profesor: su contraseña va a la cola e isard-worker crea la cuenta.
+    teacher = world.teacher(center)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "linked_account.changed", "provider": "isard"}
+
+    streams["admin"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+
+    def linked_in_the_list() -> bool:
+        users = expect(admin.get("/users/manage"), 200)
+        [account] = next(u for u in users if u["id"] == teacher.id)["linked_accounts"]
+        return account["status"] == "LINKED" and not account["syncing"]
+
+    eventually(linked_in_the_list, "cuenta del profesor vinculada en la lista de usuarios")

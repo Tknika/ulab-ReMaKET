@@ -2091,6 +2091,19 @@ export interface components {
          * @enum {string}
          */
         LinkedAccountStatus: "NEEDS_PASSWORD" | "LINKED" | "ERROR" | "DISABLED";
+        /**
+         * LinkedAccountSummary
+         * @description Estado de una cuenta vinculada en la lista de usuarios de la administración.
+         */
+        LinkedAccountSummary: {
+            /** Last Error */
+            last_error: string | null;
+            /** Provider */
+            provider: string;
+            status: components["schemas"]["LinkedAccountStatus"];
+            /** Syncing */
+            syncing: boolean;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -2289,6 +2302,11 @@ export interface components {
             is_active: boolean;
             /** Last Name */
             last_name: string;
+            /**
+             * Linked Accounts
+             * @default []
+             */
+            linked_accounts: components["schemas"]["LinkedAccountSummary"][];
             locale: components["schemas"]["Language"];
             /**
              * Must Change Password

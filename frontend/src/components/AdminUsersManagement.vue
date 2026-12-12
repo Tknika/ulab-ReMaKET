@@ -34,6 +34,7 @@
             <th>{{ t('users.role') }}</th>
             <th>{{ t('users.center') }}</th>
             <th>{{ t('users.status') }}</th>
+            <th>{{ t('users.linked_accounts') }}</th>
             <th>{{ t('common.actions') }}</th>
           </tr>
         </thead>
@@ -52,6 +53,21 @@
               >
                 {{ u.is_active ? t('common.active') : t('common.inactive') }}
               </span>
+            </td>
+            <td>
+              <!-- Solo el nombre de cada sistema, con el color de su estado; el estado, en el título. -->
+              <div v-if="u.linked_accounts.length" class="flex flex-wrap gap-1">
+                <StatusBadge
+                  v-for="account in u.linked_accounts"
+                  :key="account.provider"
+                  :variant="LINKED_ACCOUNT_LEVEL[linkedAccountState(account)]"
+                  :label="providerName(account.provider)"
+                  :title="accountTitle(account)"
+                  :aria-label="accountTitle(account)"
+                  role="img"
+                />
+              </div>
+              <span v-else class="text-sm" style="color: var(--muted)">—</span>
             </td>
             <td class="flex gap-2">
               <button
@@ -79,7 +95,7 @@
             </td>
           </tr>
           <tr v-if="filteredUsers.length === 0">
-            <td colspan="6" class="text-center py-8" style="color: var(--muted)">{{ t('users.empty') }}</td>
+            <td colspan="7" class="text-center py-8" style="color: var(--muted)">{{ t('users.empty') }}</td>
           </tr>
         </tbody>
       </table>
@@ -203,10 +219,12 @@ import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import { listManagedUsers, createManagedUser, updateManagedUser, deleteManagedUser } from '@/api/users'
 import { listCenters } from '@/api/trainingCenters'
-import type { ManagedUser, Role, Language, ManagedTrainingCenter } from '@/types'
+import type { LinkedAccountSummary, ManagedUser, Role, Language, ManagedTrainingCenter } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
+import { LINKED_ACCOUNT_LEVEL, linkedAccountState, providerName } from '@/utils/linkedAccounts'
 import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
+import StatusBadge from './base/StatusBadge.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -226,6 +244,13 @@ const centers = ref<ManagedTrainingCenter[]>([])
 const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
+/** «IsardVDI: Vinculada» (y el motivo, si hay error): lo que el color no dice. */
+function accountTitle(account: LinkedAccountSummary): string {
+  const state = t(`linked_accounts.status.${linkedAccountState(account)}`)
+  const text = `${providerName(account.provider)}: ${state}`
+  return account.last_error ? `${text} (${account.last_error})` : text
+}
+
 const activeTab = ref<'ALL' | 'ADMIN' | 'TEACHER' | 'STUDENT'>('ALL')
 const showCreateModal = ref(false)
 const editingUser = ref<ManagedUser | null>(null)

@@ -8,6 +8,7 @@ sitios (`auth_service.build_auth_response`, `user_service.get_me` y
 
 from app.models import User
 from app.schemas.auth import AuthUserResponse
+from app.schemas.linked_account import LinkedAccountSummary
 from app.schemas.user import ManagedUserResponse
 
 
@@ -30,7 +31,9 @@ def user_to_auth(user: User) -> AuthUserResponse:
     )
 
 
-def user_to_managed(user: User) -> ManagedUserResponse:
+def user_to_managed(
+    user: User, linked_accounts: list[LinkedAccountSummary] | None = None
+) -> ManagedUserResponse:
     """Convierte un `User` en la representación de gestión (admin/profesor)."""
     return ManagedUserResponse(
         id=user.id,
@@ -44,4 +47,5 @@ def user_to_managed(user: User) -> ManagedUserResponse:
         training_center_id=user.training_center_id,
         training_center_name=_center_name(user),
         created_at=user.created_at,
+        linked_accounts=linked_accounts or [],
     )

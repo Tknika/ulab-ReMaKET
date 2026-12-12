@@ -70,6 +70,7 @@ export type IsardTemplate = Schemas['IsardTemplateResponse']
 // Cuentas vinculadas (IsardVDI)
 export type LinkedAccount = Schemas['LinkedAccountResponse']
 export type LinkedAccountStatus = Schemas['LinkedAccountStatus']
+export type LinkedAccountSummary = Schemas['LinkedAccountSummary']
 export type SyncLinkedAccountRequest = Schemas['SyncLinkedAccountRequest']
 
 // Gateways de las maquetas

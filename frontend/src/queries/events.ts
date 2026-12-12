@@ -50,7 +50,8 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
     case 'isard_templates.changed':
       return [key(queryKeys.isardTemplates)]
     case 'linked_account.changed':
-      return [key(queryKeys.myLinkedAccounts)]
+      // El perfil del usuario y, en la administración, la lista de usuarios.
+      return [key(queryKeys.myLinkedAccounts), key(queryKeys.adminUsers)]
     case 'gateway.changed':
       // Mis maquetas muestra el estado del gateway de cada una.
       return typeof event.gateway_id === 'string'

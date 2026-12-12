@@ -100,7 +100,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | Origen | Evento | Audiencia |
 |---|---|---|
 | `Reservation` (alta, baja, `status`) y `VmDeployment` (`status`, `access_url` presente o ausente, `last_error`) | `reservation.changed` (`reservation_id`) | el alumno y el profesorado del centro de la maqueta |
-| `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario |
+| `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario (su perfil) y la administración (la columna «Cuentas vinculadas» de Usuarios) |
 | `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
 | `Mockup` (alta, baja y cualquier columna salvo `updated_at`) y sus textos, imágenes y recursos (`MockupTranslation`, `MockupImage`, `MockupResource`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
 | `AvailabilitySlot` (alta, baja, anulación) y su ocupación (`Reservation`: alta, baja, `status`) | `slots.changed` (`mockup_id`) | cualquier usuario con sesión (`users`): el calendario de una maqueta lo ve todo el mundo y el evento solo lleva su id |

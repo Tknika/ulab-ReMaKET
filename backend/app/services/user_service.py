@@ -58,8 +58,13 @@ def _build_csv_reader(csv_content: str) -> csv.DictReader:
     return reader
 
 
-def _to_managed_response(user: User) -> ManagedUserResponse:
-    return user_to_managed(user)
+def _to_managed_responses(db: Session, users: list[User]) -> list[ManagedUserResponse]:
+    accounts = linked_accounts.summaries(db, users)
+    return [user_to_managed(u, accounts.get(u.id)) for u in users]
+
+
+def _to_managed_response(db: Session, user: User) -> ManagedUserResponse:
+    return _to_managed_responses(db, [user])[0]
 
 
 def get_me(user: User) -> AuthUserResponse:
@@ -96,12 +101,12 @@ def force_change_password(db: Session, user: User, new_password: str) -> None:
 
 def list_users_by_role(db: Session, role: Role) -> list[ManagedUserResponse]:
     users = db.query(User).filter(User.role == role).all()
-    return [_to_managed_response(u) for u in users]
+    return _to_managed_responses(db, users)
 
 
 def list_all_managed_users(db: Session) -> list[ManagedUserResponse]:
     users = db.query(User).all()
-    return [_to_managed_response(u) for u in users]
+    return _to_managed_responses(db, users)
 
 
 def create_managed_user(
@@ -123,7 +128,7 @@ def create_managed_user(
     db.commit()
     db.refresh(user)
     linked_accounts.queue_password(db, user, dto.password)
-    return _to_managed_response(user)
+    return _to_managed_response(db, user)
 
 
 def update_managed_user(
@@ -144,7 +149,7 @@ def update_managed_user(
     user.is_active = dto.is_active
     db.commit()
     db.refresh(user)
-    return _to_managed_response(user)
+    return _to_managed_response(db, user)
 
 
 def change_user_password(
@@ -196,7 +201,7 @@ def create_student(
     db.add(student)
     db.commit()
     db.refresh(student)
-    return _to_managed_response(student)
+    return _to_managed_response(db, student)
 
 
 def list_students_for_teacher(db: Session, teacher: User) -> list[ManagedUserResponse]:
@@ -208,7 +213,7 @@ def list_students_for_teacher(db: Session, teacher: User) -> list[ManagedUserRes
         )
         .all()
     )
-    return [_to_managed_response(u) for u in students]
+    return _to_managed_responses(db, students)
 
 
 def update_student(
@@ -227,7 +232,7 @@ def update_student(
     student.is_active = dto.is_active
     db.commit()
     db.refresh(student)
-    return _to_managed_response(student)
+    return _to_managed_response(db, student)
 
 
 def delete_student(db: Session, user_id: str, teacher: User) -> None:
@@ -299,7 +304,7 @@ def import_students_csv(
         )
         db.add(student)
         db.flush()
-        created.append(_to_managed_response(student))
+        created.append(user_to_managed(student))  # alumnado nuevo: sin cuentas vinculadas
 
     db.commit()
     return ImportStudentsCsvResult(

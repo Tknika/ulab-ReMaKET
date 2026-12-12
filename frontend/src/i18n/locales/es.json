@@ -349,6 +349,7 @@
     "role": "Rol",
     "center": "Centro",
     "status": "Estado",
+    "linked_accounts": "Cuentas vinculadas",
     "empty": "No hay usuarios",
     "impersonate": "Iniciar sesión como"
   },
