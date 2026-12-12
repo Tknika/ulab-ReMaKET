@@ -86,7 +86,7 @@ Para ayudar a un centro, la administración puede ver y usar ReMaKET tal como lo
 
 La API avisa a la web cuando cambia algo que se ve en pantalla, con *Server-Sent Events* en `GET /api/events`. Los eventos solo avisan: llevan un tipo y unos ids (`{"type": "gateway.changed", "gateway_id": "…"}`), nunca datos. La pantalla que lo recibe vuelve a pedir los suyos a su endpoint REST de siempre, así que los permisos siguen en un único sitio y por el stream no viaja nada sensible.
 
-**Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker` y `gateway-monitor-worker`. Todos publican en el canal `remaket_events` y la API lo escucha; no hay ningún servicio más.
+**Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker` y `gateway-monitor-worker`. Todos publican en el canal `remaket_events`; lo escuchan la API, que se lo pasa a la web, e `isard-worker`, al que despierta (ver «Workers despertados por los eventos» más abajo). Todo el que escucha pasa por `backend/app/event_listener.py` (conexión con `LISTEN`, lectura del mensaje y a quién va). No hay ningún servicio más.
 
 **Hooks del ORM (`backend/app/events.py`).** Nadie llama a `emit` a mano: una tabla declarativa (`RULES`) dice, por modelo, qué columnas importan, qué evento producen, con qué ids y para quién.
 
@@ -103,10 +103,13 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | `LinkedAccount` y su cola de contraseñas (`password_outbox`) | `linked_account.changed` (`provider`) | el usuario |
 | `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
 | `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
+| `Mockup` (alta, baja y cualquier columna salvo `updated_at`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
+
+Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `RULES`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje.
 
 **Heartbeat de los gateways.** Llega cada minuto y no genera un evento por minuto: su telemetría (`last_seen_at`, `uptime_seconds`, `cpu_load`…) no emite, y `gateway_service.record_heartbeat` solo avisa si cambia la insignia visible (conexión, túnel, equipos que responden) o la alcanzabilidad de algún equipo. El paso a *Sin conexión* no lo marca ninguna petición: lo detecta `gateway-monitor-worker` al escribir `alert_offline_since`, y el evento sale solo.
 
-**Audiencias.** Cada evento lleva sus destinatarios como *tokens*: `admin`, `teachers:<centro>` y `user:<id>`. Cada conexión tiene los suyos según el usuario (`events.audience_of`) y solo recibe los eventos que comparten alguno. Con suplantación, los del usuario suplantado.
+**Audiencias.** Cada evento lleva sus destinatarios como *tokens*: `admin`, `teachers:<centro>`, `user:<id>` y `worker:<nombre>`. Cada conexión tiene los suyos según el usuario (`events.audience_of`) y solo recibe los eventos que comparten alguno. Con suplantación, los del usuario suplantado. Un worker escucha el suyo, y un proceso nunca se avisa a sí mismo: el que declara su token al arrancar (`events.set_origin`) lo quita de lo que publica.
 
 **`GET /api/events`** (`backend/app/routers/events.py` y `backend/app/event_hub.py`):
 
@@ -153,6 +156,16 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
 3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
 4. Esta tabla, y en `frontend/src/queries/events.ts` las claves que invalida.
+5. Si el cambio es trabajo para un worker, una regla con sus columnas y `audience=_to(worker("<nombre>"))`.
+
+**Workers despertados por los eventos.** `isard-worker` da una vuelta cada `ISARD_POLL_INTERVAL_SECONDS` (10 s) y, además, en cuanto llega un mensaje para `worker:isard`. Así, al fijar la contraseña de IsardVDI, el perfil pasa a «Vinculada» en uno o dos segundos. El intervalo queda como red de seguridad por si se perdiera un aviso.
+
+- Qué le despierta no se decide en el worker sino en `RULES` (ver arriba): un cambio de pantalla que no es trabajo para él no le llega, y un trabajo que no se ve en ninguna pantalla le llega igual.
+- Espera «a un mensaje para él o a que venza el intervalo» con `event_listener.Wakeup`, que vale para cualquier worker. Tras el primer mensaje espera un segundo más: una ráfaga produce una sola vuelta.
+- No le avisan sus propios cambios (`events.set_origin(events.ISARD_WORKER)`): si no, cada máquina que avanza le daría otra vuelta.
+- Mientras IsardVDI no responde, los eventos no adelantan la vuelta: se respeta la espera creciente entre intentos.
+- Solo escucha mientras tiene el bloqueo de líder. Al perderlo cierra la escucha; al recuperarlo, o al reconectar con PostgreSQL, vuelve a escuchar y da una vuelta enseguida, por si se ha perdido algo.
+- `gateway-monitor-worker` no escucha: lo que vigila depende de la hora, no de cambios en la base de datos.
 
 ### Importación de alumnado
 
