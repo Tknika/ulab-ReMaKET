@@ -16,6 +16,7 @@ from app.queries import active_admins, full_name, teachers_of_center
 from app.services.email_service import (
     send_gateway_alert_email,
     send_isard_status_email,
+    send_password_reset_email,
     send_vm_failed_email,
     send_vm_problem_staff_email,
     send_cancellation_notification_to_student,
@@ -34,6 +35,22 @@ def _safe_send(action: str, fn, *args, **kwargs) -> None:
         fn(*args, **kwargs)
     except Exception:  # noqa: BLE001 - best-effort deliberado
         logger.exception("Fallo al enviar el correo de '%s'", action)
+
+
+def notify_password_reset(to: str, reset_url: str, locale: str) -> None:
+    """Envía el enlace de restablecimiento de contraseña.
+
+    Se llama como tarea en segundo plano, después de responder a
+    ``/auth/forgot-password``: ni un fallo ni un envío lento deben delatar
+    que el correo está registrado.
+    """
+    _safe_send(
+        "restablecimiento de contraseña",
+        send_password_reset_email,
+        to=to,
+        reset_url=reset_url,
+        locale=locale,
+    )
 
 
 def notify_reservation_confirmed(

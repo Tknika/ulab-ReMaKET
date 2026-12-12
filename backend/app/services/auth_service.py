@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -33,18 +35,28 @@ def build_auth_response(user: User) -> AuthResponse:
     return AuthResponse(access_token=token, user=user_to_auth(user))
 
 
-def request_password_reset(db: Session, email: str) -> None:
-    """Genera el token de reset y envía el email si el usuario existe.
+@dataclass(frozen=True)
+class PasswordResetEmail:
+    """Lo necesario para enviar el correo de restablecimiento, sin la sesión."""
 
-    No revela si el email está registrado: siempre termina sin error.
+    to: str
+    reset_url: str
+    locale: str
+
+
+def request_password_reset(db: Session, email: str) -> PasswordResetEmail | None:
+    """Genera el token de reset si el usuario existe y está activo.
+
+    No envía nada: devuelve el correo que hay que enviar (o ``None``) para que
+    el router lo envíe después de responder. Así la respuesta es la misma, y
+    tarda lo mismo, exista o no el email, aunque el envío falle o se alargue.
     """
-    from app.services.email_service import send_password_reset_email
     from app.services.user_service import create_password_reset_token
 
     user = find_user_by_email(db, email)
     raw_token = create_password_reset_token(db, email)
     if raw_token is None or user is None:
-        return
+        return None
     locale = user.locale.value.lower()
     reset_url = f"{settings.web_url}/{locale}/reset-password?token={raw_token}"
-    send_password_reset_email(email, reset_url, locale=user.locale.value)
+    return PasswordResetEmail(to=email, reset_url=reset_url, locale=user.locale.value)
