@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { QueryKey } from '@tanstack/vue-query'
 import { createQueryClient } from '@/queries/client'
-import { applyServerEvent, keysFor } from '@/queries/events'
+import { applyServerEvent, filtersFor } from '@/queries/events'
 import { queryKeys } from '@/queries/keys'
 
 const KEYS: QueryKey[] = [
   queryKeys.myReservations,
+  queryKeys.centerReservations,
   queryKeys.myLinkedAccounts,
   queryKeys.adminGateways,
   queryKeys.centerGateways,
@@ -16,19 +17,40 @@ const KEYS: QueryKey[] = [
   queryKeys.managedMockups,
   queryKeys.managedMockup('m1'),
   queryKeys.managedMockup('m2'),
+  queryKeys.publicMockup('plc'),
+  queryKeys.publicMockup('robot'),
 ]
+
+/** Datos de las fichas públicas: el evento las encuentra por el id. */
+const DATA: Record<string, unknown> = {
+  [JSON.stringify(queryKeys.publicMockup('plc'))]: { id: 'm1', slug: 'plc' },
+  [JSON.stringify(queryKeys.publicMockup('robot'))]: { id: 'm2', slug: 'robot' },
+}
 
 /** Una caché con todos los datos cargados; devuelve las claves que quedan invalidadas. */
 async function invalidatedBy(event: { type: string } & Record<string, unknown>): Promise<QueryKey[]> {
   const client = createQueryClient()
-  for (const key of KEYS) client.setQueryData(key, [])
+  for (const key of KEYS) client.setQueryData(key, DATA[JSON.stringify(key)] ?? [])
   await applyServerEvent(client, event)
   return KEYS.filter((key) => client.getQueryState(key)?.isInvalidated)
 }
 
 describe('eventos del servidor → claves de datos', () => {
-  it('una reserva invalida Mis reservas', async () => {
-    expect(await invalidatedBy({ type: 'reservation.changed', reservation_id: 'r1' })).toEqual([queryKeys.myReservations])
+  it('una reserva invalida Mis reservas y las reservas del centro', async () => {
+    expect(await invalidatedBy({ type: 'reservation.changed', reservation_id: 'r1' })).toEqual([
+      queryKeys.myReservations,
+      queryKeys.centerReservations,
+    ])
+  })
+
+  it('las franjas o los datos de una maqueta invalidan sus fichas y Mis maquetas, no otras maquetas', async () => {
+    const expected = [
+      queryKeys.managedMockups,
+      queryKeys.managedMockup('m1'),
+      queryKeys.publicMockup('plc'),
+    ]
+    expect(await invalidatedBy({ type: 'slots.changed', mockup_id: 'm1' })).toEqual(expected)
+    expect(await invalidatedBy({ type: 'mockup.changed', mockup_id: 'm1' })).toEqual(expected)
   })
 
   it('los equipos de una maqueta invalidan lo que muestra su estado, no otras maquetas', async () => {
@@ -63,6 +85,9 @@ describe('eventos del servidor → claves de datos', () => {
   it('hello y los eventos desconocidos no invalidan nada', async () => {
     expect(await invalidatedBy({ type: 'hello', version: '1.0.0' })).toEqual([])
     expect(await invalidatedBy({ type: 'otra.cosa', id: 'x' })).toEqual([])
-    expect(keysFor({ type: 'gateway.changed' })).toEqual([queryKeys.gateways, queryKeys.managedMockups])
+    expect(filtersFor({ type: 'gateway.changed' })).toEqual([
+      { queryKey: queryKeys.gateways },
+      { queryKey: queryKeys.managedMockups },
+    ])
   })
 })

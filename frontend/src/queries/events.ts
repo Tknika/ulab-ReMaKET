@@ -1,36 +1,57 @@
-import type { QueryClient, QueryKey } from '@tanstack/vue-query'
+import type { InvalidateQueryFilters, QueryClient, QueryKey } from '@tanstack/vue-query'
 import { queryKeys } from './keys'
 
 /**
- * Traducción de los eventos del servidor (`GET /api/events`) a las claves de
- * datos que invalidan. Es el único sitio del frontend que conoce los eventos:
- * las pantallas solo leen sus datos con `useQuery` y una clave de `keys.ts`.
+ * Traducción de los eventos del servidor (`GET /api/events`) a los datos que
+ * invalidan. Es el único sitio del frontend que conoce los eventos: las
+ * pantallas solo leen sus datos con `useQuery` y una clave de `keys.ts`.
  *
  * Los eventos solo llevan un tipo y unos ids, nunca datos (ver
  * `backend/app/events.py`). Un evento que no está aquí se ignora.
  */
 export type ServerEvent = { type: string } & Record<string, unknown>
 
-export function keysFor(event: ServerEvent): QueryKey[] {
+const key = (queryKey: QueryKey): InvalidateQueryFilters => ({ queryKey })
+
+/** Lo que se ve de una maqueta: su ficha (profesorado) y su ficha pública, que va por `slug`. */
+function mockupData(mockupId: unknown): InvalidateQueryFilters[] {
+  if (typeof mockupId !== 'string') return []
+  return [
+    key(queryKeys.mockup(mockupId)),
+    {
+      queryKey: queryKeys.publicMockups,
+      predicate: (query) => (query.state.data as { id?: string } | undefined)?.id === mockupId,
+    },
+  ]
+}
+
+export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
   switch (event.type) {
     case 'reservation.changed':
-      return [queryKeys.myReservations]
+      // Mis reservas (alumno) y las reservas del centro (profesorado).
+      return [key(queryKeys.reservations)]
+    case 'slots.changed':
+      // El calendario de la maqueta (ficha pública y franjas del profesorado) y
+      // las reservas que cuenta Mis maquetas.
+      return [...mockupData(event.mockup_id), key(queryKeys.managedMockups)]
+    case 'mockup.changed':
+      return [...mockupData(event.mockup_id), key(queryKeys.managedMockups)]
     case 'mockup.devices_changed':
       // Muestran si responden los equipos (o cuántos hay): Mis reservas, los
       // gateways, Mis maquetas y la ficha de la maqueta.
       return [
-        queryKeys.myReservations,
-        queryKeys.gateways,
-        queryKeys.managedMockups,
-        ...(typeof event.mockup_id === 'string' ? [queryKeys.mockup(event.mockup_id)] : []),
+        key(queryKeys.myReservations),
+        key(queryKeys.gateways),
+        key(queryKeys.managedMockups),
+        ...(typeof event.mockup_id === 'string' ? [key(queryKeys.mockup(event.mockup_id))] : []),
       ]
     case 'linked_account.changed':
-      return [queryKeys.myLinkedAccounts]
+      return [key(queryKeys.myLinkedAccounts)]
     case 'gateway.changed':
       // Mis maquetas muestra el estado del gateway de cada una.
       return typeof event.gateway_id === 'string'
-        ? [queryKeys.gateways, queryKeys.gateway(event.gateway_id), queryKeys.managedMockups]
-        : [queryKeys.gateways, queryKeys.managedMockups]
+        ? [key(queryKeys.gateways), key(queryKeys.gateway(event.gateway_id)), key(queryKeys.managedMockups)]
+        : [key(queryKeys.gateways), key(queryKeys.managedMockups)]
     default:
       return []
   }
@@ -44,5 +65,5 @@ export function resync(client: QueryClient): Promise<void> {
 /** Aplica un evento del servidor a la caché. */
 export async function applyServerEvent(client: QueryClient, event: ServerEvent): Promise<void> {
   if (event.type === 'resync') return resync(client)
-  await Promise.all(keysFor(event).map((queryKey) => client.invalidateQueries({ queryKey })))
+  await Promise.all(filtersFor(event).map((filters) => client.invalidateQueries(filters)))
 }

@@ -99,10 +99,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { TeacherReservationListItem, ReservationStatus } from '@/types'
 import { getTeacherReservations, teacherCancelReservation } from '@/api/reservations'
+import { queryKeys } from '@/queries/keys'
+import { useInvalidateAt } from '@/composables/useInvalidateAt'
 import VmAccess from './VmAccess.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import ModalShell from '@/components/ModalShell.vue'
@@ -111,24 +114,23 @@ import { apiErrorMessage } from '@/utils/apiError'
 
 const { t } = useI18n()
 
-const loading = ref(true)
-const error = ref('')
-const reservations = ref<TeacherReservationListItem[]>([])
+// Las reservas nuevas, las anuladas y el estado de cada máquina llegan con los
+// avisos del servidor.
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.centerReservations,
+  queryFn: () => getTeacherReservations(),
+})
+const reservations = computed<TeacherReservationListItem[]>(() => data.value ?? [])
+const error = computed(() => (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : ''))
+// Lo único que cambia solo con la hora: la máquina pasa de «se preparará a
+// las…» a «se está preparando» al llegar `access_from`.
+useInvalidateAt(() => reservations.value.map((r) => r.vm?.access_from), queryKeys.centerReservations)
 
 const cancelTarget = ref<TeacherReservationListItem | null>(null)
 const cancelReason = ref('')
 const cancelError = ref('')
 const cancelling = ref(false)
-
-onMounted(async () => {
-  try {
-    reservations.value = await getTeacherReservations()
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    loading.value = false
-  }
-})
 
 function formatDate(iso: string): string {
   return formatMadridDateTime(iso, undefined, {
@@ -159,12 +161,8 @@ async function confirmCancel(): Promise<void> {
   cancelError.value = ''
   try {
     await teacherCancelReservation(cancelTarget.value.id, cancelReason.value)
-    reservations.value = reservations.value.map((r) =>
-      r.id === cancelTarget.value!.id
-        ? { ...r, status: 'CANCELLED' as ReservationStatus, cancellation_reason: cancelReason.value }
-        : r
-    )
     cancelTarget.value = null
+    await queryClient.invalidateQueries({ queryKey: queryKeys.centerReservations })
   } catch (e: unknown) {
     cancelError.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {

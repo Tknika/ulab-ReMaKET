@@ -132,7 +132,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getPublicMockup, getTeachingResources } from '@/api/mockups'
+import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import type { PublicMockupDetail, PublicAvailabilitySlot, TeacherResource, Language } from '@/types'
@@ -146,8 +148,15 @@ const route = useRoute()
 const { isAuthenticated, isStudent, isTeacher, user } = useAuth()
 const { currentLocale } = useLocale()
 
-const mockup = ref<PublicMockupDetail | null>(null)
-const loading = ref(false)
+// La ficha y su calendario: las plazas libres se actualizan solas cuando
+// alguien reserva o el profesorado cambia las franjas.
+const slug = computed(() => route.params.slug as string)
+const queryClient = useQueryClient()
+const { data, isPending: loading } = useQuery({
+  queryKey: computed(() => queryKeys.publicMockup(slug.value)),
+  queryFn: () => getPublicMockup(slug.value),
+})
+const mockup = computed<PublicMockupDetail | null>(() => data.value ?? null)
 const error = ref<string | null>(null)
 const reservedOk = ref(false)
 const reservedSlotIds = ref<Set<string>>(new Set())
@@ -188,15 +197,8 @@ function pickMockupTr() {
 }
 
 onMounted(async () => {
-  loading.value = true
-  try {
-    const slug = route.params.slug as string
-    mockup.value = await getPublicMockup(slug)
-    if (isTeacher.value) {
-      teachingResources.value = await getTeachingResources(slug).catch(() => [])
-    }
-  } finally {
-    loading.value = false
+  if (isTeacher.value) {
+    teachingResources.value = await getTeachingResources(slug.value).catch(() => [])
   }
 })
 
@@ -205,11 +207,12 @@ async function onReserved(slotId: string) {
   reservedOk.value = true
   error.value = null
   setTimeout(() => { reservedOk.value = false }, 4000)
-  // Recargar la maqueta para reflejar el nuevo reservations_count en todos los slots
-  const slug = route.params.slug as string
-  try {
-    mockup.value = await getPublicMockup(slug)
-  } catch { /* ignorar error de recarga silencioso */ }
+  // Las plazas ocupadas y Mis reservas, al momento, sin esperar al aviso.
+  await Promise.all(
+    [queryKeys.publicMockup(slug.value), queryKeys.myReservations].map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey }),
+    ),
+  )
 }
 
 function fileUrl(url: string | null) {

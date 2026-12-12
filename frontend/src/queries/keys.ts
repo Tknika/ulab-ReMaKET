@@ -6,7 +6,10 @@
  * `['gateways', 'center']`.
  */
 export const queryKeys = {
+  /** Reservas: las del alumno y las del centro (profesorado). */
+  reservations: ['reservations'] as const,
   myReservations: ['reservations', 'me'] as const,
+  centerReservations: ['reservations', 'center'] as const,
   myLinkedAccounts: ['linked_accounts', 'me'] as const,
   /** Listados de gateways (administración y centro). */
   gateways: ['gateways'] as const,
@@ -20,7 +23,13 @@ export const queryKeys = {
   gatewayIsardSetup: (id: string) => ['gateway', id, 'isard'] as const,
   /** Mis maquetas (profesorado), con el estado de su gateway. */
   managedMockups: ['mockups', 'managed'] as const,
-  /** Datos de una maqueta: ficha de edición… */
+  /** Datos de una maqueta: ficha de edición y franjas (profesorado)… */
   mockup: (id: string) => ['mockup', id] as const,
   managedMockup: (id: string) => ['mockup', id, 'managed'] as const,
+  /**
+   * Ficha pública de una maqueta, con su calendario. Va por `slug` (es lo que
+   * hay en la URL); los eventos la encuentran por el `id` de sus datos.
+   */
+  publicMockups: ['mockups', 'public'] as const,
+  publicMockup: (slug: string) => ['mockups', 'public', slug] as const,
 }
