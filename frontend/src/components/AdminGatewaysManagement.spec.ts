@@ -103,7 +103,8 @@ describe('AdminGatewaysManagement', () => {
     expect(row).toContain('IMH')
     expect(row).toContain('En «PLC»')
     expect(row).toContain('E60iUGS · RouterOS 7.25.2')
-    expect(row).toContain('encendido 1 d 1 h')
+    // La hora de arranque (última señal − tiempo encendido), que no cambia con cada heartbeat.
+    expect(row).toContain('encendido desde 31/12/29, 9:45')
     expect(row).toContain('172.16.4.37/24')
   })
 
@@ -118,18 +119,27 @@ describe('AdminGatewaysManagement', () => {
     expect(cell.findAll('.badge')).toHaveLength(0)
     expect(cell.text()).toContain('Falta conectar con IsardVDI')
     expect(cell.text()).not.toContain('En línea')
-    expect(cell.text()).toContain('Última señal')
+    // Llegan avisos: la última señal no aporta nada.
+    expect(cell.text()).not.toContain('Última señal')
     // "Conectar" abre la ficha de IsardVDI; el aviso de cambio manual, las copias.
     expect(cell.get('button.link-button').text()).toBe('Conectar')
     expect(cell.get('button.warning-link').text()).toBe('Cambio manual sin revisar')
   })
 
-  it('funcionando: el estado y la última señal, nada más', async () => {
+  it('funcionando: el estado, nada más', async () => {
     vi.mocked(api.listGateways).mockResolvedValue([{ ...gateway, vpn_configured: true }])
     const wrapper = render()
     await flushPromises()
     const cell = wrapper.findAll('tbody td')[2]
-    expect(cell.text()).toBe('FuncionandoÚltima señal: 1/1/30, 10:45')
+    expect(cell.text()).toBe('Funcionando')
+  })
+
+  it('sin conexión: la hora de la última señal, y no desde cuándo está encendido', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([{ ...gateway, connection: 'OFFLINE' }])
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.findAll('tbody td')[2].text()).toBe('Sin conexiónÚltima señal: 1/1/30, 10:45')
+    expect(wrapper.get('tbody tr').text()).not.toContain('encendido')
   })
 
   it('las acciones van en un menú, salvo editar', async () => {

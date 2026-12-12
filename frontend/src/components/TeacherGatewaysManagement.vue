@@ -21,7 +21,8 @@
           <tr v-for="gw in gateways" :key="gw.id">
             <td>
               <GatewayStatusBadge :status="gw" />
-              <div v-if="gw.last_seen_at" class="text-xs mt-1" style="color: var(--muted)">
+              <!-- Solo sin conexión: mientras llegan avisos, el estado ya lo dice. -->
+              <div v-if="gw.connection === 'OFFLINE' && gw.last_seen_at" class="text-xs mt-1" style="color: var(--muted)">
                 {{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}
               </div>
             </td>

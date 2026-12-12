@@ -50,6 +50,16 @@ describe('TeacherGatewaysManagement', () => {
     document.body.innerHTML = ''
   })
 
+  it('la última señal solo se muestra sin conexión', async () => {
+    const seen = { last_seen_at: '2030-01-01T09:45:00Z' }
+    vi.mocked(api.listCenterGateways).mockResolvedValue(GATEWAYS.map((g) => ({ ...g, ...seen })))
+    const wrapper = render()
+    await flushPromises()
+    const [online, offline] = wrapper.findAll('tbody tr').map((r) => r.text())
+    expect(online).not.toContain('Última señal')
+    expect(offline).toContain('Última señal: 1/1/30, 10:45')
+  })
+
   it('indica en un solo estado si funciona, y si cada gateway está asignado', async () => {
     const wrapper = render()
     await flushPromises()

@@ -44,11 +44,11 @@
                   {{ gw.enrollment_expires_at ? t('gateways.code_pending_until', { date: fmt(gw.enrollment_expires_at) }) : t('gateways.code_expired') }}
                 </template>
                 <template v-else>
-                  <template v-if="health(gw) === 'NO_VPN'">
-                    <button type="button" class="link-button" @click="isardFor = gw">{{ t('gateways.connect_isard') }}</button>
-                    ·
-                  </template>
-                  <template v-if="gw.last_seen_at">{{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}</template>
+                  <button v-if="health(gw) === 'NO_VPN'" type="button" class="link-button" @click="isardFor = gw">
+                    {{ t('gateways.connect_isard') }}
+                  </button>
+                  <!-- Solo sin conexión: mientras llegan avisos, el estado ya lo dice. -->
+                  <template v-else-if="gw.connection === 'OFFLINE' && gw.last_seen_at">{{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}</template>
                 </template>
               </div>
               <!-- Lo que pide revisión, aparte del estado. -->
@@ -70,8 +70,8 @@
                 {{ gw.model }} · RouterOS {{ gw.routeros_version }}
                 <div class="text-xs" style="color: var(--muted)">
                   {{ t('gateways.serial') }} {{ gw.serial }}
-                  <template v-if="gw.uptime_seconds !== null">
-                    · {{ uptimeText(gw.uptime_seconds) }}
+                  <template v-if="upSince(gw)">
+                    · {{ t('gateways.up_since', { date: fmt(upSince(gw)!) }) }}
                   </template>
                 </div>
               </template>
@@ -307,13 +307,11 @@ function fmt(iso: string): string {
   return formatMadridDateTime(iso, locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
 
-function uptimeText(seconds: number): string {
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return days > 0
-    ? t('gateways.uptime', { days, hours })
-    : t('gateways.uptime_short', { hours, minutes })
+// Hora de arranque, que no cambia mientras sigue encendido: así no hay que
+// actualizarla con cada heartbeat (que no genera eventos). Sin conexión no se sabe.
+function upSince(gw: Gateway): string | null {
+  if (gw.connection === 'OFFLINE' || !gw.last_seen_at || gw.uptime_seconds === null) return null
+  return new Date(Date.parse(gw.last_seen_at) - gw.uptime_seconds * 1000).toISOString()
 }
 
 async function loadCenters() {
