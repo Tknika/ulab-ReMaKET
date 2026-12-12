@@ -152,6 +152,7 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 - **Es un estado, no un evento:** cada reconexión (cada 10 minutos, al empezar o terminar de suplantar, al volver a una pestaña oculta) trae el mismo `hello` y el aviso no se repite ni se apila. Si se cierra, no vuelve hasta otra versión. Si el servidor vuelve a la del bundle (una vuelta atrás), desaparece. En una pestaña oculta simplemente está ahí al volver; nunca roba el foco ni recarga sola (se perdería lo que se esté escribiendo).
 - **Sin bucles:** al recargar se anota la versión en `sessionStorage`. Si tras recargar el bundle sigue siendo otro (una caché intermedia, o una imagen construida sin la otra), no vuelve a avisar por esa versión. `index.html` se sirve con `Cache-Control: no-store`, así que normalmente la recarga trae el bundle nuevo.
 - Solo lo ve quien tiene sesión: `GET /api/events` exige autenticación.
+- **Pantallas que ya no existen.** Las rutas se cargan bajo demanda, en ficheros con un hash en el nombre. Una pestaña con el bundle anterior que navega a una pantalla que aún no había abierto pide un fichero que el despliegue ha borrado (404) y la navegación falla. El `onError` del router lo reconoce (`isChunkLoadError`) y carga de cero la pantalla a la que se iba, ya con el bundle nuevo: no se pierde nada, porque ya se estaba saliendo de la actual. Como mucho una vez por bundle (`sessionStorage`) y nunca sin red, para no entrar en bucle si el fichero falta de verdad.
 
 **Conectar una pantalla.**
 

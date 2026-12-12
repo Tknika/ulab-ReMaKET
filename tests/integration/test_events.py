@@ -113,6 +113,18 @@ def test_the_web_and_the_api_are_the_same_version(world: World) -> None:
     assert bundle.group(1) not in ("", "%VITE_APP_VERSION%")
 
 
+def test_a_screen_of_an_old_bundle_is_not_found() -> None:
+    """Tras un despliegue, el código de una pantalla del bundle anterior da 404.
+
+    No debe llegar ``index.html`` en su lugar (la ruta comodín de la SPA): el
+    import fallaría con otro error, que la web no reconocería para cargar de
+    cero la pantalla de destino.
+    """
+    response = httpx.get(f"{BASE_URL}/assets/ProfilePage-noexiste.js", timeout=10)
+    assert response.status_code == 404
+    assert "<div id=\"app\"" not in response.text
+
+
 def test_stream_needs_a_session(anonymous: Api) -> None:
     assert anonymous.get("/events").status_code == 401
 
