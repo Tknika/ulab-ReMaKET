@@ -100,7 +100,7 @@
               <template #slot-action="{ slotItem }">
                 <div class="stack" style="gap: 0.35rem; align-items: flex-end">
                   <ReservationButton
-                    v-if="isAuthenticated && (isStudent || isTeacher)"
+                    v-if="canReserve"
                     :slot="slotItem"
                     :mockup-name="pickMockupTr()?.name ?? ''"
                     :already-reserved="reservedSlotIds.has(slotItem.id)"
@@ -134,10 +134,11 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getPublicMockup, getTeachingResources } from '@/api/mockups'
+import { getMyReservations } from '@/api/reservations'
 import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
-import type { PublicMockupDetail, PublicAvailabilitySlot, TeacherResource, Language } from '@/types'
+import type { PublicMockupDetail, PublicAvailabilitySlot, ReservationListItem, TeacherResource, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import MockupAvailabilityCalendar from '@/components/MockupAvailabilityCalendar.vue'
 import ReservationButton from '@/components/ReservationButton.vue'
@@ -159,8 +160,19 @@ const { data, isPending: loading } = useQuery({
 const mockup = computed<PublicMockupDetail | null>(() => data.value ?? null)
 const error = ref<string | null>(null)
 const reservedOk = ref(false)
-const reservedSlotIds = ref<Set<string>>(new Set())
 const teachingResources = ref<TeacherResource[]>([])
+
+// «Ya reservado» sale de las reservas del usuario (las de Mis reservas), no de
+// lo hecho en esta visita: sigue ahí al volver y desaparece si se anula.
+const canReserve = computed(() => isAuthenticated.value && (isStudent.value || isTeacher.value))
+const { data: myReservations } = useQuery({
+  queryKey: queryKeys.myReservations,
+  queryFn: getMyReservations,
+  enabled: canReserve,
+})
+const reservedSlotIds = computed(
+  () => new Set((myReservations.value ?? []).filter((r) => r.status !== 'CANCELLED').map((r) => r.slot.id)),
+)
 
 /**
  * Huecos que el usuario puede ver en el calendario.
@@ -202,8 +214,9 @@ onMounted(async () => {
   }
 })
 
-async function onReserved(slotId: string) {
-  reservedSlotIds.value = new Set([...reservedSlotIds.value, slotId])
+async function onReserved(reservation: ReservationListItem) {
+  // Al momento, sin esperar a que vuelva la lista.
+  queryClient.setQueryData<ReservationListItem[]>(queryKeys.myReservations, (old) => [...(old ?? []), reservation])
   reservedOk.value = true
   error.value = null
   setTimeout(() => { reservedOk.value = false }, 4000)
