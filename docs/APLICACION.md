@@ -332,7 +332,6 @@ Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME
 
 ## Observaciones operativas
 
-1. El flujo de envío de correos no está activado todavía en la aplicación.
-2. La configuración SMTP se mantiene para una futura integración corporativa.
-3. `seed.py` es solo para entornos locales o de demostración.
-4. Los recursos subidos se sirven desde el mismo origen para evitar problemas de host, puerto o esquema.
+1. El correo sale por el relay SMTP de `.env` (Mailpit en desarrollo y staging) desde `backend/app/services/notifications.py`, sin romper el flujo si el envío falla: el fallo queda en el log. Configuración y plazo de envío en «SMTP corporativo» de `docs/DESPLIEGUE.md`.
+2. `seed.py` es solo para entornos locales o de demostración.
+3. Los recursos subidos se sirven desde el mismo origen para evitar problemas de host, puerto o esquema.
