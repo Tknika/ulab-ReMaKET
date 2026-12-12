@@ -71,6 +71,11 @@ services:
   fake-isard:
     image: python:3.12.16-slim
     restart: unless-stopped
+    # Sin init, Python sería el PID 1: Linux no le aplica la acción por defecto
+    # de SIGTERM y el script no la atiende, así que `stop` esperaba los 10 s de
+    # gracia y lo mataba (exit 137). Con init, Docker pone tini como PID 1, que
+    # reenvía la señal y Python termina enseguida.
+    init: true
     command: python /fake_isard.py
     environment:
       FAKE_ISARD_PUBLIC_URL: http://127.0.0.1:${FAKE_ISARD_PORT:-8099}
