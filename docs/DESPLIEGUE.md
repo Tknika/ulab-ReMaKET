@@ -64,6 +64,8 @@ Las imágenes de la API y de la web se construyen con la misma versión, el comm
 
 No ejecutar `seed.py` en producción: los usuarios demo tienen contraseñas conocidas.
 
+Las contraseñas demo (`DEFAULT_*_PASSWORD` en `.env`) deben cumplir la misma política que la API (al menos 8 caracteres con mayúscula, minúscula, número y símbolo): si alguna no la cumple, `seed.py` se detiene sin crear nada y dice cuál es. En staging el playbook las genera con el formato `Rk1-` + 24 caracteres hexadecimales, que siempre la cumple.
+
 ## Máquinas virtuales (IsardVDI)
 
 Cada reserva de una maqueta con plantilla recibe su propia máquina virtual en IsardVDI, creada a partir de esa plantilla y eliminada al terminar. Lo gestiona el servicio `isard-worker`, el único con credenciales de IsardVDI.

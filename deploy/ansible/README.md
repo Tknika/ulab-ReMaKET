@@ -37,7 +37,7 @@ Requisitos:
 |---|---|
 | `remaket_domain` | Dominio público. Da `WEB_URL` y el certificado. |
 | `remaket_version` | Tag, rama o commit que se despliega. En producción, un tag de release. |
-| `remaket_environment` | `production` o `staging`. Staging añade [`compose.staging.yml`](../../compose.staging.yml) (Mailpit en `https://<dominio>/mail/`) y carga los datos demo con contraseñas aleatorias. |
+| `remaket_environment` | `production` o `staging`. Staging añade [`compose.staging.yml`](../../compose.staging.yml) (Mailpit en `https://<dominio>/mail/`) y carga los datos demo con contraseñas aleatorias (ver más abajo). |
 | `remaket_env` | Valores de `.env` (ver `.env.example`): SMTP, `ISARD_LOGIN_URL`, `ISARD_MAX_CONCURRENT_VMS`… |
 | `remaket_isard_env` | Valores de `isard.env` (ver `isard.env.example`): conexión del worker con IsardVDI. |
 | `remaket_repo_url` | Por defecto, el repositorio de GitHub por HTTPS. |
@@ -45,7 +45,7 @@ Requisitos:
 
 El resto de variables, con sus valores por defecto, están en `roles/*/defaults/main.yml`.
 
-Los secretos que genera el servidor (JWT, Garage, `GATEWAY_SECRETS_KEY`, par de claves de las contraseñas de IsardVDI, Mailpit y usuarios demo en staging) se crean una sola vez, se quedan en `/opt/remaket/.env` e `isard.env` y nunca salen de ahí. Cuando una versión nueva añade claves a `.env.example` (variables o secretos nuevos), el playbook las añade al `.env` del servidor con `scripts/init-env.sh --update`, generando los secretos; nunca cambia un valor que ya exista. Los que vienen de fuera (contraseña SMTP, cuenta del worker en IsardVDI) se guardan cifrados con `ansible-vault`:
+Los secretos que genera el servidor (JWT, Garage, `GATEWAY_SECRETS_KEY`, par de claves de las contraseñas de IsardVDI, Mailpit y usuarios demo en staging) se crean una sola vez, se quedan en `/opt/remaket/.env` e `isard.env` y nunca salen de ahí. Cuando una versión nueva añade claves a `.env.example` (variables o secretos nuevos), el playbook las añade al `.env` del servidor con `scripts/init-env.sh --update`, generando los secretos; nunca cambia un valor que ya exista. Las contraseñas de los usuarios demo de staging (`DEFAULT_*_PASSWORD`) son `Rk1-` seguido de 24 caracteres hexadecimales aleatorios: el prefijo fijo garantiza la mayúscula, la minúscula, el número y el símbolo que exige la política de contraseñas de la API, de modo que se pueden volver a fijar desde ReMaKET. El playbook solo sustituye las que siguen siendo `ChangeMe123!`; si un servidor ya tenía otras (las de versiones anteriores eran solo hexadecimales y no cumplían la política), se conservan: los usuarios demo siguen entrando con ellas, pero si se cambian desde ReMaKET no se puede volver a ellas. La de Mailpit (`MAILPIT_UI_AUTH`) sigue siendo hexadecimal: no pasa por la API. Los que vienen de fuera (contraseña SMTP, cuenta del worker en IsardVDI) se guardan cifrados con `ansible-vault`:
 
 ```bash
 ansible-vault create host_vars/remaket.example.org/vault.yml   # vault_smtp_pass: …

@@ -34,7 +34,12 @@
   diff: false
 
 # En staging: contraseña del buzón y de los usuarios demo, aleatorias y
-# generadas en el servidor (nunca las conocidas de .env.example).
+# generadas en el servidor (nunca las conocidas de .env.example). Las de los
+# usuarios demo deben cumplir la política de contraseñas de la API (mayúscula,
+# minúscula, número y símbolo; `validate_password`) para poder volver a fijarlas
+# desde ReMaKET: el prefijo fijo `Rk1-` garantiza las cuatro clases y los 24
+# caracteres hexadecimales aportan el azar. Ninguno de esos caracteres necesita
+# comillas en .env, en el shell, en sed (delimitador `|`) ni en YAML.
 - name: Generar las contraseñas de staging
   ansible.builtin.shell:
     cmd: |
@@ -46,7 +51,7 @@
       fi
       for who in ADMIN TEACHER STUDENT; do
         if grep -qx "DEFAULT_${who}_PASSWORD=ChangeMe123!" .env; then
-          sed -i "s|^DEFAULT_${who}_PASSWORD=.*|DEFAULT_${who}_PASSWORD=$(openssl rand -hex 12)|" .env
+          sed -i "s|^DEFAULT_${who}_PASSWORD=.*|DEFAULT_${who}_PASSWORD=Rk1-$(openssl rand -hex 12)|" .env
           changed=yes
         fi
       done

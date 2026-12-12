@@ -17,6 +17,7 @@ from passlib.context import CryptContext
 
 from app.config import settings
 from app.database import SessionLocal
+from app.schemas.base import validate_password
 from app.models import (
     AvailabilitySlot,
     Language,
@@ -38,7 +39,29 @@ DEMO_CENTER_CODE = "010137"
 DEMO_CENTER_NAME = "CIFP CIUDAD JARDIN LHII"
 
 
+def check_demo_passwords() -> None:
+    """Falla si alguna contraseña demo no cumple la política de la API.
+
+    El seed guarda el hash directamente, así que una contraseña que no cumpla
+    `StrongPassword` entraría igual, pero luego no se podría volver a fijar
+    desde ReMaKET (cambio, alta o restablecimiento responderían 422).
+    """
+    invalid = []
+    for who in ("admin", "teacher", "student"):
+        try:
+            validate_password(getattr(settings, f"default_{who}_password"))
+        except ValueError:
+            invalid.append(f"DEFAULT_{who.upper()}_PASSWORD")
+    if invalid:
+        sys.exit(
+            "❌ Contraseñas demo que no cumplen la política de la API "
+            "(al menos 8 caracteres con mayúscula, minúscula, número y símbolo): "
+            + ", ".join(invalid)
+        )
+
+
 def seed() -> None:
+    check_demo_passwords()
     db = SessionLocal()
     try:
         # ─── Centro base para los datos demo ───────────────────────────────
