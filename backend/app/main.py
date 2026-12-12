@@ -76,4 +76,4 @@ app.include_router(events_router,           prefix="/events",           tags=["e
 
 @app.get("/health", tags=["health"])
 def health() -> dict:
-    return {"status": "ok"}
+    return {"status": "ok", "version": settings.remaket_version}

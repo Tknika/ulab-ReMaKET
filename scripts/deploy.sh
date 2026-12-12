@@ -13,6 +13,7 @@
 # Variables opcionales:
 #   WEB_URL           URL pública para las comprobaciones (por defecto http://localhost:3003)
 #   GARAGE_CAPACITY   capacidad del nodo de Garage en el primer despliegue (por defecto 10G)
+#   REMAKET_VERSION   versión que se construye (por defecto, el commit: ver docs/DESPLIEGUE.md)
 #
 set -euo pipefail
 
@@ -60,9 +61,13 @@ preflight() {
   fi
 }
 
-# Construye las imágenes de la aplicación.
+# Construye las imágenes de la aplicación. La versión (el commit) va a la API y
+# al bundle de la web: si no coinciden, la web avisa de que hay una nueva.
 build() {
   title "2/4 · Construyendo imágenes"
+  # safe.directory: con sudo, git se niega a leer un repositorio de otro usuario.
+  export REMAKET_VERSION="${REMAKET_VERSION:-$(git -c safe.directory="$REPO_ROOT" describe --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo dev)}"
+  info "Versión: ${REMAKET_VERSION}"
   info "Esto puede tardar varios minutos (npm ci + vite build + pip install)."
   "${COMPOSE[@]}" build --pull
   ok "Imágenes construidas."
@@ -92,9 +97,9 @@ verify() {
 
   local health bundle
   health="$(curl -fsS -m 10 "${WEB_URL}/api/health" 2>/dev/null || true)"
-  [ "$health" = '{"status":"ok"}' ] \
-    || fail "La API no responde correctamente en ${WEB_URL}/api/health (respuesta: '${health}')."
-  ok "API responde en ${WEB_URL}/api/health"
+  [ "$health" = "{\"status\":\"ok\",\"version\":\"${REMAKET_VERSION}\"}" ] \
+    || fail "La API no responde con la versión ${REMAKET_VERSION} en ${WEB_URL}/api/health (respuesta: '${health}')."
+  ok "API responde en ${WEB_URL}/api/health (versión ${REMAKET_VERSION})"
 
   bundle="$(curl -fsS -m 10 "${WEB_URL}/" 2>/dev/null | grep -oE 'assets/index-[^"]+\.js' | head -1 || true)"
   [ -n "$bundle" ] || fail "No se pudo leer el bundle del frontend en ${WEB_URL}/."

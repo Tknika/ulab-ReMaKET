@@ -284,7 +284,7 @@ def _stack_is_up() -> None:
         pytest.exit(
             f"El stack no responde ({exc}). Levántalo con `make up`.", returncode=2
         )
-    if health.json() != {"status": "ok"}:
+    if health.json().get("status") != "ok":
         pytest.exit(f"/api/health respondió {health.text}", returncode=2)
 
 

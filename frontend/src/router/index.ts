@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { getAuthToken } from '@/utils/auth'
 import { useAuth } from '@/composables/useAuth'
+import { isChunkLoadError, useNewVersion } from '@/composables/useNewVersion'
 import { resolveNavigation } from '@/router/guards'
 import type { Role } from '@/types'
 
@@ -128,6 +129,13 @@ router.beforeEach(async (to) => {
     { meta: to.meta, params: to.params },
     { hasToken: getAuthToken() !== null, role },
   )
+})
+
+// Tras un despliegue, una pestaña con el bundle anterior no encuentra el código
+// de las pantallas que aún no había abierto: carga de cero la de destino (ver
+// useNewVersion).
+router.onError((error, to) => {
+  if (isChunkLoadError(error)) useNewVersion().chunkLoadFailed(to.fullPath)
 })
 
 export default router

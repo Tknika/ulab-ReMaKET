@@ -73,13 +73,13 @@ ansible-playbook site.yml --tags remaket
 
 Si la versión pedida es distinta de la desplegada, la actualización sigue estos pasos:
 
-1. **Código y build**: se pasa el código a la versión nueva, se completan `.env` e `isard.env` con lo que pida (claves y secretos nuevos) y se construyen las imágenes con la anterior aún en marcha.
+1. **Código y build**: se pasa el código a la versión nueva, se completan `.env` e `isard.env` con lo que pida (claves y secretos nuevos) y se construyen las imágenes con la anterior aún en marcha. La API y la web llevan la misma versión, el commit (`REMAKET_VERSION`, ver «Versión desplegada» en `docs/DESPLIEGUE.md`).
 2. **Corte**: se para todo menos PostgreSQL (API, web, workers…), para que nadie escriba en la base de datos. A partir de aquí la web no responde, y los workers dejan de crear y cortar máquinas o de vigilar los gateways hasta que vuelven, momento en que se ponen al día.
 3. **Copia**: `pg_dump` de la base de datos en `/opt/remaket-backups/` (se guardan las 10 últimas, `remaket_backup_keep`).
 4. **Migraciones y arranque**: `docker compose up --wait`. El servicio `migrate` aplica las migraciones de Alembic antes de que arranque la API nueva.
-5. **Comprobación**: `/api/health` debe responder `ok`.
+5. **Comprobación**: `/api/health` debe responder `ok` con la versión nueva. Quien tenga la web abierta ve entonces el aviso «Hay una nueva versión de ReMaKET» con un botón para recargar.
 
-Si cualquier paso falla, el playbook **vuelve solo a la versión anterior**: restaura el código, reconstruye sus imágenes, recrea la base de datos desde la copia (si llegó a hacerse) y arranca. Termina con error, indicando qué falló y los últimos logs.
+Si cualquier paso falla, el playbook **vuelve solo a la versión anterior**: restaura el código, reconstruye sus imágenes (con su versión: en las pestañas que ya hubieran visto el aviso, desaparece), recrea la base de datos desde la copia (si llegó a hacerse) y arranca. Termina con error, indicando qué falló y los últimos logs.
 
 Antes de empezar, el playbook se detiene si alguien ha cambiado a mano el código del servidor: esos cambios se perderían.
 

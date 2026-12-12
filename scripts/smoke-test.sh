@@ -47,8 +47,8 @@ pass "web: nginx sirve el frontend"
 
 # 2. API a través del proxy
 health="$(curl -fsS -m 10 "$BASE_URL/api/health" || true)"
-[ "$health" = '{"status":"ok"}' ] || fail "api: /api/health respondió '$health'"
-pass "api: /api/health responde a través de nginx"
+[[ "$health" == '{"status":"ok",'* ]] || fail "api: /api/health respondió '$health'"
+pass "api: /api/health responde a través de nginx ($health)"
 
 # 3. Base de datos: migraciones + seed
 admin_token="$(login admin@remaket.local || true)"

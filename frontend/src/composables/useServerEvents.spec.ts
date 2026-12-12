@@ -247,9 +247,10 @@ describe('useServerEvents', () => {
     const queries = createQueryClient()
     queries.setQueryData(queryKeys.myReservations, [])
     const router = fakeRouter()
+    const notice = { serverVersion: vi.fn() }
     const scope = effectScope()
-    scope.run(() => useServerEvents(queries, router))
-    return { f, queries, scope, router }
+    scope.run(() => useServerEvents(queries, router, notice))
+    return { f, queries, scope, router, notice }
   }
 
   afterEach(() => vi.unstubAllGlobals())
@@ -263,6 +264,22 @@ describe('useServerEvents', () => {
     expect(queries.getQueryState(queryKeys.myReservations)?.isInvalidated).toBe(true)
     scope.stop()
     expect(f.last().aborted).toBe(true)
+  })
+
+  it('pasa la versión de cada hello al aviso de nueva versión', async () => {
+    const { f, scope, notice } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    f.last().send(HELLO)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notice.serverVersion).toHaveBeenLastCalledWith('1.0.0')
+    // Tras un despliegue, la conexión nueva saluda con otra versión.
+    f.last().close()
+    await vi.advanceTimersByTimeAsync(RETRY_MAX_MS)
+    f.last().send('data: {"type": "hello", "version": "2.0.0"}\n\n')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notice.serverVersion).toHaveBeenLastCalledWith('2.0.0')
+    expect(notice.serverVersion).toHaveBeenCalledTimes(2)
+    scope.stop()
   })
 
   it('al cambiar el token (p. ej. al suplantar) reinicia el stream y vacía la caché', async () => {

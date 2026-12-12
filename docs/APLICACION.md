@@ -117,7 +117,7 @@ Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: un
 **`GET /api/events`** (`backend/app/routers/events.py` y `backend/app/event_hub.py`):
 
 - Se autentica con la cabecera `Authorization` (el navegador lo lee con `fetch`, no con `EventSource`, que no admite cabeceras): el token no va en la URL ni en los logs.
-- Responde `text/event-stream`. Primero `hello` con la versión de la API; después, los eventos de su audiencia, cada uno como `data: {…}`, y un comentario `: ping` cada 20 s para que los proxies no corten la conexión.
+- Responde `text/event-stream`. Primero `hello` con la versión desplegada (ver «Aviso de nueva versión» más abajo); después, los eventos de su audiencia, cada uno como `data: {…}`, y un comentario `: ping` cada 20 s para que los proxies no corten la conexión.
 - `resync` significa «se han podido perder eventos, vuelve a pedirlo todo»: lo recibe un cliente que va lento (su cola de 100 eventos se llena) o todos cuando la API pierde la conexión con PostgreSQL y se reconecta.
 - Vive unos 10 minutos (entre 9 y 10, para que no se reconecten todos a la vez), y nunca más allá de la caducidad del token. El cliente se reconecta y se vuelve a autenticar, de modo que una baja, un cambio de rol o de centro, o el fin de una suplantación se aplican solos.
 - Autentica, cierra la sesión de la base de datos y después empieza a enviar: una conexión abierta no ocupa el *pool*.
@@ -144,6 +144,15 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
   - Al reconectar se han podido perder eventos: el `hello` de la conexión nueva se trata como un `resync`.
   - Con un `401`, lo mismo que el resto de la web: vuelve a la sesión propia si se suplantaba, o al login.
   - Una pestaña oculta cierra el stream a los 5 minutos y, al volver a verse, reconecta (y hace `resync`).
+
+**Aviso de nueva versión.** Tras un despliegue, quien tenga la web abierta sigue con el JavaScript anterior contra la API nueva hasta que recarga. Al desplegar, la API se reinicia y los streams se reconectan solos; el `hello` de la conexión nueva trae la versión desplegada y, si no es la del bundle, la web muestra en una esquina «Hay una nueva versión de ReMaKET» con un botón para recargar (`src/components/NewVersionNotice.vue`, `src/composables/useNewVersion.ts`).
+
+- **La versión es el commit** (12 caracteres) con el que se construyeron las imágenes: el build arg `REMAKET_VERSION` de `docker-compose.yml` va a la imagen del backend (`settings.remaket_version`) y al bundle (`VITE_APP_VERSION`, también en `<meta name="remaket-version">` de `index.html`). Es el commit y no el tag para que el mismo código dé siempre la misma versión. La fijan `make up`, `scripts/deploy.sh` y el playbook (ver «Versión desplegada» en `docs/DESPLIEGUE.md`); `/api/health` la muestra.
+- **En desarrollo**, `make up` usa el commit con `-dirty` si hay cambios sin commitear, igual en la API y en la web: no avisa sin motivo. Con `npm run dev` el bundle es `dev` y nunca avisa (Vite ya recarga solo). Para probar el aviso: con la web abierta, `make up REMAKET_VERSION=otra` reconstruye las dos imágenes; o solo la API (`docker compose … up -d --build --no-deps api` con `REMAKET_VERSION=otra`), y el aviso sale al reconectar.
+- **Es un estado, no un evento:** cada reconexión (cada 10 minutos, al empezar o terminar de suplantar, al volver a una pestaña oculta) trae el mismo `hello` y el aviso no se repite ni se apila. Si se cierra, no vuelve hasta otra versión. Si el servidor vuelve a la del bundle (una vuelta atrás), desaparece. En una pestaña oculta simplemente está ahí al volver; nunca roba el foco ni recarga sola (se perdería lo que se esté escribiendo).
+- **Sin bucles:** al recargar se anota la versión en `sessionStorage`. Si tras recargar el bundle sigue siendo otro (una caché intermedia, o una imagen construida sin la otra), no vuelve a avisar por esa versión. `index.html` se sirve con `Cache-Control: no-store`, así que normalmente la recarga trae el bundle nuevo.
+- Solo lo ve quien tiene sesión: `GET /api/events` exige autenticación.
+- **Pantallas que ya no existen.** Las rutas se cargan bajo demanda, en ficheros con un hash en el nombre. Una pestaña con el bundle anterior que navega a una pantalla que aún no había abierto pide un fichero que el despliegue ha borrado (404) y la navegación falla. El `onError` del router lo reconoce (`isChunkLoadError`) y carga de cero la pantalla a la que se iba, ya con el bundle nuevo: no se pierde nada, porque ya se estaba saliendo de la actual. Como mucho una vez por bundle (`sessionStorage`) y nunca sin red, para no entrar en bucle si el fichero falta de verdad.
 
 **Conectar una pantalla.**
 

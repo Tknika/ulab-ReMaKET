@@ -10,6 +10,10 @@ ARG VITE_API_URL=http://localhost:4004
 ENV VITE_API_URL=$VITE_API_URL
 ARG VITE_MAX_UPLOAD_SIZE_MB=50
 ENV VITE_MAX_UPLOAD_SIZE_MB=$VITE_MAX_UPLOAD_SIZE_MB
+# Versión desplegada (el commit), la misma que la imagen de la API: si no
+# coinciden, la web avisa de que hay una versión nueva (ver docs/APLICACION.md).
+ARG REMAKET_VERSION=dev
+ENV VITE_APP_VERSION=$REMAKET_VERSION
 RUN npm run build
 
 # ── Serve stage ───────────────────────────────────────────────

@@ -57,6 +57,14 @@
   ansible.builtin.set_fact:
     remaket_update: "{{ remaket_installed.stat.exists and remaket_current.stdout != remaket_target.stdout }}"
 
+# Versión con la que se construyen las imágenes: el commit (12 caracteres). Va a
+# la API y al bundle de la web, que avisa a quien tenga la web abierta si no
+# coinciden (ver «Aviso de nueva versión» en docs/APLICACION.md).
+- name: Fijar la versión que se construye
+  ansible.builtin.set_fact:
+    remaket_build_env:
+      REMAKET_VERSION: "{{ remaket_target.stdout[:12] }}"
+
 # ── Configuración ──────────────────────────────────────────────────────────────
 
 - name: Configurar .env e isard.env
@@ -78,6 +86,7 @@
       ansible.builtin.command:
         argv: [docker, compose, build, --pull]
         chdir: "{{ remaket_dir }}"
+      environment: "{{ remaket_build_env }}"
       when: not remaket_installed.stat.exists
       changed_when: true
 
@@ -85,6 +94,7 @@
       ansible.builtin.command:
         argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
         chdir: "{{ remaket_dir }}"
+      environment: "{{ remaket_build_env }}"
       register: remaket_up
       changed_when: "'Created' in remaket_up.stderr or 'Recreated' in remaket_up.stderr"
 
