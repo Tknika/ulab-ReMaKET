@@ -23,4 +23,7 @@ COPY nginx.conf /etc/nginx/templates/default.conf.template
 ENV MAX_UPLOAD_SIZE_MB=50
 
 EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+# worker_shutdown_timeout: al parar, nginx espera a que acaben las peticiones en
+# curso, pero los streams de /api/events no acaban: pasados 3 s los corta (los
+# navegadores se reconectan) en vez de esperar a que Docker lo mate a los 10 s.
+CMD ["nginx", "-g", "daemon off; worker_shutdown_timeout 3s;"]

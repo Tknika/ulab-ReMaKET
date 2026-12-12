@@ -202,7 +202,7 @@ server {
 }
 ```
 
-El bloque `location = /api/events` es para las actualizaciones en tiempo real (*Server-Sent Events*, ver `docs/APLICACION.md`): sin él, Nginx acumula los eventos en su búfer y la web no los recibe hasta mucho después. El contenedor `web` ya lo hace con su propio Nginx, pero Nginx no reenvía la cabecera `X-Accel-Buffering` que pone la API, así que el proxy del host también lo necesita. Para comprobarlo, con un token de sesión: `curl -N https://remaket.example.com/api/events -H "Authorization: Bearer $TOKEN"` debe mostrar `data: {"type": "hello", …}` al momento y `: ping` cada 20 s.
+El bloque `location = /api/events` es para las actualizaciones en tiempo real (*Server-Sent Events*, ver `docs/APLICACION.md`): sin él, Nginx acumula los eventos en su búfer y la web no los recibe hasta mucho después. El contenedor `web` ya lo hace con su propio Nginx, pero Nginx no reenvía la cabecera `X-Accel-Buffering` que pone la API, así que el proxy del host también lo necesita. Para comprobarlo, con un token de sesión: `curl -N https://remaket.example.com/api/events -H "Authorization: Bearer $TOKEN"` debe mostrar `data: {"type": "hello", …}` al momento y `: ping` cada 20 s. Al recargar Nginx, los procesos antiguos cortan los streams que sigan abiertos a los 10 s (`worker_shutdown_timeout`, en el `nginx.conf` del playbook) y los navegadores se reconectan.
 
 HTTP/2 solo se usa con TLS. Para comprobarlo: `curl --http2 -sI https://remaket.example.com/ | head -1` debe empezar por `HTTP/2`. Entre el Nginx del host y el contenedor `web` todo va en HTTP/1.1 (`proxy_http_version 1.1`), y no hace falta más.
 
