@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth.guards import AuthContext, get_auth_context, require_role
@@ -13,6 +13,7 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import authenticate_user, build_auth_response, request_password_reset
 from app.services import impersonation_service, linked_accounts, user_service
+from app.services.notifications import notify_password_reset
 
 router = APIRouter()
 
@@ -28,9 +29,16 @@ def login(dto: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
 
 
 @router.post("/forgot-password", status_code=204)
-def forgot_password(dto: ForgotPasswordRequest, db: Session = Depends(get_db)) -> None:
-    request_password_reset(db, dto.email)
-    # Siempre 204 para no revelar si el email existe
+def forgot_password(
+    dto: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> None:
+    # Siempre 204, y el correo se envía después de responder: ni un fallo del
+    # envío ni lo que tarda revelan si el email está registrado.
+    mail = request_password_reset(db, dto.email)
+    if mail is not None:
+        background_tasks.add_task(notify_password_reset, mail.to, mail.reset_url, mail.locale)
 
 
 @router.post("/reset-password", status_code=204)
