@@ -113,8 +113,8 @@ reserva.
 
 ## 6. Estado y avisos
 
-**En la página *Gateways***, cada gateway del centro muestra un solo estado,
-con la última señal debajo:
+**En la página *Gateways***, cada gateway del centro muestra un solo estado
+y, si no tiene conexión, la hora de su última señal debajo:
 
 | Estado | Qué significa |
 |---|---|

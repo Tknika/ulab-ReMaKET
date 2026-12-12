@@ -19,6 +19,16 @@ const user = ref<AuthUser | null>(null)
 const loading = ref(false)
 /** Caducidad de la suplantación de esta pestaña, o null si no se suplanta. */
 const impersonationExpiresAt = ref<string | null>(getImpersonation()?.expires_at ?? null)
+/**
+ * Token con el que esta pestaña llama a la API (el de la suplantación, si la
+ * hay). Cambia al iniciar o cerrar sesión y al empezar o terminar de suplantar:
+ * con él se reinician el stream de eventos y la caché de datos.
+ */
+const token = ref<string | null>(getAuthToken())
+
+function syncToken(): void {
+  token.value = getAuthToken()
+}
 
 export function useAuth() {
   const isAuthenticated = computed(() => user.value !== null)
@@ -34,6 +44,7 @@ export function useAuth() {
       user.value = await getMe()
     } catch {
       removeAuthToken()
+      syncToken()
       impersonationExpiresAt.value = null
       user.value = null
     } finally {
@@ -46,6 +57,7 @@ export function useAuth() {
     clearImpersonation()
     impersonationExpiresAt.value = null
     setAuthToken(response.access_token)
+    syncToken()
     user.value = response.user
   }
 
@@ -55,6 +67,7 @@ export function useAuth() {
     // El token se borra antes de que salga la petición: se le pasa explícito.
     if (impersonation) void apiStopImpersonation(impersonation.token).catch(() => undefined)
     removeAuthToken()
+    syncToken()
     impersonationExpiresAt.value = null
     user.value = null
   }
@@ -63,6 +76,7 @@ export function useAuth() {
   async function startImpersonation(userId: string): Promise<void> {
     const response = await apiImpersonate(userId)
     setImpersonation({ token: response.access_token, expires_at: response.expires_at })
+    syncToken()
     impersonationExpiresAt.value = response.expires_at
     user.value = response.user
   }
@@ -75,6 +89,7 @@ export function useAuth() {
       // Caducada o sin red: igualmente se descarta en esta pestaña.
     }
     clearImpersonation()
+    syncToken()
     impersonationExpiresAt.value = null
     user.value = null
     await fetchMe()
@@ -84,6 +99,7 @@ export function useAuth() {
     user: readonly(user),
     loading: readonly(loading),
     impersonationExpiresAt: readonly(impersonationExpiresAt),
+    token: readonly(token),
     isAuthenticated,
     isAdmin,
     isTeacher,

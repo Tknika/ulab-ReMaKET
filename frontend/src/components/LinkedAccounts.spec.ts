@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import LinkedAccounts from '@/components/LinkedAccounts.vue'
 import type { LinkedAccount } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 const listMyLinkedAccounts = vi.fn()
 const syncLinkedAccount = vi.fn()
@@ -28,8 +30,12 @@ function account(overrides: Partial<LinkedAccount> = {}): LinkedAccount {
   }
 }
 
+// Caché de datos nueva en cada montaje.
+let query = createTestQuery()
+
 async function mountAccounts() {
-  const wrapper = mount(LinkedAccounts, { global: { plugins: [i18n] }, attachTo: document.body })
+  query = createTestQuery()
+  const wrapper = mount(LinkedAccounts, { global: { plugins: [i18n, query.plugin] }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -109,21 +115,17 @@ describe('LinkedAccounts', () => {
     wrapper.unmount()
   })
 
-  it('mientras se sincroniza vuelve a consultar hasta que termina', async () => {
-    vi.useFakeTimers()
+  it('cuando el servidor avisa de que la cuenta ha cambiado, la vuelve a consultar', async () => {
     listMyLinkedAccounts
       .mockResolvedValueOnce([account({ status: 'NEEDS_PASSWORD', syncing: true })])
       .mockResolvedValue([account()])
     const wrapper = await mountAccounts()
     expect(wrapper.text()).toContain('Sincronizando')
 
-    await vi.advanceTimersByTimeAsync(3000)
+    await applyServerEvent(query.client, { type: 'linked_account.changed', provider: 'isard' })
     await flushPromises()
     expect(listMyLinkedAccounts).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('Vinculada')
-
-    await vi.advanceTimersByTimeAsync(10000)
-    expect(listMyLinkedAccounts).toHaveBeenCalledTimes(2) // ya no hay nada pendiente
     wrapper.unmount()
   })
 })

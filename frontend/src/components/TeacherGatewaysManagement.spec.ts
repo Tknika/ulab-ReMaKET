@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import TeacherGatewaysManagement from '@/components/TeacherGatewaysManagement.vue'
 import type { CenterGateway } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 vi.mock('@/api/gateways', () => ({
   listCenterGateways: vi.fn(),
@@ -31,8 +33,12 @@ const GATEWAYS: CenterGateway[] = [
   { ...base, id: 'g2', name: 'hex-02', connection: 'OFFLINE', tunnel: 'UNKNOWN', mockup_id: null, mockup_name: null },
 ]
 
+// Caché de datos nueva en cada montaje.
+let query = createTestQuery()
+
 function render() {
-  return mount(TeacherGatewaysManagement, { global: { plugins: [i18n] }, attachTo: document.body })
+  query = createTestQuery()
+  return mount(TeacherGatewaysManagement, { global: { plugins: [i18n, query.plugin] }, attachTo: document.body })
 }
 
 describe('TeacherGatewaysManagement', () => {
@@ -42,6 +48,16 @@ describe('TeacherGatewaysManagement', () => {
   afterEach(() => {
     vi.clearAllMocks()
     document.body.innerHTML = ''
+  })
+
+  it('la última señal solo se muestra sin conexión', async () => {
+    const seen = { last_seen_at: '2030-01-01T09:45:00Z' }
+    vi.mocked(api.listCenterGateways).mockResolvedValue(GATEWAYS.map((g) => ({ ...g, ...seen })))
+    const wrapper = render()
+    await flushPromises()
+    const [online, offline] = wrapper.findAll('tbody tr').map((r) => r.text())
+    expect(online).not.toContain('Última señal')
+    expect(offline).toContain('Última señal: 1/1/30, 10:45')
   })
 
   it('indica en un solo estado si funciona, y si cada gateway está asignado', async () => {
@@ -75,15 +91,12 @@ describe('TeacherGatewaysManagement', () => {
     expect(wrapper.text()).toContain('Asignación guardada')
   })
 
-  it('no deja un temporizador si se sale durante la primera carga', async () => {
-    let finish!: (v: never[]) => void
-    vi.mocked(api.listCenterGateways).mockReturnValue(new Promise((r) => (finish = r)))
-    const spy = vi.spyOn(globalThis, 'setInterval')
-    const wrapper = render()
-    wrapper.unmount()
-    finish([])
+  it('se actualiza sola cuando el servidor avisa de un cambio en un gateway', async () => {
+    render()
     await flushPromises()
-    expect(spy.mock.calls.filter(([, ms]) => ms === 30_000)).toHaveLength(0)
-    spy.mockRestore()
+    expect(api.listCenterGateways).toHaveBeenCalledTimes(1)
+    await applyServerEvent(query.client, { type: 'gateway.changed', gateway_id: 'g1' })
+    await flushPromises()
+    expect(api.listCenterGateways).toHaveBeenCalledTimes(2)
   })
 })

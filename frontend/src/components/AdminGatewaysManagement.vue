@@ -44,11 +44,11 @@
                   {{ gw.enrollment_expires_at ? t('gateways.code_pending_until', { date: fmt(gw.enrollment_expires_at) }) : t('gateways.code_expired') }}
                 </template>
                 <template v-else>
-                  <template v-if="health(gw) === 'NO_VPN'">
-                    <button type="button" class="link-button" @click="isardFor = gw">{{ t('gateways.connect_isard') }}</button>
-                    ·
-                  </template>
-                  <template v-if="gw.last_seen_at">{{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}</template>
+                  <button v-if="health(gw) === 'NO_VPN'" type="button" class="link-button" @click="isardFor = gw">
+                    {{ t('gateways.connect_isard') }}
+                  </button>
+                  <!-- Solo sin conexión: mientras llegan avisos, el estado ya lo dice. -->
+                  <template v-else-if="gw.connection === 'OFFLINE' && gw.last_seen_at">{{ t('gateways.last_seen_at', { date: fmt(gw.last_seen_at) }) }}</template>
                 </template>
               </div>
               <!-- Lo que pide revisión, aparte del estado. -->
@@ -70,8 +70,8 @@
                 {{ gw.model }} · RouterOS {{ gw.routeros_version }}
                 <div class="text-xs" style="color: var(--muted)">
                   {{ t('gateways.serial') }} {{ gw.serial }}
-                  <template v-if="gw.uptime_seconds !== null">
-                    · {{ uptimeText(gw.uptime_seconds) }}
+                  <template v-if="upSince(gw)">
+                    · {{ t('gateways.up_since', { date: fmt(upSince(gw)!) }) }}
                   </template>
                 </div>
               </template>
@@ -146,17 +146,17 @@
       :gateway-id="isardFor.id"
       :gateway-name="isardFor.name"
       @close="isardFor = null"
-      @changed="load"
+      @changed="reload"
     />
 
     <!-- Acceso de administración (contraseña custodiada) -->
-    <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" @changed="load" />
+    <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" @changed="reload" />
 
     <!-- Acciones remotas (reiniciar, reintentar, registro) -->
-    <GatewayRemoteActions v-if="actionsGateway" :gateway="actionsGateway" @close="actionsFor = null" @changed="refresh" />
+    <GatewayRemoteActions v-if="actionsGateway" :gateway="actionsGateway" @close="actionsFor = null" />
 
     <!-- Copias de la configuración y cambios manuales -->
-    <GatewayBackups v-if="backupsGateway" :gateway="backupsGateway" @close="backupsFor = null" @changed="refresh" />
+    <GatewayBackups v-if="backupsGateway" :gateway="backupsGateway" @close="backupsFor = null" />
 
     <!-- Código de alta: solo se muestra una vez -->
     <ModalShell v-if="enrollment" :title="t('gateways.enroll_title', { name: enrollment.gateway.name })" max-width="44rem" @close="enrollment = null">
@@ -178,8 +178,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   createGateway,
   deleteGateway,
@@ -189,7 +190,7 @@ import {
 } from '@/api/gateways'
 import { listCenters } from '@/api/trainingCenters'
 import type { Gateway, GatewayEnrollment, GatewayInput, ManagedTrainingCenter } from '@/types'
-import { useCrud } from '@/composables/useCrud'
+import { queryKeys } from '@/queries/keys'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
 import { gatewayHealth } from '@/utils/gatewayHealth'
@@ -234,31 +235,56 @@ function menuItems(gw: Gateway): RowMenuItem[] {
 }
 const copied = ref(false)
 
-const {
-  items: gateways,
-  loading,
-  saving,
-  error,
-  success,
-  load,
-  save,
-  destroy,
-} = useCrud<Gateway, GatewayInput>({
-  list: listGateways,
-  // Al crear, la respuesta trae el código de alta, que se muestra una sola vez.
-  create: async (dto) => {
-    enrollment.value = await createGateway(dto)
-  },
-  update: updateGateway,
-  remove: deleteGateway,
-  messages: {
-    created: t('gateways.created'),
-    updated: t('gateways.updated'),
-    deleted: t('gateways.deleted'),
-  },
-  fallbackError: t('common.error_generic'),
-  confirmDelete: () => confirm(t('gateways.confirm_delete')),
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.adminGateways,
+  queryFn: listGateways,
 })
+const gateways = computed<Gateway[]>(() => data.value ?? [])
+const saving = ref(false)
+const actionError = ref<string | null>(null)
+const error = computed(
+  () => actionError.value ?? (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : null),
+)
+const success = ref<string | null>(null)
+
+function reload(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.gateways })
+}
+
+async function save(id: string | null, dto: GatewayInput): Promise<boolean> {
+  saving.value = true
+  actionError.value = null
+  try {
+    if (id) {
+      await updateGateway(id, dto)
+      success.value = t('gateways.updated')
+    } else {
+      // La respuesta trae el código de alta, que se muestra una sola vez.
+      enrollment.value = await createGateway(dto)
+      success.value = t('gateways.created')
+    }
+    await reload()
+    return true
+  } catch (e: unknown) {
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function destroy(id: string): Promise<void> {
+  if (!confirm(t('gateways.confirm_delete'))) return
+  actionError.value = null
+  try {
+    await deleteGateway(id)
+    success.value = t('gateways.deleted')
+    await reload()
+  } catch (e: unknown) {
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
+  }
+}
 
 const centers = ref<ManagedTrainingCenter[]>([])
 const formOpen = ref(false)
@@ -281,20 +307,18 @@ function fmt(iso: string): string {
   return formatMadridDateTime(iso, locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
 
-function uptimeText(seconds: number): string {
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return days > 0
-    ? t('gateways.uptime', { days, hours })
-    : t('gateways.uptime_short', { hours, minutes })
+// Hora de arranque, que no cambia mientras sigue encendido: así no hay que
+// actualizarla con cada heartbeat (que no genera eventos). Sin conexión no se sabe.
+function upSince(gw: Gateway): string | null {
+  if (gw.connection === 'OFFLINE' || !gw.last_seen_at || gw.uptime_seconds === null) return null
+  return new Date(Date.parse(gw.last_seen_at) - gw.uptime_seconds * 1000).toISOString()
 }
 
 async function loadCenters() {
   try {
     centers.value = await listCenters()
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   }
 }
 
@@ -330,12 +354,12 @@ function closeForm() {
 
 async function handleRenew(gw: Gateway) {
   if (!confirm(t('gateways.new_code_confirm', { name: gw.name }))) return
-  error.value = null
+  actionError.value = null
   try {
     enrollment.value = await renewGatewayEnrollment(gw.id)
-    await load()
+    await reload()
   } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
+    actionError.value = apiErrorMessage(e, t('common.error_generic'))
   }
 }
 
@@ -349,26 +373,4 @@ async function copyCommand() {
     // Sin permiso de portapapeles: el texto sigue visible para copiarlo a mano.
   }
 }
-
-// Refresco silencioso para ver llegar los heartbeats sin recargar la página.
-async function refresh() {
-  try {
-    gateways.value = await listGateways()
-  } catch {
-    // El siguiente intento lo volverá a probar.
-  }
-}
-
-let timer: ReturnType<typeof setInterval> | undefined
-let unmounted = false
-onMounted(async () => {
-  await load()
-  // Se puede salir de la página durante la primera carga.
-  if (unmounted) return
-  timer = setInterval(refresh, 30_000)
-})
-onUnmounted(() => {
-  unmounted = true
-  clearInterval(timer)
-})
 </script>

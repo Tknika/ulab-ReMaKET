@@ -123,7 +123,8 @@ ningún puerto de entrada: el gateway siempre llama, nunca recibe conexiones.
 
 **La lista de gateways** (*Administración → Gateways*) muestra un solo estado
 por gateway: si hay varias cosas a la vez, la más importante (en el orden de la
-tabla). Debajo, la última señal o qué hacer.
+tabla). Debajo, qué hacer o, si no tiene conexión, la hora de su última señal.
+En la columna del equipo, desde cuándo está encendido.
 
 | Estado | Qué significa |
 |---|---|

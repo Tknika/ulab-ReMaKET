@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import ReservationsPage from '@/pages/ReservationsPage.vue'
 import type { ReservationListItem } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 vi.mock('@/api/reservations', () => ({ getMyReservations: vi.fn() }))
 
@@ -30,9 +32,13 @@ function reservation(reachable: boolean | null): ReservationListItem {
   } as unknown as ReservationListItem
 }
 
+// Caché de datos nueva en cada montaje.
+let query = createTestQuery()
+
 function render() {
+  query = createTestQuery()
   return mount(ReservationsPage, {
-    global: { plugins: [i18n], stubs: { CancelReservationButton: true, VmAccess: true } },
+    global: { plugins: [i18n, query.plugin], stubs: { CancelReservationButton: true, VmAccess: true } },
   })
 }
 
@@ -46,7 +52,7 @@ describe('ReservationsPage', () => {
     vi.clearAllMocks()
   })
 
-  it('con la máquina lista sigue actualizando el estado de los equipos', async () => {
+  it('cuando el servidor avisa de un cambio en los equipos, los vuelve a consultar', async () => {
     vi.mocked(api.getMyReservations)
       .mockResolvedValueOnce([reservation(true)])
       .mockResolvedValue([reservation(false)])
@@ -54,23 +60,49 @@ describe('ReservationsPage', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Responde')
 
-    // Sin consultas cada 5 s mientras dura la sesión: una cada 30 s.
-    await vi.advanceTimersByTimeAsync(25_000)
+    // Sin consultas periódicas: nada cambia con el tiempo.
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(api.getMyReservations).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(5_000)
+
+    await applyServerEvent(query.client, { type: 'mockup.devices_changed', mockup_id: 'm1' })
+    await flushPromises()
     expect(api.getMyReservations).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('No responde')
     wrapper.unmount()
   })
 
-  it('no deja un temporizador si se sale durante la primera carga', async () => {
-    let finish!: (v: ReservationListItem[]) => void
-    vi.mocked(api.getMyReservations).mockReturnValue(new Promise((r) => (finish = r)))
-    const spy = vi.spyOn(globalThis, 'setInterval')
+  it('a la hora de acceso vuelve a consultar una vez, para pasar a «se está preparando»', async () => {
+    const scheduled = {
+      ...reservation(null),
+      vm: { status: 'scheduled', access_from: '2030-01-01T10:30:00Z', access_url: null },
+    } as unknown as ReservationListItem
+    vi.mocked(api.getMyReservations)
+      .mockResolvedValueOnce([scheduled])
+      .mockResolvedValue([{ ...scheduled, vm: { status: 'preparing', access_from: null, access_url: null } }])
     const wrapper = render()
-    wrapper.unmount()
-    finish([reservation(true)])
     await flushPromises()
-    expect(spy).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(19 * 60_000)
+    expect(api.getMyReservations).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
+    // Ya no hay ninguna hora por llegar: no se programa nada más.
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('al salir de la página no deja el aviso de la hora de acceso', async () => {
+    const scheduled = {
+      ...reservation(null),
+      vm: { status: 'scheduled', access_from: '2030-01-01T10:30:00Z', access_url: null },
+    } as unknown as ReservationListItem
+    vi.mocked(api.getMyReservations).mockResolvedValue([scheduled])
+    const wrapper = render()
+    await flushPromises()
+    const invalidate = vi.spyOn(query.client, 'invalidateQueries')
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    expect(invalidate).not.toHaveBeenCalled()
   })
 })

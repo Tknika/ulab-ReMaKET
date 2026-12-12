@@ -75,10 +75,12 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { listMyLinkedAccounts, syncLinkedAccount } from '@/api/users'
 import { useAuth } from '@/composables/useAuth'
+import { queryKeys } from '@/queries/keys'
 import type { LinkedAccount } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import ModalShell from './ModalShell.vue'
@@ -88,7 +90,11 @@ import StatusBadge from './base/StatusBadge.vue'
 const { t } = useI18n()
 const { isImpersonating } = useAuth()
 
-const accounts = ref<LinkedAccount[]>([])
+const queryClient = useQueryClient()
+// Cuando el worker aplica la contraseña en cola, llega un evento y se recarga.
+const { data } = useQuery({ queryKey: queryKeys.myLinkedAccounts, queryFn: listMyLinkedAccounts })
+// Si no se pueden cargar, la sección no se muestra.
+const accounts = computed<LinkedAccount[]>(() => data.value ?? [])
 const message = ref<string | null>(null)
 const syncProvider = ref<string | null>(null)
 const syncPassword = ref('')
@@ -96,10 +102,6 @@ const syncError = ref<string | null>(null)
 const syncing = ref(false)
 
 const PROVIDERS: Record<string, string> = { isard: 'IsardVDI' }
-const POLL_MS = 3000
-const POLL_MAX = 20
-let pollTimer: ReturnType<typeof setTimeout> | undefined
-let polls = 0
 
 function providerName(provider: string): string {
   return PROVIDERS[provider] ?? provider
@@ -130,24 +132,6 @@ function canSync(account: LinkedAccount): boolean {
   return !account.syncing && (account.status === 'NEEDS_PASSWORD' || account.status === 'ERROR')
 }
 
-async function load() {
-  try {
-    accounts.value = await listMyLinkedAccounts()
-  } catch {
-    accounts.value = []
-  }
-  schedulePoll()
-}
-
-// Mientras haya una contraseña en cola, se consulta hasta que el worker la aplique.
-function schedulePoll() {
-  clearTimeout(pollTimer)
-  if (accounts.value.some((a) => a.syncing) && polls < POLL_MAX) {
-    polls += 1
-    pollTimer = setTimeout(load, POLL_MS)
-  }
-}
-
 function openSync(provider: string) {
   syncProvider.value = provider
   syncPassword.value = ''
@@ -167,17 +151,13 @@ async function submitSync() {
     await syncLinkedAccount(syncProvider.value, { password: syncPassword.value })
     closeSync()
     message.value = t('linked_accounts.sync_started')
-    polls = 0
-    await load()
+    await queryClient.invalidateQueries({ queryKey: queryKeys.myLinkedAccounts })
   } catch (e: unknown) {
     syncError.value = apiErrorMessage(e, t('common.error_generic'))
   } finally {
     syncing.value = false
   }
 }
-
-onMounted(load)
-onBeforeUnmount(() => clearTimeout(pollTimer))
 </script>
 
 <style scoped>

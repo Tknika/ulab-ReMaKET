@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 import GatewayBackups from '@/components/GatewayBackups.vue'
 import type { Gateway, GatewayBackup } from '@/types'
 import es from '@/i18n/locales/es.json'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 vi.mock('@/api/gateways', () => ({
   listGatewayBackups: vi.fn(),
@@ -37,8 +39,12 @@ const manual: GatewayBackup = {
 }
 const first: GatewayBackup = { ...manual, id: 'b1', manual_change: false, changed_sections: null }
 
+// Caché de datos nueva en cada montaje.
+let query = createTestQuery()
+
 function render() {
-  return mount(GatewayBackups, { props: { gateway }, global: { plugins: [i18n] }, attachTo: document.body })
+  query = createTestQuery()
+  return mount(GatewayBackups, { props: { gateway }, global: { plugins: [i18n, query.plugin] }, attachTo: document.body })
 }
 
 function button(text: string): HTMLButtonElement {
@@ -76,13 +82,14 @@ describe('GatewayBackups', () => {
 
   it('da por revisado un cambio manual', async () => {
     vi.mocked(api.reviewGatewayBackup).mockResolvedValue({ ...manual, reviewed_at: '2030-01-01T11:00:00Z', reviewed_by: 'Ane Admin' })
-    const wrapper = render()
+    render()
+    const invalidate = vi.spyOn(query.client, 'invalidateQueries')
     await flushPromises()
     button('Marcar como revisado').click()
     await flushPromises()
     expect(api.reviewGatewayBackup).toHaveBeenCalledWith('g1', 'b2')
     expect(document.body.textContent).toContain('Revisado por Ane Admin')
-    expect(wrapper.emitted('changed')).toBeTruthy()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['gateways'] })
   })
 
   it('pide una copia al gateway', async () => {
@@ -92,5 +99,14 @@ describe('GatewayBackups', () => {
     await flushPromises()
     expect(api.requestGatewayAction).toHaveBeenCalledWith('g1', 'backup')
     expect(document.body.textContent).toContain('Copia pedida')
+  })
+
+  it('recarga las copias cuando el servidor avisa de un cambio en el gateway', async () => {
+    render()
+    await flushPromises()
+    expect(api.listGatewayBackups).toHaveBeenCalledTimes(1)
+    await applyServerEvent(query.client, { type: 'gateway.changed', gateway_id: 'g1' })
+    await flushPromises()
+    expect(api.listGatewayBackups).toHaveBeenCalledTimes(2)
   })
 })

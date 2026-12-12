@@ -1,7 +1,9 @@
 import { createApp } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import App from './App.vue'
 import router from './router'
 import { i18n } from './i18n'
+import { queryClient } from './queries/client'
 import './styles/globals.css'
 
 const app = createApp(App)
@@ -12,4 +14,4 @@ app.config.errorHandler = (err, _instance, info) => {
   el.textContent = `[Vue Error] ${info}\n${String(err)}`
   document.body.appendChild(el)
 }
-app.use(router).use(i18n).mount('#app')
+app.use(router).use(i18n).use(VueQueryPlugin, { queryClient }).mount('#app')

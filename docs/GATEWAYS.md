@@ -591,8 +591,8 @@ La web no muestra un chip por dato, sino **un solo estado por gateway**: el
 más importante (`frontend/src/utils/gatewayHealth.ts`), por este orden:
 *Pendiente de alta*, *Sin conexión*, *Error al aplicar*, *Configuración no
 disponible*, *IsardVDI caído*, *Aplicando configuración*, *Falta conectar con
-IsardVDI* (sin Remote VPN) y *Funcionando*. Debajo va la última señal o qué
-hacer (el motivo del error, *Conectar*); lo que pide revisión (*Cambio manual
+IsardVDI* (sin Remote VPN) y *Funcionando*. Debajo va qué hacer (el motivo
+del error, *Conectar*) o, *Sin conexión*, la hora de la última señal; lo que pide revisión (*Cambio manual
 sin revisar*, *Agente antiguo*) va aparte, con un aviso que abre lo que
 corresponde.
 
@@ -605,7 +605,10 @@ Cada cambio de este estado se avisa en tiempo real (`gateway.changed`, ver
 «Actualización en tiempo real» en `docs/APLICACION.md`), pero no cada
 heartbeat: solo si cambia lo que se ve (conexión, túnel, equipos que
 responden) o algo de la configuración del gateway. La telemetría (última
-señal, tiempo encendido, CPU, memoria) no genera eventos.
+señal, tiempo encendido, CPU, memoria) no genera eventos, así que la web no
+muestra nada que cambie con cada heartbeat: la última señal solo *Sin
+conexión* (ahí ya no cambia) y, en vez del tiempo encendido, la hora de
+arranque (*encendido desde…*, calculada con `last_seen_at − uptime_seconds`).
 
 ## IsardVDI: cómo funciona una Remote VPN
 
