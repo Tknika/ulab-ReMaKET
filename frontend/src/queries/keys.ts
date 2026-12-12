@@ -32,4 +32,10 @@ export const queryKeys = {
    */
   publicMockups: ['mockups', 'public'] as const,
   publicMockup: (slug: string) => ['mockups', 'public', slug] as const,
+  /** Usuarios: todos (administración) y el alumnado del centro (profesorado). */
+  users: ['users'] as const,
+  adminUsers: ['users', 'all'] as const,
+  centerStudents: ['users', 'students'] as const,
+  /** Plantillas de IsardVDI que el centro puede usar en sus maquetas. */
+  isardTemplates: ['isard_templates'] as const,
 }

@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import TemplateSelect from '@/components/TemplateSelect.vue'
 import type { IsardTemplate } from '@/types'
+import { createTestQuery } from '@/test-utils/query'
+import { applyServerEvent } from '@/queries/events'
 
 const listIsardTemplates = vi.fn()
 vi.mock('@/api/mockups', () => ({
@@ -36,10 +38,13 @@ const PLC: IsardTemplate = {
 }
 const CNC: IsardTemplate = { id: 't-cnc', name: 'CNC Fanuc', description: null, owner: 'Beñat' }
 
+let query = createTestQuery()
+
 function mountSelect(props: { templateId?: string | null; templateName?: string | null; disabled?: boolean } = {}) {
+  query = createTestQuery()
   return mount(TemplateSelect, {
     props: { templateId: null, templateName: null, ...props },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, query.plugin] },
     attachTo: document.body,
   })
 }
@@ -62,6 +67,21 @@ describe('TemplateSelect', () => {
 
     await open(wrapper)
     expect(listIsardTemplates).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('una plantilla nueva en IsardVDI aparece sola en la lista, sin consultar antes de abrirla', async () => {
+    const wrapper = mountSelect()
+    await applyServerEvent(query.client, { type: 'isard_templates.changed' })
+    await flushPromises()
+    expect(listIsardTemplates).not.toHaveBeenCalled()
+
+    await open(wrapper)
+    expect(wrapper.text()).not.toContain('Robot ABB')
+    listIsardTemplates.mockResolvedValue([PLC, CNC, { id: 't-abb', name: 'Robot ABB', description: null, owner: 'Ane' }])
+    await applyServerEvent(query.client, { type: 'isard_templates.changed' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Robot ABB')
     wrapper.unmount()
   })
 

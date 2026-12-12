@@ -181,8 +181,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '@/queries/keys'
 import {
   listMyStudents,
   createStudent,
@@ -200,8 +202,11 @@ import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 
 const { t } = useI18n()
-const students = ref<ManagedUser[]>([])
-const loading = ref(false)
+// La lista se actualiza sola cuando otra persona (u otra pestaña) da de alta,
+// edita o elimina alumnado del centro.
+const queryClient = useQueryClient()
+const { data, isPending: loading } = useQuery({ queryKey: queryKeys.centerStudents, queryFn: listMyStudents })
+const students = computed<ManagedUser[]>(() => data.value ?? [])
 const formLoading = ref(false)
 const importing = ref(false)
 const error = ref<string | null>(null)
@@ -236,16 +241,9 @@ const editForm = ref({
 })
 const pwdForm = ref(emptyPwdForm())
 
-async function load() {
-  loading.value = true
-  try {
-    students.value = await listMyStudents()
-  } finally {
-    loading.value = false
-  }
+function load(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.centerStudents })
 }
-
-onMounted(load)
 
 function openImportDialog() {
   importInputRef.value?.click()

@@ -104,6 +104,8 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | `Gateway`, salvo la telemetría del heartbeat (`GATEWAY_TELEMETRY`), y sus copias de la configuración | `gateway.changed` (`gateway_id`) | la administración y el profesorado de su centro (el de antes y el de después, si cambia) |
 | `Mockup` (alta, baja y cualquier columna salvo `updated_at`) y sus textos, imágenes y recursos (`MockupTranslation`, `MockupImage`, `MockupResource`) | `mockup.changed` (`mockup_id`) | la administración y el profesorado del centro de la maqueta |
 | `AvailabilitySlot` (alta, baja, anulación) y su ocupación (`Reservation`: alta, baja, `status`) | `slots.changed` (`mockup_id`) | cualquier usuario con sesión (`users`): el calendario de una maqueta lo ve todo el mundo y el evento solo lleva su id |
+| `User` (alta, baja, nombre, email, rol, idioma, centro, activo, contraseña provisional) | `user.changed` (`user_id`) | la administración y, si es alumnado, el profesorado de su centro (el de antes y el de después) |
+| Catálogo de plantillas de IsardVDI (`IsardCatalogTemplate`, salvo `synced_at`) y cuentas de IsardVDI que se vinculan (`LinkedAccount.external_id`) | `isard_templates.changed` (sin ids: uno por sincronización) | el profesorado del centro del propietario de cada plantilla |
 | `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
 
 Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `RULES`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje.
@@ -154,7 +156,7 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 
 **Añadir un evento.**
 
-1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
+1. Una entrada en `RULES` de `backend/app/events.py`: modelo, tipo (`<recurso>.changed`), `keys` (las columnas que necesitan los ids y la audiencia), `ids`, `audience` y `columns` (o `ignore`). Un evento sin ids (`ids=lambda _snap: {}`, p. ej. `isard_templates.changed`) sale una vez por transacción. Si el modelo ya tiene una regla con el mismo tipo e ids, en una transacción saldrá una vez.
 2. Si el cambio llega por una sentencia masiva o es un estado calculado, `events.touch` donde se produce.
 3. Un test en `backend/tests/test_events.py` (con la fixture `published`) que compruebe que sale, a quién y que no sale cuando no debe.
 4. Esta tabla, y en `frontend/src/queries/events.ts` las claves que invalida.

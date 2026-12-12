@@ -45,6 +45,10 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
         key(queryKeys.managedMockups),
         ...(typeof event.mockup_id === 'string' ? [key(queryKeys.mockup(event.mockup_id))] : []),
       ]
+    case 'user.changed':
+      return [key(queryKeys.users)]
+    case 'isard_templates.changed':
+      return [key(queryKeys.isardTemplates)]
     case 'linked_account.changed':
       return [key(queryKeys.myLinkedAccounts)]
     case 'gateway.changed':

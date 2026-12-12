@@ -194,8 +194,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '@/queries/keys'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
@@ -212,9 +214,15 @@ const { startImpersonation } = useAuth()
 const { currentLocale } = useLocale()
 const impersonatingId = ref<string | null>(null)
 
-const allUsers = ref<ManagedUser[]>([])
+// La lista se actualiza sola cuando cambia un usuario (otra persona lo edita,
+// cambia su contraseña provisional…).
+const queryClient = useQueryClient()
+const { data, isPending: loading, error: queryError } = useQuery({
+  queryKey: queryKeys.adminUsers,
+  queryFn: listManagedUsers,
+})
+const allUsers = computed<ManagedUser[]>(() => data.value ?? [])
 const centers = ref<ManagedTrainingCenter[]>([])
-const loading = ref(false)
 const formLoading = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
@@ -257,21 +265,21 @@ const filteredUsers = computed(() => {
   return allUsers.value.filter((u) => u.role === activeTab.value)
 })
 
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    const [users, centerList] = await Promise.all([listManagedUsers(), listCenters()])
-    allUsers.value = users
-    centers.value = centerList
-  } catch (e: unknown) {
-    error.value = apiErrorMessage(e, t('common.error_generic'))
-  } finally {
-    loading.value = false
-  }
+function load(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers })
 }
 
-onMounted(load)
+watch(queryError, (e) => {
+  if (e) error.value = apiErrorMessage(e, t('common.error_generic'))
+})
+
+onMounted(async () => {
+  try {
+    centers.value = await listCenters()
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('common.error_generic'))
+  }
+})
 
 function openCreate() {
   createForm.value = emptyCreateForm()

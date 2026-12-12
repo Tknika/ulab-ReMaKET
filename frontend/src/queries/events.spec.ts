@@ -19,6 +19,9 @@ const KEYS: QueryKey[] = [
   queryKeys.managedMockup('m2'),
   queryKeys.publicMockup('plc'),
   queryKeys.publicMockup('robot'),
+  queryKeys.adminUsers,
+  queryKeys.centerStudents,
+  queryKeys.isardTemplates,
 ]
 
 /** Datos de las fichas públicas: el evento las encuentra por el id. */
@@ -61,6 +64,17 @@ describe('eventos del servidor → claves de datos', () => {
       queryKeys.managedMockups,
       queryKeys.managedMockup('m1'),
     ])
+  })
+
+  it('un usuario invalida las listas de usuarios y alumnado', async () => {
+    expect(await invalidatedBy({ type: 'user.changed', user_id: 'u1' })).toEqual([
+      queryKeys.adminUsers,
+      queryKeys.centerStudents,
+    ])
+  })
+
+  it('el catálogo de IsardVDI invalida las plantillas', async () => {
+    expect(await invalidatedBy({ type: 'isard_templates.changed' })).toEqual([queryKeys.isardTemplates])
   })
 
   it('una cuenta vinculada invalida las cuentas del usuario', async () => {
