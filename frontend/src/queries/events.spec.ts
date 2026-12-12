@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import type { QueryKey } from '@tanstack/vue-query'
+import { createQueryClient } from '@/queries/client'
+import { applyServerEvent, keysFor } from '@/queries/events'
+import { queryKeys } from '@/queries/keys'
+
+const KEYS: QueryKey[] = [
+  queryKeys.myReservations,
+  queryKeys.myLinkedAccounts,
+  queryKeys.adminGateways,
+  queryKeys.centerGateways,
+  queryKeys.gatewayBackups('g1'),
+  queryKeys.gatewayLog('g1'),
+  queryKeys.gatewayBackups('g2'),
+]
+
+/** Una caché con todos los datos cargados; devuelve las claves que quedan invalidadas. */
+async function invalidatedBy(event: { type: string } & Record<string, unknown>): Promise<QueryKey[]> {
+  const client = createQueryClient()
+  for (const key of KEYS) client.setQueryData(key, [])
+  await applyServerEvent(client, event)
+  return KEYS.filter((key) => client.getQueryState(key)?.isInvalidated)
+}
+
+describe('eventos del servidor → claves de datos', () => {
+  it('una reserva o sus equipos invalidan Mis reservas', async () => {
+    expect(await invalidatedBy({ type: 'reservation.changed', reservation_id: 'r1' })).toEqual([queryKeys.myReservations])
+    expect(await invalidatedBy({ type: 'mockup.devices_changed', mockup_id: 'm1' })).toEqual([queryKeys.myReservations])
+  })
+
+  it('una cuenta vinculada invalida las cuentas del usuario', async () => {
+    expect(await invalidatedBy({ type: 'linked_account.changed', provider: 'isard' })).toEqual([queryKeys.myLinkedAccounts])
+  })
+
+  it('un gateway invalida los listados y sus datos, no los de otros gateways', async () => {
+    expect(await invalidatedBy({ type: 'gateway.changed', gateway_id: 'g1' })).toEqual([
+      queryKeys.adminGateways,
+      queryKeys.centerGateways,
+      queryKeys.gatewayBackups('g1'),
+      queryKeys.gatewayLog('g1'),
+    ])
+  })
+
+  it('resync invalida todo', async () => {
+    expect(await invalidatedBy({ type: 'resync' })).toEqual(KEYS)
+  })
+
+  it('hello y los eventos desconocidos no invalidan nada', async () => {
+    expect(await invalidatedBy({ type: 'hello', version: '1.0.0' })).toEqual([])
+    expect(await invalidatedBy({ type: 'otra.cosa', id: 'x' })).toEqual([])
+    expect(keysFor({ type: 'gateway.changed' })).toEqual([queryKeys.gateways])
+  })
+})

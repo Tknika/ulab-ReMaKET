@@ -8,9 +8,12 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useAuth } from '@/composables/useAuth'
+import { useServerEvents } from '@/composables/useServerEvents'
 import ForceChangePasswordModal from '@/components/ForceChangePasswordModal.vue'
 import ImpersonationBanner from '@/components/ImpersonationBanner.vue'
 
 const { fetchMe, user, isImpersonating } = useAuth()
+// Avisos del servidor en tiempo real: actualizan los datos de las pantallas.
+useServerEvents()
 onMounted(() => { fetchMe() })
 </script>
