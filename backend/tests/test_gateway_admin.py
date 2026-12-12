@@ -6,6 +6,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
+from app import events
 from app.config import settings
 from app.models.enums import Role
 from tests.test_api_gateways import HEARTBEAT, _create, _enroll
@@ -83,9 +84,22 @@ def test_applied_flag_follows_the_config(client: TestClient, admin: dict, gatewa
     # La confirmación no basta: si su respuesta se pierde, el gateway vuelve atrás.
     body = client.post(f"/gateways/{gateway['id']}/admin-password", headers=admin).json()
     assert body["applied"] is False
+    assert _listed(client, admin)["admin_password_applied"] is False
     _report(client, gateway, wanted)
     body = client.post(f"/gateways/{gateway['id']}/admin-password", headers=admin).json()
     assert body["applied"] is True
+    # La ficha lo ve en la lista, sin volver a consultar la contraseña.
+    assert _listed(client, admin)["admin_password_applied"] is True
+
+
+def test_applying_the_password_tells_the_admins(
+    client: TestClient, admin: dict, gateway: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wanted = _report(client, gateway, "")["config"]
+    sent: list[dict] = []
+    monkeypatch.setattr(events, "_publish", lambda _s, message, _audience: sent.append(message))
+    _report(client, gateway, wanted)
+    assert {"type": "gateway.changed", "gateway_id": gateway["id"]} in sent
 
 
 def _report(client: TestClient, gateway: dict, config: str) -> dict:

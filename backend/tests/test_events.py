@@ -253,7 +253,7 @@ def test_heartbeat_emits_when_a_device_changes_reachability(
     assert types == ["gateway.changed", "mockup.devices_changed"]
     [(message, audience)] = _of_type(published, "mockup.devices_changed")
     assert message == {"type": "mockup.devices_changed", "mockup_id": mockup.id}
-    assert audience == {f"teachers:{world['center'].id}"}  # sin reservas en curso
+    assert audience == {"admin", f"teachers:{world['center'].id}"}  # sin reservas en curso
 
 
 def test_device_events_reach_students_with_an_ongoing_reservation(
@@ -287,7 +287,7 @@ def test_device_events_reach_students_with_an_ongoing_reservation(
     assert published == [
         (
             {"type": "mockup.devices_changed", "mockup_id": mockup.id},
-            {f"teachers:{center.id}", f"user:{now_student.id}"},
+            {"admin", f"teachers:{center.id}", f"user:{now_student.id}"},
         )
     ]
 

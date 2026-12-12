@@ -97,9 +97,11 @@ class GatewayResponse(CenterGatewayResponse):
     config_state: GatewayConfigState
     config_applied_at: datetime | None
     config_error: str | None
-    # Contraseña de admin custodiada (nunca se envía aquí) y su última consulta.
+    # Contraseña de admin custodiada (nunca se envía aquí), si el gateway ya la
+    # tiene aplicada y su última consulta.
     admin_password_custodied: bool
     admin_password_set_at: datetime | None
+    admin_password_applied: bool
     admin_password_revealed_at: datetime | None
     admin_password_revealed_by: str | None
     # Acción remota a la espera del siguiente heartbeat, y la última entregada.

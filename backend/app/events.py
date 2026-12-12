@@ -202,7 +202,12 @@ def _backup_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
 
 
 def _devices_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
-    """El profesorado del centro y el alumnado con una reserva en curso de la maqueta."""
+    """La administración, el profesorado del centro y el alumnado con una reserva en
+    curso de la maqueta.
+
+    La administración, por la lista de gateways: cuenta los equipos de cada maqueta,
+    y añadir o quitar uno no cambia el gateway.
+    """
     from app.services.gateway_service import ongoing_reservations
 
     mockup_ids = {m for s in snaps for m in s.values("mockup_id")}
@@ -211,7 +216,7 @@ def _devices_audience(session: Session, snaps: list[Snapshot]) -> set[str]:
     students = session.scalars(
         ongoing_reservations(mockup_ids).with_only_columns(Reservation.student_id).distinct()
     )
-    return {user(s) for s in students} | _center_teachers(session, mockup_ids)
+    return {ADMINS} | {user(s) for s in students} | _center_teachers(session, mockup_ids)
 
 
 def _to(*tokens: str) -> Audience:

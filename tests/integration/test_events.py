@@ -17,7 +17,7 @@ import httpx
 import pytest
 from conftest import BASE_URL, Api, World, expect, unique
 from test_gateways import HEARTBEAT, _enroll
-from test_isard import eventually
+from test_isard import eventually, mockup_body
 
 Event = dict
 Match = Callable[[Event], bool]
@@ -152,3 +152,28 @@ def test_gateway_heartbeat_reaches_admins_and_the_center_teachers_only(
     streams["admin"].wait_for(changed)
     streams["teacher"].wait_for(changed)
     streams["outsider"].assert_none(changed)
+
+
+def test_new_devices_reach_admins_and_the_center_teachers_only(
+    world: World, admin: Api, open_stream: Callable[[Api], Stream]
+) -> None:
+    center, other = world.center(), world.center()
+    teacher, outsider = world.teacher(center), world.teacher(other)
+    mockup = world.mockup(teacher)
+    streams = {"admin": open_stream(admin), "teacher": open_stream(teacher.api), "outsider": open_stream(outsider.api)}
+
+    # Un equipo más en la maqueta: cambia cuántos cuentan los gateways y Mis maquetas.
+    network = {
+        "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
+        "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",
+        "devices": [{"name": "PLC", "ip": "192.168.0.10"}],
+    }
+    expect(teacher.api.patch(f"/mockups/manage/{mockup['id']}", json=mockup_body(mockup, network=network)), 200)
+
+    def changed(e: Event) -> bool:
+        return e == {"type": "mockup.devices_changed", "mockup_id": mockup["id"]}
+
+    streams["admin"].wait_for(changed)
+    streams["teacher"].wait_for(changed)
+    streams["outsider"].assert_none(changed)
+

@@ -1869,6 +1869,8 @@ export interface components {
          * @description Todos los datos de un gateway, para la administración.
          */
         GatewayResponse: {
+            /** Admin Password Applied */
+            admin_password_applied: boolean;
             /** Admin Password Custodied */
             admin_password_custodied: boolean;
             /** Admin Password Revealed At */
