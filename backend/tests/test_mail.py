@@ -1,8 +1,13 @@
 """Tests del paquete `app.mail` (transporte y layout) — Fase 2."""
 
+import logging
+import smtplib
+import time
 from datetime import datetime, timezone
 
 import pytest
+
+from app.config import Settings, settings
 
 from app.mail.layout import (
     center_row,
@@ -14,7 +19,10 @@ from app.mail.layout import (
     schedule_rows,
     table,
 )
-from app.mail.transport import build_ics, build_message, build_message_with_ics
+from app.mail import transport
+from app.mail.transport import build_ics, build_message, build_message_with_ics, deliver
+from app.services import notifications
+from tests.smtp_fakes import FakeSmtpServer, fake_smtp
 
 
 class TestFormatMadrid:
@@ -128,8 +136,8 @@ class TestSmtpConnection:
         calls: list[tuple] = []
 
         class FakeSMTP:
-            def __init__(self, host: str, port: int) -> None:
-                calls.append(("connect", host, port))
+            def __init__(self, host: str, port: int, timeout: float) -> None:
+                calls.append(("connect", host, port, timeout))
 
             def ehlo(self) -> None:
                 calls.append(("ehlo",))
@@ -143,25 +151,28 @@ class TestSmtpConnection:
             def quit(self) -> None:
                 calls.append(("quit",))
 
-        monkeypatch.setattr(transport.smtplib, "SMTP", FakeSMTP)
+        monkeypatch.setattr(transport, "_DeadlineSMTP", FakeSMTP)
+        monkeypatch.setattr(transport.settings, "smtp_host", "relay")
         monkeypatch.setattr(transport.settings, "smtp_port", 587)
         monkeypatch.setattr(transport.settings, "smtp_user", "u")
         monkeypatch.setattr(transport.settings, "smtp_pass", "p")
+        monkeypatch.setattr(transport.settings, "smtp_timeout_seconds", 7)
 
         with transport.smtp_connection():
             pass
 
+        assert calls[0] == ("connect", "relay", 587, 7)
         assert ("starttls",) in calls
         assert ("login", "u") in calls
         assert calls[-1] == ("quit",)
 
-    def test_cierra_la_conexion_aunque_falle(self, monkeypatch) -> None:
+    def test_cierra_la_conexion_sin_quit_si_falla(self, monkeypatch) -> None:
         from app.mail import transport
 
         calls: list[str] = []
 
         class FakeSMTP:
-            def __init__(self, host: str, port: int) -> None:
+            def __init__(self, host: str, port: int, timeout: float) -> None:
                 pass
 
             def ehlo(self) -> None:
@@ -170,7 +181,10 @@ class TestSmtpConnection:
             def quit(self) -> None:
                 calls.append("quit")
 
-        monkeypatch.setattr(transport.smtplib, "SMTP", FakeSMTP)
+            def close(self) -> None:
+                calls.append("close")
+
+        monkeypatch.setattr(transport, "_DeadlineSMTP", FakeSMTP)
         monkeypatch.setattr(transport.settings, "smtp_port", 1025)
         monkeypatch.setattr(transport.settings, "smtp_user", "")
 
@@ -178,4 +192,99 @@ class TestSmtpConnection:
             with transport.smtp_connection():
                 raise RuntimeError("boom")
 
-        assert calls == ["quit"]
+        # Con el servidor colgado, un QUIT volvería a esperar.
+        assert calls == ["close"]
+
+
+# ── Plazo del envío SMTP ──────────────────────────────────────────────────────
+
+SMTP_TIMEOUT = 0.5
+
+
+def _point_smtp_to(monkeypatch: pytest.MonkeyPatch, server: FakeSmtpServer) -> None:
+    monkeypatch.setattr(settings, "smtp_host", "127.0.0.1")
+    monkeypatch.setattr(settings, "smtp_port", server.port)
+    monkeypatch.setattr(settings, "smtp_user", "")
+    monkeypatch.setattr(settings, "smtp_pass", "")
+    monkeypatch.setattr(settings, "smtp_timeout_seconds", SMTP_TIMEOUT)
+
+
+def _send() -> None:
+    deliver(build_message("a@example.com", "Asunto", "<p>Hola</p>"), "a@example.com")
+
+
+class TestSmtpTimeout:
+    def test_el_plazo_por_defecto_es_de_10_segundos(self) -> None:
+        assert Settings(_env_file=None).smtp_timeout_seconds == 10
+
+    def test_entrega_con_un_servidor_que_responde(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with fake_smtp("ok") as server:
+            _point_smtp_to(monkeypatch, server)
+            _send()
+        assert server.commands == ["EHLO", "MAIL", "RCPT", "DATA", "QUIT"]
+
+    def test_un_servidor_que_no_responde_falla_al_vencer_el_plazo(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with fake_smtp("silent") as server:
+            _point_smtp_to(monkeypatch, server)
+            started = time.monotonic()
+            # smtplib convierte el timeout de una respuesta en SMTPServerDisconnected.
+            with pytest.raises((TimeoutError, smtplib.SMTPServerDisconnected)):
+                _send()
+            elapsed = time.monotonic() - started
+        assert SMTP_TIMEOUT * 0.8 <= elapsed < SMTP_TIMEOUT + 0.5
+
+    def test_el_plazo_es_de_toda_la_conversacion_y_no_de_cada_respuesta(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Cada respuesta llega antes del timeout, pero todas juntas lo superan.
+        with fake_smtp("slow", delay=SMTP_TIMEOUT * 0.4) as server:
+            _point_smtp_to(monkeypatch, server)
+            started = time.monotonic()
+            # smtplib convierte el timeout de una respuesta en SMTPServerDisconnected.
+            with pytest.raises((TimeoutError, smtplib.SMTPServerDisconnected)):
+                _send()
+            elapsed = time.monotonic() - started
+        assert elapsed < SMTP_TIMEOUT + 0.5
+
+    def test_el_plazo_cubre_un_starttls_que_no_avanza(self) -> None:
+        with fake_smtp("tls_hang") as server:
+            started = time.monotonic()
+            smtp = transport._DeadlineSMTP("127.0.0.1", server.port, timeout=SMTP_TIMEOUT)
+            try:
+                smtp.ehlo()
+                with pytest.raises(TimeoutError):
+                    smtp.starttls()
+            finally:
+                smtp.close()
+            elapsed = time.monotonic() - started
+        assert "STARTTLS" in server.commands
+        assert elapsed < SMTP_TIMEOUT + 0.5
+
+    def test_un_quit_sin_respuesta_no_convierte_el_envio_en_fallo(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # El mensaje ya está aceptado: darlo por fallido haría reenviarlo.
+        with fake_smtp("no_quit") as server:
+            _point_smtp_to(monkeypatch, server)
+            started = time.monotonic()
+            _send()
+            elapsed = time.monotonic() - started
+        assert "DATA" in server.commands
+        assert elapsed < SMTP_TIMEOUT + 0.5
+
+    def test_safe_send_registra_el_fallo_sin_propagarlo(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with fake_smtp("silent") as server:
+            _point_smtp_to(monkeypatch, server)
+            started = time.monotonic()
+            with caplog.at_level(logging.ERROR, logger=notifications.logger.name):
+                notifications._safe_send("prueba", _send)
+            elapsed = time.monotonic() - started
+        assert elapsed < SMTP_TIMEOUT + 0.5
+        assert "Fallo al enviar el correo de 'prueba'" in caplog.text
+        assert "TimeoutError" in caplog.text

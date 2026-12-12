@@ -224,7 +224,7 @@ El contenedor `web` ya resuelve internamente:
 
 ## SMTP corporativo
 
-La configuración SMTP queda preparada para una integración futura, por ejemplo con Google Workspace:
+En producción el correo sale por el relay SMTP de `.env`, por ejemplo con Google Workspace:
 
 ```env
 SMTP_HOST=smtp.gmail.com
@@ -232,13 +232,15 @@ SMTP_PORT=587
 SMTP_USER=cuenta-corporativa@example.com
 SMTP_PASS=credencial-o-app-password
 SMTP_FROM=no-reply@example.com
+SMTP_TIMEOUT_SECONDS=10
 ```
 
 Notas:
 
-1. El flujo funcional de envío de correos no está activado todavía.
-2. La configuración TLS del dominio público se resuelve en el proxy del host.
-3. Cuando se active el envío de correo, habrá que validar la política real del tenant corporativo.
+1. En el puerto 587 se negocia STARTTLS; en cualquier otro puerto la conexión va sin cifrar (es lo que usa Mailpit en desarrollo y staging). SMTPS (puerto 465) no está soportado.
+2. El correo se envía de forma síncrona: desde la API (confirmación y cancelación de reservas, restablecimiento de contraseña…) dentro de la propia petición, y desde `isard-worker` (enlace de acceso a la máquina, avisos de fallo) y `gateway-monitor-worker` (avisos de los gateways) dentro de su ciclo. `SMTP_TIMEOUT_SECONDS` (por defecto 10) es el plazo de cada envío completo, de la conexión al final del mensaje, STARTTLS y autenticación incluidos: si el relay no responde (un firewall que descarta la salida, como hace Hetzner por defecto con los puertos 25 y 465, o un relay saturado), el envío falla al vencer y queda en el log del servicio, y la petición responde y el worker sigue con su ciclo. El correo del enlace de la máquina se reintenta en los ciclos siguientes.
+3. La configuración TLS del dominio público se resuelve en el proxy del host.
+4. Hay que validar la política real del tenant corporativo (cuenta de envío, límites diarios, SPF/DKIM del dominio de `SMTP_FROM`).
 
 ## Actualización de despliegue
 

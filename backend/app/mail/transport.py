@@ -5,6 +5,7 @@ construyen el mensaje y delegan aquí el envío.
 """
 
 import smtplib
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from email.mime.base import MIMEBase
@@ -15,10 +16,48 @@ from collections.abc import Iterator
 from app.config import settings
 
 
+class _DeadlineSMTP(smtplib.SMTP):
+    """``smtplib.SMTP`` con un plazo para toda la conversación.
+
+    El ``timeout`` de ``smtplib`` se aplica a cada operación del socket por
+    separado: un relay que tarda en contestar a cada orden (saturado,
+    *tarpitting*) alargaría el envío tantas veces como órdenes hay (EHLO,
+    STARTTLS, LOGIN, MAIL, RCPT, DATA…). Aquí cada envío y cada respuesta,
+    incluido el saludo TLS, usan como timeout el tiempo que queda hasta el
+    plazo, que empieza al abrir la conexión. Vencido, lanza ``TimeoutError``.
+    """
+
+    def __init__(self, host: str, port: int, timeout: float) -> None:
+        self._deadline = time.monotonic() + timeout
+        super().__init__(host, port, timeout=timeout)
+
+    def _arm(self) -> None:
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("El servidor SMTP no ha completado el envío a tiempo")
+        if self.sock is not None:
+            self.sock.settimeout(remaining)
+
+    def send(self, s: bytes | str) -> None:
+        self._arm()
+        super().send(s)
+
+    def getreply(self) -> tuple[int, bytes]:
+        self._arm()
+        return super().getreply()
+
+
 @contextmanager
 def smtp_connection() -> Iterator[smtplib.SMTP]:
-    """Abre una conexión SMTP aplicando TLS y autenticación si procede."""
-    server = smtplib.SMTP(settings.smtp_host, settings.smtp_port)
+    """Abre una conexión SMTP aplicando TLS y autenticación si procede.
+
+    Toda la conversación tiene un plazo de ``SMTP_TIMEOUT_SECONDS``: un relay
+    que no responde hace fallar el envío en lugar de bloquear la petición de la
+    API o el ciclo del worker que lo envía.
+    """
+    server = _DeadlineSMTP(
+        settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds
+    )
     try:
         server.ehlo()
         if settings.smtp_port == 587:
@@ -27,8 +66,16 @@ def smtp_connection() -> Iterator[smtplib.SMTP]:
         if settings.smtp_user and settings.smtp_pass:
             server.login(settings.smtp_user, settings.smtp_pass)
         yield server
-    finally:
+    except BaseException:
+        # Sin QUIT: con el servidor colgado volvería a esperar.
+        server.close()
+        raise
+    try:
         server.quit()
+    except (smtplib.SMTPException, OSError):
+        # El mensaje ya está entregado: un QUIT fallido no es un fallo de envío
+        # (si lo fuera, el worker reenviaría el correo).
+        server.close()
 
 
 def build_message(to: str, subject: str, body_html: str) -> MIMEMultipart:
