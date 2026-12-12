@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_API_URL: string
   readonly VITE_MAX_UPLOAD_SIZE_MB: string
+  /** Versión del bundle (el commit; "dev" con `npm run dev`). Ver vite.config.ts. */
+  readonly VITE_APP_VERSION?: string
 }
 
 interface ImportMeta {

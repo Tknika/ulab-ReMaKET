@@ -2,6 +2,7 @@ import { getCurrentScope, nextTick, onScopeDispose, watch } from 'vue'
 import type { QueryClient } from '@tanstack/vue-query'
 import apiClient, { handleUnauthorized } from '@/api/axios'
 import { useAuth } from '@/composables/useAuth'
+import { useNewVersion, type VersionNotice } from '@/composables/useNewVersion'
 import { queryClient } from '@/queries/client'
 import { applyServerEvent, type ServerEvent } from '@/queries/events'
 import appRouter from '@/router'
@@ -185,16 +186,22 @@ export function createServerEvents(options: ServerEventsOptions): ServerEvents {
  *   suplantar).
  * - En una pestaña oculta se cierra pasados unos minutos; al volver, reabre y
  *   vuelve a pedir lo que hay en pantalla.
+ * - El `hello` de cada conexión trae la versión desplegada: si no es la del
+ *   bundle, se avisa de que hay una versión nueva (`useNewVersion`).
  */
 export function useServerEvents(
   client: QueryClient = queryClient,
   router: { afterEach: (hook: () => Promise<void>) => () => void } = appRouter,
+  notice: Pick<VersionNotice, 'serverVersion'> = useNewVersion(),
 ): ServerEvents {
   const { token, isAuthenticated } = useAuth()
   const events = createServerEvents({
     url: `${apiClient.defaults.baseURL ?? ''}/events`,
     getToken: getAuthToken,
-    onEvent: (event) => void applyServerEvent(client, event),
+    onEvent: (event) => {
+      if (event.type === 'hello') notice.serverVersion(event.version)
+      void applyServerEvent(client, event)
+    },
     onUnauthorized: handleUnauthorized,
   })
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined

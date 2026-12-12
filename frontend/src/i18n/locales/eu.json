@@ -353,6 +353,11 @@
     "empty": "Ez dago erabiltzailerik",
     "impersonate": "Hasi saioa erabiltzaile honen gisa"
   },
+  "version_notice": {
+    "message": "ReMaKET-en bertsio berri bat dago.",
+    "reload": "Kargatu berriro",
+    "dismiss": "Ezkutatu oharra"
+  },
   "impersonation": {
     "acting_as": "{name} gisa ari zara",
     "until": "{time} arte",

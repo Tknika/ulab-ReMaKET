@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -90,6 +91,26 @@ def open_stream() -> Iterator[Callable[[Api], Stream]]:
     yield _open
     for stream in streams:
         stream.close()
+
+
+def test_the_web_and_the_api_are_the_same_version(world: World) -> None:
+    """La web avisa de una versión nueva si el ``hello`` no trae la de su bundle.
+
+    Con el mismo build no debe avisar: la versión del bundle (``<meta>`` de
+    ``index.html``), la de ``/api/health`` y la del ``hello`` son la misma.
+    """
+    page = httpx.get(f"{BASE_URL}/", timeout=10)
+    assert page.headers["cache-control"].startswith("no-store")  # al recargar llega el bundle nuevo
+    bundle = re.search(r'<meta name="remaket-version" content="([^"]+)"', page.text)
+    assert bundle, "index.html no lleva la versión del bundle"
+    health = httpx.get(f"{BASE_URL}/api/health", timeout=10).json()
+    stream = Stream(world.student(world.center()).api)
+    try:
+        hello = stream.wait_for(lambda e: e["type"] == "hello", timeout=3)
+    finally:
+        stream.close()
+    assert bundle.group(1) == health["version"] == hello["version"]
+    assert bundle.group(1) not in ("", "%VITE_APP_VERSION%")
 
 
 def test_stream_needs_a_session(anonymous: Api) -> None:

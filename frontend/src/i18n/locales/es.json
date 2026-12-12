@@ -353,6 +353,11 @@
     "empty": "No hay usuarios",
     "impersonate": "Iniciar sesión como"
   },
+  "version_notice": {
+    "message": "Hay una nueva versión de ReMaKET.",
+    "reload": "Recargar",
+    "dismiss": "Ocultar el aviso"
+  },
   "impersonation": {
     "acting_as": "Estás actuando como {name}",
     "until": "hasta las {time}",
