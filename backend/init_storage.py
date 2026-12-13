@@ -152,8 +152,17 @@ def ensure_permissions(bucket_id: str) -> None:
 
 
 def main() -> int:
-    if not ADMIN_TOKEN:
-        print("✗ Falta GARAGE_ADMIN_TOKEN.", file=sys.stderr)
+    missing = [
+        name
+        for name, value in (
+            ("GARAGE_ADMIN_TOKEN", ADMIN_TOKEN),
+            ("S3_ACCESS_KEY", settings.s3_access_key),
+            ("S3_SECRET_KEY", settings.s3_secret_key),
+        )
+        if not value
+    ]
+    if missing:
+        print(f"✗ Falta {', '.join(missing)} (los genera `make env` o scripts/init-env.sh).", file=sys.stderr)
         return 1
     print(f"Inicializando Garage en {ADMIN_URL}")
     try:

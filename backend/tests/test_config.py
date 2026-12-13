@@ -57,3 +57,14 @@ def test_jwt_algorithm_rechaza_el_resto(monkeypatch: pytest.MonkeyPatch, algorit
     monkeypatch.setenv("JWT_ALGORITHM", algorithm)
     with pytest.raises(ValidationError, match="jwt_algorithm"):
         Settings(_env_file=None)
+
+
+def test_claves_s3_sin_valor_por_defecto(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sin S3_ACCESS_KEY ni S3_SECRET_KEY quedan vacías: nunca un secreto público del repositorio."""
+    monkeypatch.delenv("S3_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("S3_SECRET_KEY", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.s3_access_key == ""
+    assert settings.s3_secret_key == ""
