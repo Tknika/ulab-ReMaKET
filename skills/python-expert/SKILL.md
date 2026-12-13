@@ -55,7 +55,7 @@ backend/
 - Never return `password_hash` in any response schema.
 - Never return `virtual_machine_url`, `vm_username` or `vm_password` to STUDENT users or in public endpoints.
 - Hash passwords with `hash_password` / `verify_password` (`app/services/auth_service.py`, `bcrypt` directly) — minimum 12 rounds in production.
-- JWT signed with `settings.jwt_secret` using HS256. Validate token on every protected endpoint via `Depends(get_current_user)`.
+- JWT signed with PyJWT (`app/auth/jwt.py`) and `settings.jwt_secret` using HS256 (`JWT_ALGORITHM` only accepts HS256/HS384/HS512); decoding requires `exp` and `sub`. Catch `app.auth.jwt.InvalidTokenError`, never the library's exceptions elsewhere. Validate token on every protected endpoint via `Depends(get_current_user)`.
 
 ## Constraints
 

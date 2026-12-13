@@ -1,9 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError  # Re-exportada: guards.py no depende de PyJWT.
 
 from app.config import settings
+
+#: Claims sin los que un token no es válido (PyJWT los exige al decodificar).
+REQUIRED_CLAIMS = ["exp", "sub"]
 
 #: Validez de un token de suplantación: corta, para que una sesión olvidada
 #: caduque pronto (el token no se puede revocar antes, la sesión no tiene estado).
@@ -63,24 +67,34 @@ def encode_access_token(
 
 
 def decode_access_token(token: str) -> TokenClaims:
-    """Decodifica un JWT de sesión. Lanza JWTError si es inválido o ha caducado."""
-    payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    subject = payload.get("sub")
-    if not isinstance(subject, str) or not subject:
-        raise JWTError("Token sin subject")
+    """Decodifica un JWT de sesión.
+
+    Lanza `InvalidTokenError` (de PyJWT, re-exportada aquí para no depender de la
+    librería fuera de este módulo) si la firma no vale, si ha caducado, si le
+    falta ``exp`` o ``sub`` o si algún claim está mal formado. Solo admite el
+    algoritmo configurado (``JWT_ALGORITHM``, de la familia HS).
+    """
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[settings.jwt_algorithm],
+        options={"require": REQUIRED_CLAIMS},
+    )
+    subject = payload["sub"]
+    if not subject:
+        raise InvalidTokenError("Token sin subject")
     actor: str | None = None
     if "act" in payload:
         act = payload["act"]
         actor = act.get("sub") if isinstance(act, dict) else None
         if not isinstance(actor, str) or not actor:
-            raise JWTError("Claim 'act' mal formado")
+            raise InvalidTokenError("Claim 'act' mal formado")
     scope = payload.get("scope")
     if scope not in (None, READ_SCOPE):
-        raise JWTError("Claim 'scope' desconocido")
-    exp = payload.get("exp")
-    expires_at = datetime.fromtimestamp(exp, timezone.utc) if isinstance(exp, int | float) else None
-    if expires_at is None:
-        raise JWTError("Token sin caducidad")
+        raise InvalidTokenError("Claim 'scope' desconocido")
     return TokenClaims(
-        subject=subject, actor=actor, expires_at=expires_at, read_only=scope == READ_SCOPE
+        subject=subject,
+        actor=actor,
+        expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
+        read_only=scope == READ_SCOPE,
     )
