@@ -16,7 +16,9 @@ El `docker-compose.yml` estándar usa estos servicios:
 4. `migrate`: se ejecuta una vez en cada arranque y termina. Aplica las migraciones pendientes (`alembic upgrade head`).
 5. `api`: solo arranca cuando `storage-init` y `migrate` han terminado bien.
 6. `isard-worker`: crea y elimina las máquinas virtuales de las reservas en IsardVDI (ver [Máquinas virtuales](#máquinas-virtuales-isardvdi)). Sin `ISARD_ENABLED=true` queda inactivo.
-7. `web`
+7. `gateway-monitor-worker`: avisos por correo de los gateways de las maquetas (ver [Gateways](#gateways-de-las-maquetas)).
+8. `retention-worker`: cada hora borra el historial de suplantaciones de más de `IMPERSONATION_RETENTION_DAYS` días (365 por defecto). Sin credenciales externas.
+9. `web`
 
 Los servicios del perfil `backup` (`backup-files` y `backup-restic`) no arrancan con `up`: los usan los scripts de las [copias de seguridad](#copias-de-seguridad).
 
@@ -52,7 +54,7 @@ scripts/init-env.sh        # solo la primera vez: crea .env con secretos aleator
 sudo ./scripts/deploy.sh
 ```
 
-`deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate`, `api` e `isard-worker` y se detiene sin arrancar la API.
+`deploy.sh` construye las imágenes, ejecuta `docker compose up -d --wait` (que incluye la inicialización de Garage y las migraciones) y verifica que la aplicación responde a través de nginx. Si algún paso falla, muestra los logs de `storage-init`, `migrate`, `api` y los workers y se detiene sin arrancar la API.
 
 Equivalente manual: `REMAKET_VERSION=$(git rev-parse --short=12 HEAD) docker compose up -d --build --wait`.
 
