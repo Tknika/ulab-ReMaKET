@@ -36,6 +36,7 @@ describe('VmAccess', () => {
 
   it.each([
     ['scheduled', 'Máquina disponible a partir de las 10:45'],
+    ['queued', 'La máquina empezará a prepararse en un momento (acceso a las 10:45)'],
     ['preparing', 'Preparando la máquina (acceso a las 10:45)'],
     ['waiting', 'Máquina lista: acceso a partir de las 10:45'],
   ] as const)('estado %s: informa de la hora de acceso, sin enlace', (status, text) => {
@@ -50,15 +51,40 @@ describe('VmAccess', () => {
   })
 
   it.each([
-    ['scheduled', null, 'Preparando la máquina…'],
+    ['scheduled', null, 'La máquina empezará a prepararse en un momento'],
+    ['queued', null, 'La máquina empezará a prepararse en un momento'],
     ['preparing', null, 'Preparando la máquina…'],
     ['waiting', null, 'Abriendo el acceso a la máquina…'],
-    ['scheduled', '2030-01-01T06:44:00Z', 'Preparando la máquina…'],
+    ['scheduled', '2030-01-01T06:44:00Z', 'La máquina empezará a prepararse en un momento'],
+    ['queued', '2030-01-01T06:44:00Z', 'La máquina empezará a prepararse en un momento'],
     ['waiting', '2030-01-01T06:44:00Z', 'Abriendo el acceso a la máquina…'],
   ] as const)('estado %s con acceso %s: nunca anuncia una hora pasada', (status, from, text) => {
     const wrapper = render({ status, access_url: null, access_from: from })
     expect(wrapper.text()).toBe(text)
     expect(wrapper.text()).not.toMatch(/\d{1,2}:\d{2}/)
+  })
+
+  it('a la hora de prepararla, y hasta que el worker crea la máquina, no dice que se está preparando', () => {
+    const queued = render({ status: 'queued', access_url: null, access_from: null })
+    expect(queued.text()).not.toContain('Preparando')
+    const preparing = render({ status: 'preparing', access_url: null, access_from: null })
+    expect(preparing.text()).toBe('Preparando la máquina…')
+  })
+
+  it.each([
+    ['scheduled', AT, 'neutral'],
+    ['scheduled', null, 'warn'],
+    ['queued', null, 'warn'],
+    ['preparing', null, 'warn'],
+    ['failed', null, 'danger'],
+  ] as const)('estado %s con acceso %s: color %s', (status, from, variant) => {
+    const badge = render({ status, access_url: null, access_from: from }).get('.badge')
+    expect(badge.classes()).toContain(`badge--${variant}`)
+  })
+
+  it('el profesorado ve los mismos estados que el alumno', () => {
+    const wrapper = render({ status: 'queued', access_url: null, access_from: null }, true)
+    expect(wrapper.text()).toBe('La máquina empezará a prepararse en un momento')
   })
 
   it('el botón de acceso no usa el color de la marca (no parece una acción destructiva)', () => {

@@ -82,6 +82,22 @@ Para ayudar a un centro, la administración puede ver y usar ReMaKET tal como lo
 3. Los recursos se sirven desde `/files/...`.
 4. El frontend normaliza URLs heredadas para resolverlas siempre contra el origen actual.
 
+### Máquina virtual de la reserva
+
+Si la maqueta tiene plantilla de IsardVDI, cada reserva lleva el estado de su máquina (`vm` en `/reservations/me` y `/reservations/teacher`; `backend/app/services/vm_access.py`). Lo ven el alumno en «Mis reservas» y el profesorado del centro de la maqueta en su listado de reservas (`VmAccess.vue`), con los mismos textos salvo el del botón. La máquina se crea `ISARD_LEAD_MINUTES` antes de la franja, y el acceso se abre a esa hora o, si otro alumno tiene la maqueta justo antes, cuando termina su franja (`backend/app/services/vm_schedule.py`).
+
+| `status` | Cuándo | Lo que se ve |
+|---|---|---|
+| `scheduled` | Aún no es la hora de crearla | «Máquina disponible a partir de las…» |
+| `queued` | Ya es la hora, pero `isard-worker` aún no ha creado el despliegue (lo hace en su siguiente vuelta, cada `ISARD_POLL_INTERVAL_SECONDS`) | «La máquina empezará a prepararse en un momento» |
+| `preparing` | El worker la está creando y arrancando (`vm_deployments.status` `PENDING` o `PROVISIONING`) | «Preparando la máquina…» |
+| `waiting` | Lista en IsardVDI, pero aún no se ha abierto el acceso | «Máquina lista: acceso a partir de las…» o «Abriendo el acceso a la máquina…» |
+| `ready` | Acceso abierto, con `access_url` | Botón «Acceder a la máquina» |
+| `failed` | No se pudo preparar (se avisa también por correo) | «No se ha podido preparar la máquina» |
+| `ended` | Acceso terminado o reserva anulada | Nada |
+
+`access_from` es la hora a la que se abrirá el acceso y nunca es una hora pasada. En `queued` y `preparing` solo la lleva cuando la maqueta está ocupada justo antes, y el texto la añade («… (acceso a las…)»). `preparing` significa siempre que el worker está en ello: con `isard-worker` parado, la reserva se queda en `queued`. El paso de `scheduled` a `queued` lo marca en la web el temporizador a la hora de `access_from` (ver abajo); con la maqueta ocupada justo antes, esa hora es posterior a la creación: con el worker en marcha, la web pasa directamente a `preparing` con su evento, y si está parado, a `queued` a la hora de acceso. El resto de pasos los marcan los eventos `reservation.changed` que emite el worker.
+
 ### Actualización en tiempo real
 
 La API avisa a la web cuando cambia algo que se ve en pantalla, con *Server-Sent Events* en `GET /api/events`. Los eventos solo avisan: llevan un tipo y unos ids (`{"type": "gateway.changed", "gateway_id": "…"}`), nunca datos. La pantalla que lo recibe vuelve a pedir los suyos a su endpoint REST de siempre, así que los permisos siguen en un único sitio y por el stream no viaja nada sensible.
@@ -165,7 +181,7 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 2. En `events.ts`, añadir esa clave a los eventos que la cambian. Si ninguno la cambia, falta un evento en el backend (ver abajo).
 3. Tras una acción del usuario, `queryClient.invalidateQueries({ queryKey })` para verla al momento, sin esperar al evento.
 4. Un formulario de edición se rellena con la primera respuesta y no se vuelve a pisar con cada aviso: lo que cambie solo (p. ej. el estado de los equipos en la ficha de la maqueta) se lee directamente de los datos de la consulta. Con `gcTime: 0`, al volver a abrirlo se piden datos nuevos.
-5. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «se está preparando» al llegar `access_from`) se resuelve con un único `setTimeout` a esa hora que invalida la clave: `useInvalidateAt(() => horas, clave)` (`src/composables/useInvalidateAt.ts`).
+5. Sin temporizadores de refresco. Lo que cambia solo con la hora (p. ej. una reserva que pasa de «se preparará a las…» a «empezará a prepararse» al llegar `access_from`; el paso a «se está preparando» lo marca el evento que emite `isard-worker` al crear la máquina) se resuelve con un único `setTimeout` a esa hora que invalida la clave: `useInvalidateAt(() => horas, clave)` (`src/composables/useInvalidateAt.ts`).
 6. En los tests, montar el componente con `createTestQuery()` (`src/test-utils/query.ts`) y simular el evento con `applyServerEvent(query.client, { type: '…', … })`.
 
 **Añadir un evento.**

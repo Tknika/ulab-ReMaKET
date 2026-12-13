@@ -71,14 +71,14 @@ describe('ReservationsPage', () => {
     wrapper.unmount()
   })
 
-  it('a la hora de acceso vuelve a consultar una vez, para pasar a «se está preparando»', async () => {
+  it('a la hora de acceso vuelve a consultar una vez, para pasar a «empezará a prepararse»', async () => {
     const scheduled = {
       ...reservation(null),
       vm: { status: 'scheduled', access_from: '2030-01-01T10:30:00Z', access_url: null },
     } as unknown as ReservationListItem
     vi.mocked(api.getMyReservations)
       .mockResolvedValueOnce([scheduled])
-      .mockResolvedValue([{ ...scheduled, vm: { status: 'preparing', access_from: null, access_url: null } }])
+      .mockResolvedValue([{ ...scheduled, vm: { status: 'queued', access_from: null, access_url: null } }])
     const wrapper = render()
     await flushPromises()
 
@@ -88,6 +88,27 @@ describe('ReservationsPage', () => {
     expect(api.getMyReservations).toHaveBeenCalledTimes(2)
     // Ya no hay ninguna hora por llegar: no se programa nada más.
     await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('de «empezará a prepararse» a «preparando» pasa con el aviso del worker, sin temporizadores', async () => {
+    const queued = {
+      ...reservation(null),
+      vm: { status: 'queued', access_from: null, access_url: null },
+    } as unknown as ReservationListItem
+    vi.mocked(api.getMyReservations)
+      .mockResolvedValueOnce([queued])
+      .mockResolvedValue([{ ...queued, vm: { status: 'preparing', access_from: null, access_url: null } }])
+    const wrapper = render()
+    await flushPromises()
+
+    // Con el worker caído no llega ningún aviso: la reserva se queda en «queued».
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(api.getMyReservations).toHaveBeenCalledTimes(1)
+
+    await applyServerEvent(query.client, { type: 'reservation.changed', reservation_id: 'r1' })
+    await flushPromises()
     expect(api.getMyReservations).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })

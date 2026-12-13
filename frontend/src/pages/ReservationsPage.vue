@@ -79,7 +79,7 @@ function reload(): Promise<void> {
 
 // Los cambios de la reserva y de su máquina llegan como eventos del servidor.
 // Lo único que cambia solo con la hora es el paso de «se preparará a las…» a
-// «se está preparando» al llegar `access_from`: un único aviso a esa hora.
+// «empezará a prepararse» al llegar `access_from`: un único aviso a esa hora.
 useInvalidateAt(() => reservations.value.map((r) => r.vm?.access_from), queryKeys.myReservations)
 
 function formatDateTime(iso: string) {

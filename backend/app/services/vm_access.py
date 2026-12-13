@@ -62,11 +62,13 @@ def _info(
             or now >= reservation.slot.ends_at
         ):
             return None
-        when = _pending_access(db, reservation, now, margins)
-        # Si la hora de acceso ya ha llegado, el worker la preparará en su
-        # próxima pasada: para el usuario ya se está preparando.
+        # Ya es la hora de crearla, pero el worker aún no ha pasado: lo hará
+        # en su próxima vuelta. Hasta que cree el despliegue no se dice que se
+        # está preparando (si el worker está caído, no sería cierto).
+        created = now >= reservation.slot.starts_at - margins.lead
         return ReservationVmInfo(
-            status="scheduled" if when else "preparing", access_url=None, access_from=when
+            status="queued" if created else "scheduled", access_url=None,
+            access_from=_pending_access(db, reservation, now, margins),
         )
     if cancelled:
         return ReservationVmInfo(status="ended", access_url=None, access_from=None)
