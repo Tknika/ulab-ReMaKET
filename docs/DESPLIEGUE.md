@@ -18,6 +18,8 @@ El `docker-compose.yml` estándar usa estos servicios:
 6. `isard-worker`: crea y elimina las máquinas virtuales de las reservas en IsardVDI (ver [Máquinas virtuales](#máquinas-virtuales-isardvdi)). Sin `ISARD_ENABLED=true` queda inactivo.
 7. `web`
 
+Los servicios del perfil `backup` (`backup-files` y `backup-restic`) no arrancan con `up`: los usan los scripts de las [copias de seguridad](#copias-de-seguridad).
+
 `docker-compose.yml` **es el stack de producción** y funciona por sí solo. Los otros dos ficheros no son alternativas a él, sino añadidos que se cargan encima para otros entornos:
 
 | Entorno | Ficheros | Cómo se levanta |
@@ -287,20 +289,89 @@ Para ejecutarlo a mano: `docker compose run --rm storage-init`.
 
 La configuración de Garage está en `scripts/garage.toml`.
 
-## Persistencia y backup
+## Persistencia y copias de seguridad
 
 Volúmenes persistentes:
 
 1. `postgres-data`
 2. `garage-meta` y `garage-data`
 
-El playbook de Ansible guarda una copia de la base de datos (`pg_dump`) en `/opt/remaket-backups/` antes de cada actualización; no sustituye a una copia periódica.
+Además, `.env` e `isard.env` guardan secretos que se generan en el servidor y no existen en ningún otro sitio (`JWT_SECRET`, `GATEWAY_SECRETS_KEY`, el par de claves de las contraseñas de IsardVDI…). Sin `GATEWAY_SECRETS_KEY` no se pueden descifrar los secretos de los gateways guardados en la base de datos; sin la clave privada del worker, las contraseñas en cola para IsardVDI.
 
-Elementos que conviene respaldar:
+El `pg_dump` que hace el playbook antes de cada actualización (`/opt/remaket-backups/`) sirve para volver atrás si la actualización falla, no para recuperarse de un desastre: solo es de la base de datos y se queda en el propio servidor.
 
-1. Base de datos PostgreSQL.
-2. Objetos almacenados en Garage (volúmenes `garage-meta` y `garage-data`).
-3. Fichero `.env` del entorno.
+### Copias de seguridad
+
+Las copias son **del servidor, no de la aplicación**: las configura el playbook de Ansible (rol `backup`) y las hace `scripts/backup.sh` desde un temporizador de systemd (`remaket-backup.timer`, cada noche). ReMaKET no conoce el repositorio ni sus credenciales: solo registra el resultado de cada copia, lo enseña a la administración en **Administración → Copias de seguridad** y le avisa por correo cuando una falla (y cuando vuelven a funcionar). La restauración tampoco pasa por ReMaKET: es el playbook `restore.yml` sobre un servidor limpio, así que no depende de que la aplicación funcione.
+
+Cada copia, sin parar el servicio:
+
+| Qué | Cómo |
+|---|---|
+| Base de datos | `pg_dump --format=custom` (consistente en caliente) |
+| Ficheros subidos | el bucket de Garage por su API S3 (`rclone sync`, servicio `backup-files`), con las mismas claves que la API |
+| Configuración y secretos | `.env` e `isard.env` |
+| Versión desplegada | `VERSION` (commit) y la etiqueta `version=` del snapshot |
+
+Todo se deja en `/var/backups/remaket` (que se conserva, para que la siguiente copia sea incremental) y [restic](https://restic.net/) lo sube **cifrado y deduplicado** a un repositorio externo (servicio `backup-restic`): las copias diarias de lo que no cambia apenas ocupan. Después aplica la retención (por defecto 7 diarias, 4 semanales y 6 mensuales) y registra la copia en ReMaKET (`python -m app.cli.backup_report` en el contenedor de la API).
+
+rclone y restic van en contenedores del perfil `backup` de `docker-compose.yml` (no arrancan con `up`), con la versión fijada como el resto de imágenes. Solo `backup-restic` carga `backup.env` (repositorio, contraseña y credenciales), que escribe el playbook con permisos `0600`.
+
+Configuración en el inventario (los secretos, con `ansible-vault`; todas las variables en `deploy/ansible/roles/backup/defaults/main.yml`):
+
+```yaml
+backup_repository: s3:https://s3.example.org/remaket-backups
+backup_password: "{{ vault_backup_password }}"
+backup_env:
+  AWS_ACCESS_KEY_ID: "{{ vault_backup_access_key }}"
+  AWS_SECRET_ACCESS_KEY: "{{ vault_backup_secret_key }}"
+```
+
+Sin `backup_repository`, el playbook avisa de que el servidor no tiene copias. El repositorio debe estar **fuera del proveedor del servidor** (un bucket S3 de otro proveedor, un rest-server, un SFTP con `backup_ssh_private_key`…), y la contraseña de restic custodiada además fuera del servidor y del inventario: sin ella las copias son irrecuperables. El primer `backup.sh` inicializa el repositorio; uno que no responde o una contraseña equivocada hacen fallar la copia (nunca crean otro).
+
+Operación:
+
+```bash
+sudo systemctl start remaket-backup          # una copia ahora
+systemctl list-timers remaket-backup.timer   # la próxima
+journalctl -u remaket-backup                 # el detalle de cada copia
+cd /opt/remaket && sudo docker compose --profile backup run --rm backup-restic snapshots   # copias del repositorio
+```
+
+La pantalla de copias avisa si la última correcta tiene más de `BACKUP_MAX_AGE_HOURS` horas (26, para una copia diaria con su retraso aleatorio), también si el temporizador ha dejado de ejecutarse. Antes de parar los servicios, una actualización con el playbook espera a que termine la copia en marcha; una copia que empiece durante la actualización (servicios parados) falla y se avisa, y la siguiente va bien.
+
+### Restaurar
+
+Tras un desastre, en un servidor nuevo con el mismo inventario (mismo `remaket_domain`, o `backup_host` apuntando al servidor perdido) y la misma `remaket_version` que la copia, o posterior:
+
+```bash
+ansible-playbook site.yml restore.yml -e restore_confirm=true
+```
+
+`site.yml` instala ReMaKET vacío, sin arrancar `isard-worker` ni `gateway-monitor-worker` (con `restore_confirm`, `remaket_stopped_services` los deja parados: con la base de datos vacía, `isard-worker` borraría en IsardVDI los grupos de las maquetas y los gateways), y `restore.yml` (`scripts/restore.sh`) le pone encima la última copia:
+
+1. Busca la copia y comprueba que su versión no es posterior a la desplegada (las migraciones solo van hacia delante; si lo es, pide desplegar esa versión).
+2. La descarga (`restic restore`) en `/var/backups/remaket-restore`.
+3. Para todo menos PostgreSQL y Garage.
+4. Restaura `.env` e `isard.env` de la copia, salvo `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `S3_ACCESS_KEY` y `S3_SECRET_KEY`, que son de este Garage y no de los datos. Los anteriores quedan en `before-restore.env` e `isard.before-restore.env`.
+5. Recrea la base de datos y carga la copia (`pg_restore`).
+6. Deja el bucket de Garage igual que en la copia (`rclone sync`).
+7. Arranca (`migrate` aplica las migraciones que falten); el playbook vuelve a aplicar los valores del inventario (dominio, SMTP, IsardVDI…) y comprueba que la API responde.
+
+En un servidor de 2 vCPU y 4 GB, las dos cosas juntas tardan unos 4 minutos, casi todos en construir las imágenes; la restauración en sí, menos de un minuto con una base de datos pequeña (crece con la base de datos y el bucket, sobre todo por la descarga).
+
+Como se restauran `JWT_SECRET` y la clave de los gateways, las sesiones abiertas siguen valiendo y los gateways siguen conectando sin repetir el alta. Otras opciones: `-e restore_snapshot=<id>` (una copia concreta, de `restic snapshots`), `-e restore_from_host=<nombre>` (las copias de otro servidor). Sin Ansible: `sudo scripts/restore.sh --yes` en `/opt/remaket`, con `backup.env` en su sitio.
+
+**Probar la restauración** (conviene hacerlo de vez en cuando) en un servidor temporal, con `remaket_environment: staging` (Mailpit captura todo el correo), `backup_timer_enabled: false` (que no escriba en el repositorio) y `-e restore_isolated=true`: no arrancan `isard-worker` ni `gateway-monitor-worker` e `ISARD_ENABLED=false`, para que el servidor restaurado no cree ni borre máquinas en IsardVDI ni avise a nadie de los gateways. El servidor de prueba se elimina al acabar.
+
+En local, contra el stack de desarrollo, sirve un rest-server en su red y `backup.env` con `RESTIC_REPOSITORY='rest:http://rest:8000/remaket'` y `RESTIC_PASSWORD`:
+
+```bash
+docker run -d --rm --network remaket-dev_default --name rest -e OPTIONS=--no-auth restic/rest-server:0.14.0
+export BACKUP_COMPOSE="docker compose -p remaket-dev -f docker-compose.yml -f compose.dev.yml"
+export BACKUP_DIR=$PWD/.backup BACKUP_RESTORE_DIR=$PWD/.backup-restore
+scripts/backup.sh && scripts/restore.sh --yes    # restaurar un stack de desarrollo tarda unos 20 s
+```
 
 ## Seguridad básica
 
@@ -324,4 +395,4 @@ Las rutas de objeto (`images/...`, `docs/...`) no cambian, por lo que la base de
 
 ## Backup de Garage
 
-Con tráfico bajo basta una copia periódica del bucket: `rclone sync garage:remaket /ruta/backup/remaket`, o una copia de los volúmenes `garage-meta` y `garage-data` con el servicio parado.
+Los ficheros de Garage entran en las copias de seguridad del servidor, copiados por su API S3 (ver [Copias de seguridad](#copias-de-seguridad)). No se copian los volúmenes `garage-meta` y `garage-data` en marcha: la copia no sería consistente.

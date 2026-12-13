@@ -14,8 +14,9 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 2. Gestiona usuarios.
 3. Consulta el catálogo administrativo de maquetas y estadísticas.
 4. Da de alta los gateways de las maquetas, los asigna a un centro, ve su estado y les pide acciones remotas: reiniciar, reintentar la configuración y enviar su registro. También consulta las copias de su configuración y revisa los cambios hechos a mano (`docs/GATEWAYS.md`).
-5. No puede crear, editar ni gestionar franjas de maquetas de profesor.
-6. Puede iniciar sesión como cualquier usuario que no sea administrador, con acceso completo, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)).
+5. Consulta el estado de las copias de seguridad del servidor (solo lectura: las hace y configura el servidor, no ReMaKET) y recibe un correo cuando una falla (`docs/DESPLIEGUE.md`, «Copias de seguridad»).
+6. No puede crear, editar ni gestionar franjas de maquetas de profesor.
+7. Puede iniciar sesión como cualquier usuario que no sea administrador, con acceso completo, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)).
 
 ### Profesor
 
@@ -44,6 +45,8 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 4. `garage`: almacenamiento S3 (Garage) de imágenes y PDFs; se inicializa con `scripts/deploy.sh` (ver `docs/DESPLIEGUE.md`).
 5. `isard-worker`: crea, da acceso y elimina las máquinas virtuales de las reservas en IsardVDI y mantiene las cuentas de su categoría (`backend/app/workers/isard.py`). Es el único proceso con credenciales de IsardVDI (ver `docs/DESPLIEGUE.md`).
 6. `gateway-monitor-worker`: vigila los gateways de las maquetas y avisa por correo de las incidencias (`backend/app/workers/gateway_monitor.py`, ver `docs/GATEWAYS.md`).
+
+Las copias de seguridad del servidor no son un componente de la aplicación: las hace `scripts/backup.sh` desde un temporizador del servidor, con los servicios `backup-files` y `backup-restic` del perfil `backup` (no arrancan con `up`), y las registra en ReMaKET al terminar con `python -m app.cli.backup_report` (ver `docs/DESPLIEGUE.md`).
 
 La API y los workers se avisan de los cambios por PostgreSQL (`LISTEN/NOTIFY`), y la API se los pasa a la web en tiempo real (ver [Actualización en tiempo real](#actualización-en-tiempo-real)).
 
@@ -138,6 +141,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | `User` (alta, baja, nombre, email, rol, idioma, centro, activo, contraseña provisional) | `user.changed` (`user_id`) | la administración y, si es alumnado, el profesorado de su centro (el de antes y el de después) |
 | Catálogo de plantillas de IsardVDI (`IsardCatalogTemplate`, salvo `synced_at`) y cuentas de IsardVDI que se vinculan (`LinkedAccount.external_id`) | `isard_templates.changed` (sin ids: uno por sincronización) | el profesorado del centro del propietario de cada plantilla |
 | `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
+| `BackupRun` (cada copia de seguridad que registra el servidor, y las antiguas que se borran) | `backups.changed` (sin ids) | la administración |
 
 Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `app/events/isard_worker.py`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje con la audiencia de todas.
 
@@ -300,6 +304,10 @@ El esquema vive en `backend/app/models/` y se versiona con Alembic
   ciclo).
 - `mockups.isard_user_id` — usuario de IsardVDI de cada maqueta, dueño de las
   máquinas de sus reservas.
+- `backup_runs` — copias de seguridad del servidor que ha registrado
+  `scripts/backup.sh` (resultado, snapshot, tamaño, retención y, si falló, el
+  final de su salida). Se conservan las 100 últimas. Sin credenciales del
+  repositorio: ReMaKET no las conoce.
 
 El API mantiene los cuatro buckets separados (`materials`, `practices`,
 `examples`, `teaching_resources`) aunque compartan tabla: la unificación es
@@ -335,10 +343,13 @@ Variables documentadas en `.env.example`:
 21. `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES`, `ISARD_MAX_CONCURRENT_VMS` (calendario y capacidad de las máquinas virtuales)
 22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)
 23. `GATEWAY_API_URL`, `GATEWAY_HEARTBEAT_SECONDS`, `GATEWAY_ENROLLMENT_HOURS`, `GATEWAY_PUBLISHED_POOL`, `GATEWAY_PUBLISHED_PREFIX`, `GATEWAY_ISARD_NETWORK`, `GATEWAY_SECRETS_KEY`, `GATEWAY_MONITOR_INTERVAL_SECONDS`, `GATEWAY_BACKUP_MINUTES`, `GATEWAY_BACKUP_KEEP`, `GATEWAY_MANAGEMENT_NETWORKS` (gateways de las maquetas, ver `docs/GATEWAYS.md`)
+24. `BACKUP_MAX_AGE_HOURS` (antigüedad máxima de la última copia de seguridad correcta antes de que la pantalla de copias avise)
 
 Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME`,
 `ISARD_PASSWORD`, `ISARD_PASSWORD_PRIVATE_KEY`…) no van en `.env` sino en
-`isard.env` (ver `isard.env.example`), que solo carga el worker.
+`isard.env` (ver `isard.env.example`), que solo carga el worker. Las del
+repositorio de copias de seguridad, en `backup.env` (lo escribe el playbook),
+que solo carga `backup-restic`.
 
 ### Frontend local
 
