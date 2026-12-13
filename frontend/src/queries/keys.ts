@@ -26,6 +26,8 @@ export const queryKeys = {
   /** Datos de una maqueta: ficha de edición y franjas (profesorado)… */
   mockup: (id: string) => ['mockup', id] as const,
   managedMockup: (id: string) => ['mockup', id, 'managed'] as const,
+  /** Recursos didácticos de la ficha pública (profesorado). */
+  teachingResources: (id: string) => ['mockup', id, 'teaching_resources'] as const,
   /**
    * Ficha pública de una maqueta, con su calendario. Va por `slug` (es lo que
    * hay en la URL); los eventos la encuentran por el `id` de sus datos.
