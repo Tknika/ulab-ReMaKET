@@ -11,6 +11,7 @@
         <strong>{{ t('impersonation.acting_as', { name: `${user.first_name} ${user.last_name}` }) }}</strong>
         · {{ t(`users.role_${user.role.toLowerCase()}`) }}
         <template v-if="until"> · {{ t('impersonation.until', { time: until }) }}</template>
+        <template v-if="impersonationReadOnly"> · {{ t('impersonation.read_only') }}</template>
       </span>
       <button
         type="button"
@@ -34,7 +35,7 @@ import { formatMadridTime } from '@/utils/datetime'
 
 const { t } = useI18n()
 const router = useRouter()
-const { user, isImpersonating, impersonationExpiresAt, stopImpersonation } = useAuth()
+const { user, isImpersonating, impersonationExpiresAt, impersonationReadOnly, stopImpersonation } = useAuth()
 const { currentLocale } = useLocale()
 
 const leaving = ref(false)
@@ -45,8 +46,8 @@ const until = computed(() =>
 async function leave(): Promise<void> {
   leaving.value = true
   try {
-    await stopImpersonation()
-    await router.push(`/${currentLocale.value}/admin/users`)
+    const returnTo = await stopImpersonation()
+    await router.push(`/${currentLocale.value}/${returnTo ?? 'admin/users'}`)
   } finally {
     leaving.value = false
   }

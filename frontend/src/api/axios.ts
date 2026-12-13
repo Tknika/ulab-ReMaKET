@@ -1,5 +1,12 @@
 import axios from 'axios'
-import { clearImpersonation, getAuthToken, getImpersonation, removeAuthToken } from '@/utils/auth'
+import { i18n } from '@/i18n'
+import {
+  clearImpersonation,
+  getAuthToken,
+  getImpersonation,
+  impersonationReturnPath,
+  removeAuthToken,
+} from '@/utils/auth'
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:4004',
@@ -21,9 +28,10 @@ apiClient.interceptors.request.use((config) => {
  */
 export function handleUnauthorized(): void {
   const locale = window.location.pathname.split('/')[1]
-  if (getImpersonation()) {
+  const impersonation = getImpersonation()
+  if (impersonation) {
     clearImpersonation()
-    window.location.href = `/${locale}/admin/users`
+    window.location.href = impersonationReturnPath(locale, impersonation)
   } else {
     removeAuthToken()
     window.location.href = `/${locale}/login`
@@ -34,6 +42,11 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) handleUnauthorized()
+    else if (error.response?.status === 403 && getImpersonation()?.read_only && error.response.data) {
+      // Suplantación de solo lectura: la API rechaza todo cambio. Se muestra en
+      // el idioma de la web en vez del detalle de la API.
+      error.response.data.detail = i18n.global.t('impersonation.read_only_blocked')
+    }
     return Promise.reject(error)
   }
 )

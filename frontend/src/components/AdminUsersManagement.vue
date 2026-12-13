@@ -377,7 +377,7 @@ async function handleImpersonate(u: ManagedUser) {
   impersonatingId.value = u.id
   error.value = null
   try {
-    await startImpersonation(u.id)
+    await startImpersonation(u.id, 'admin/users')
     await router.push(`/${currentLocale.value}/dashboard`)
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('impersonation.start_error'))

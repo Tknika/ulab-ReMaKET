@@ -17,7 +17,7 @@ vi.mock('@/api/auth', () => ({
 vi.mock('@/api/users', () => ({ getMe: api.getMe }))
 
 import { useAuth } from '@/composables/useAuth'
-import { getAuthToken, setAuthToken } from '@/utils/auth'
+import { getAuthToken, getImpersonation, setAuthToken } from '@/utils/auth'
 
 describe('useAuth: suplantación', () => {
   beforeEach(() => {
@@ -34,10 +34,11 @@ describe('useAuth: suplantación', () => {
       access_token: 'token-profe',
       user: teacher,
       expires_at: '2026-12-06T10:00:00Z',
+      read_only: false,
     })
     const auth = useAuth()
 
-    await auth.startImpersonation('t1')
+    await auth.startImpersonation('t1', 'admin/users')
 
     expect(api.impersonate).toHaveBeenCalledWith('t1')
     expect(auth.isImpersonating.value).toBe(true)
@@ -45,6 +46,22 @@ describe('useAuth: suplantación', () => {
     expect(auth.impersonationExpiresAt.value).toBe('2026-12-06T10:00:00Z')
     expect(getAuthToken()).toBe('token-profe')
     expect(localStorage.getItem('remaket_token')).toBe('token-admin')
+    expect(auth.impersonationReadOnly.value).toBe(false)
+  })
+
+  it('el profesorado suplanta en solo lectura y vuelve a «Mis alumnos»', async () => {
+    const student = { id: 's1', first_name: 'Ane', last_name: 'Ikaslea', role: 'STUDENT' }
+    api.impersonate.mockResolvedValue({ access_token: 'token-alumna', user: student, expires_at: 'x', read_only: true })
+    api.stopImpersonation.mockResolvedValue(undefined)
+    api.getMe.mockResolvedValue(teacher)
+    const auth = useAuth()
+
+    await auth.startImpersonation('s1', 'students')
+
+    expect(auth.impersonationReadOnly.value).toBe(true)
+    expect(getImpersonation()).toMatchObject({ read_only: true, return_to: 'students' })
+    expect(await auth.stopImpersonation()).toBe('students')
+    expect(auth.impersonationReadOnly.value).toBe(false)
   })
 
   it('vuelve a la sesión propia', async () => {
@@ -52,7 +69,7 @@ describe('useAuth: suplantación', () => {
     api.stopImpersonation.mockResolvedValue(undefined)
     api.getMe.mockResolvedValue(admin)
     const auth = useAuth()
-    await auth.startImpersonation('t1')
+    await auth.startImpersonation('t1', 'admin/users')
 
     await auth.stopImpersonation()
 
@@ -67,7 +84,7 @@ describe('useAuth: suplantación', () => {
     api.stopImpersonation.mockRejectedValue(new Error('sin red'))
     api.getMe.mockResolvedValue(admin)
     const auth = useAuth()
-    await auth.startImpersonation('t1')
+    await auth.startImpersonation('t1', 'admin/users')
 
     await auth.stopImpersonation()
 
@@ -79,7 +96,7 @@ describe('useAuth: suplantación', () => {
     api.impersonate.mockResolvedValue({ access_token: 'token-profe', user: teacher, expires_at: 'x' })
     api.stopImpersonation.mockResolvedValue(undefined)
     const auth = useAuth()
-    await auth.startImpersonation('t1')
+    await auth.startImpersonation('t1', 'admin/users')
 
     auth.logout()
 

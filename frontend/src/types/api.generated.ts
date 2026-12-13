@@ -55,7 +55,10 @@ export interface paths {
         put?: never;
         /**
          * Impersonate
-         * @description Token para actuar como otro usuario (nunca otro administrador) durante 1 h.
+         * @description Token para actuar como otro usuario durante 1 h.
+         *
+         *     La administración, como cualquiera que no sea administrador; el profesorado,
+         *     solo como los alumnos de su centro y en solo lectura.
          */
         post: operations["impersonate_auth_impersonate__user_id__post"];
         delete?: never;
@@ -1975,6 +1978,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Read Only */
+            read_only: boolean;
             user: components["schemas"]["AuthUserResponse"];
         };
         /** ImportStudentsCsvRequest */
