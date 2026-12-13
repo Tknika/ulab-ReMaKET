@@ -1,6 +1,6 @@
 ---
 name: cybersecurity
-description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to S3 storage (Garage); reviewing cryptographic implementations with passlib and python-jose."
+description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to S3 storage (Garage); reviewing cryptographic implementations with bcrypt and python-jose."
 ---
 
 # Cybersecurity Expert (FastAPI + Vue.js Stack)
@@ -19,7 +19,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - Auditing OWASP Top 10 compliance in the current codebase
 - Implementing rate limiting or abuse prevention on FastAPI endpoints
 - Reviewing file uploads to S3 storage (Garage) for malicious content risks
-- Reviewing cryptographic implementations (passlib, python-jose)
+- Reviewing cryptographic implementations (bcrypt, python-jose)
 
 ## OWASP Top 10 — Application-Specific Controls
 
@@ -30,7 +30,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - Users can only modify their own resources unless they are TEACHER (own center) or ADMIN (global).
 
 ### A02 – Cryptographic Failures
-- Passwords hashed with `passlib.CryptContext(schemes=["bcrypt"], deprecated="auto")` with bcrypt cost factor **12** in production.
+- Passwords hashed with `bcrypt` directly (`hash_password` / `verify_password` in `app/services/auth_service.py`), cost factor **12** in production. bcrypt only uses the first 72 bytes and bcrypt 5 rejects longer input, so `_password_bytes` truncates first.
 - JWT signed with `HS256` using `settings.jwt_secret` — minimum 32 random bytes. Key loaded from environment, never hardcoded.
 - HTTPS / TLS 1.3 terminated at the nginx or Traefik reverse proxy. The FastAPI container only listens on HTTP internally.
 - Never store tokens in `sessionStorage` — only `localStorage` (Remaket's choice) or `httpOnly` cookies. If using `localStorage`, mitigate XSS with strict CSP.
@@ -81,10 +81,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 ```python
 # backend/app/auth/jwt.py
 from jose import jwt, JWTError
-from passlib.context import CryptContext
 from app.config import settings
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def create_access_token(subject: str) -> str:
     expire = datetime.utcnow() + timedelta(seconds=settings.jwt_expires_in_seconds)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from passlib.context import CryptContext
+import bcrypt
 from sqlalchemy.orm import Session
 
 from app.auth.jwt import create_access_token
@@ -10,15 +10,25 @@ from app.models import User
 from app.policies import find_user_by_email
 from app.schemas.auth import AuthResponse
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Coste de bcrypt. Los tests lo bajan para que la suite no se dedique a cifrar.
+BCRYPT_ROUNDS = 12
+# bcrypt solo usa los primeros 72 bytes de la contraseña. passlib los recortaba
+# en silencio y bcrypt 5 rechaza las más largas: se recortan aquí para que las
+# contraseñas largas ya guardadas sigan validando.
+_BCRYPT_MAX_BYTES = 72
+
+
+def _password_bytes(plain: str) -> bytes:
+    return plain.encode("utf-8")[:_BCRYPT_MAX_BYTES]
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    return bcrypt.checkpw(_password_bytes(plain), hashed.encode("ascii"))
 
 
 def hash_password(plain: str) -> str:
-    return pwd_context.hash(plain)
+    salt = bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    return bcrypt.hashpw(_password_bytes(plain), salt).decode("ascii")
 
 
 def authenticate_user(db: Session, email: str, password: str) -> User | None:

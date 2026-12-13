@@ -36,12 +36,13 @@ from app.dependencies import get_db
 from app.main import app
 from app.models import User
 from app.models.enums import Language, Role
-from app.services.auth_service import hash_password, pwd_context
+from app.services import auth_service
+from app.services.auth_service import hash_password
 
 # bcrypt con el coste mínimo: con el de producción (12 rondas) cifrar las
 # contraseñas de los fixtures ocupa casi todo el tiempo de la suite. Solo
 # afecta a los tests; producción mantiene su coste.
-pwd_context.update(bcrypt__rounds=4)
+auth_service.BCRYPT_ROUNDS = 4
 
 # ── Dobles de email ───────────────────────────────────────────────────────────
 
