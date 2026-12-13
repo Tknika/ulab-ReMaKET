@@ -57,6 +57,8 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
       return typeof event.gateway_id === 'string'
         ? [key(queryKeys.gateways), key(queryKeys.gateway(event.gateway_id)), key(queryKeys.managedMockups)]
         : [key(queryKeys.gateways), key(queryKeys.managedMockups)]
+    case 'backups.changed':
+      return [key(queryKeys.backups)]
     default:
       return []
   }

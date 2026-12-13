@@ -36,6 +36,8 @@ export const queryKeys = {
   users: ['users'] as const,
   adminUsers: ['users', 'all'] as const,
   centerStudents: ['users', 'students'] as const,
+  /** Copias de seguridad del servidor (administración). */
+  backups: ['backups'] as const,
   /** Plantillas de IsardVDI que el centro puede usar en sus maquetas. */
   isardTemplates: ['isard_templates'] as const,
 }

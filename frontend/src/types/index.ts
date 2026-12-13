@@ -89,6 +89,10 @@ export type GatewayAction = Schemas['GatewayAction']
 export type GatewayLog = Schemas['GatewayLog']
 export type GatewayBackup = Schemas['GatewayBackupResponse']
 
+// Copias de seguridad del servidor (solo lectura)
+export type BackupRun = Schemas['BackupRunResponse']
+export type BackupStatus = Schemas['BackupStatusResponse']
+
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']
 export type BatchAvailabilityRequest = Schemas['BatchAvailabilityRequest']
