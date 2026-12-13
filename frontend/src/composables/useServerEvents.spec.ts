@@ -191,6 +191,8 @@ describe('createServerEvents', () => {
     sse.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    // Con el token rechazado: si la pestaña ya usa otro, no se cierra nada.
+    expect(onUnauthorized).toHaveBeenCalledWith(auth.token.value)
     expect(sse.running).toBe(false)
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(f.fn).toHaveBeenCalledTimes(1)

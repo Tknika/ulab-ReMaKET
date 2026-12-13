@@ -8,7 +8,9 @@ sesión» anota el fin. Todo ello, además de la línea ``AUDIT`` del log.
 
 Un token de suplantación sin fila (p. ej. emitido antes de que existiera el
 historial, o ya borrada por la retención) no vale: así ninguna petición
-suplantada queda fuera del historial.
+suplantada queda fuera del historial. Tampoco vale el de una suplantación
+terminada: «Volver a mi sesión» revoca el token. Si se cierra la pestaña sin
+volver, vale hasta que caduca.
 
 La administración lo consulta en «Administración → Suplantaciones»
 (``GET /admin/impersonations``). Se conserva ``IMPERSONATION_RETENTION_DAYS``
@@ -85,14 +87,19 @@ def record_request(
 ) -> bool:
     """Registra una petición hecha con el token de ``session_id``.
 
-    Devuelve False, sin registrar nada, si la suplantación no existe o no es
-    de ``actor`` sobre ``target``: el token no debe valer. Hace commit, para
+    Devuelve False, sin registrar nada, si la suplantación no existe, no es
+    de ``actor`` sobre ``target`` o ya ha terminado: el token no debe valer. Hace commit, para
     que la petición quede aunque después falle o se rechace.
     """
     if session_id is None:
         return False
     session = db.get(ImpersonationSession, session_id)
-    if session is None or session.actor_id != actor.id or session.user_id != target.id:
+    if (
+        session is None
+        or session.actor_id != actor.id
+        or session.user_id != target.id
+        or session.ended_at is not None
+    ):
         return False
     db.add(ImpersonationRequest(session_id=session.id, at=_now(), method=method, path=path[:PATH_MAX]))
     db.commit()
@@ -100,7 +107,7 @@ def record_request(
 
 
 def close_session(db: Session, session_id: str | None) -> None:
-    """Anota el fin («Volver a mi sesión»). Solo la primera vez."""
+    """Anota el fin («Volver a mi sesión»): desde ahí, el token deja de valer."""
     if session_id is None:
         return
     session = db.get(ImpersonationSession, session_id)

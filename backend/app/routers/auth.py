@@ -72,5 +72,5 @@ def stop_impersonation(
     ctx: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> None:
-    """Registra el fin de la suplantación; se llama con el token suplantado."""
+    """Registra el fin de la suplantación y revoca su token; se llama con el token suplantado."""
     impersonation_service.stop(db, ctx)

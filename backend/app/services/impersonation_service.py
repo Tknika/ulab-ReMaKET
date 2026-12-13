@@ -13,8 +13,9 @@ fin y cada petición quedan en el registro de auditoría (log ``AUDIT``) y en el
 historial de la base de datos (`app.services.impersonation_history`), que
 consulta la administración.
 
-El token no se puede revocar: «Volver a mi sesión» solo registra el fin y la
-web lo descarta; si se pierde, deja de valer al caducar.
+«Volver a mi sesión» anota el fin en el historial y, con ello, revoca el
+token: deja de valer aunque no haya caducado. Si se cierra la pestaña sin
+volver, el token vale hasta que caduca.
 """
 
 from uuid import uuid4

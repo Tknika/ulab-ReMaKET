@@ -78,7 +78,7 @@ export interface paths {
         post?: never;
         /**
          * Stop Impersonation
-         * @description Registra el fin de la suplantación; se llama con el token suplantado.
+         * @description Registra el fin de la suplantación y revoca su token; se llama con el token suplantado.
          */
         delete: operations["stop_impersonation_auth_impersonate_delete"];
         options?: never;

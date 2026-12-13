@@ -16,8 +16,8 @@ class ImpersonationSession(Base):
     Se crea al emitir el token (``impersonation_service.start``); su ``id`` va
     en el token como ``jti`` y cada petición que lo usa deja una fila en
     ``impersonation_requests``. ``ended_at`` solo se rellena con «Volver a mi
-    sesión»: si se cierra la pestaña, el token caduca en ``expires_at`` sin
-    registro del fin.
+    sesión», y desde ese momento el token no vale (revocado). Si se cierra la
+    pestaña, el token caduca en ``expires_at`` sin registro del fin.
 
     Guarda el email y el rol de las dos partes tal como eran al empezar, para
     que el historial siga diciendo quién fue aunque después cambien o se

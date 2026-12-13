@@ -10,7 +10,7 @@ from app.config import settings
 REQUIRED_CLAIMS = ["exp", "sub"]
 
 #: Validez de un token de suplantación: corta, para que una sesión olvidada
-#: caduque pronto (el token no se puede revocar antes, la sesión no tiene estado).
+#: caduque pronto («Volver a mi sesión» revoca el token, pero cerrar la pestaña no).
 IMPERSONATION_TTL_SECONDS = 3600
 #: Valor de ``scope`` en un token de solo lectura.
 READ_SCOPE = "read"

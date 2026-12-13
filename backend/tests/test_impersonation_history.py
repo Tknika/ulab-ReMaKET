@@ -125,6 +125,34 @@ class TestRegistro:
         db_session.refresh(session)
         assert session.ended_at is not None
 
+    def test_volver_a_mi_sesion_revoca_el_token(
+        self, client: TestClient, db_session: Session, admin: User, teacher: User, auth_headers
+    ) -> None:
+        token = impersonate(client, admin, teacher, auth_headers)
+        assert client.get("/users/me", headers=bearer(token)).status_code == 200
+        assert client.delete("/auth/impersonate", headers=bearer(token)).status_code == 204
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+        # Volver otra vez tampoco vale (la web lo ignora), y el fin no cambia.
+        session = db_session.get(ImpersonationSession, decode_access_token(token).session_id)
+        assert session is not None
+        db_session.refresh(session)
+        ended_at = session.ended_at
+        assert client.delete("/auth/impersonate", headers=bearer(token)).status_code == 401
+        db_session.refresh(session)
+        assert session.ended_at == ended_at
+        # Las peticiones rechazadas no se registran: la suplantación ya terminó.
+        assert requests_of(db_session, session.id) == [("GET", "/users/me"), ("DELETE", "/auth/impersonate")]
+        # La sesión propia sigue intacta.
+        assert client.get("/users/me", headers=auth_headers(admin)).status_code == 200
+
+    def test_una_suplantacion_nueva_no_depende_de_la_anterior(
+        self, client: TestClient, admin: User, teacher: User, auth_headers
+    ) -> None:
+        old = impersonate(client, admin, teacher, auth_headers)
+        client.delete("/auth/impersonate", headers=bearer(old))
+        new = impersonate(client, admin, teacher, auth_headers)
+        assert client.get("/users/me", headers=bearer(new)).status_code == 200
+
     def test_borrar_la_cuenta_conserva_el_historial(
         self, client: TestClient, db_session: Session, admin: User, teacher: User, auth_headers
     ) -> None:

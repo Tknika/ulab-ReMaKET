@@ -109,7 +109,7 @@ def test_teacher_views_as_own_student_read_only(world: World) -> None:
     assert mine["status"] == "CONFIRMED"
     assert expect(student.api.get("/users/me"), 200)["locale"] == "ES"
 
-    # Volver a su sesión sí se puede (registra el fin).
+    # Volver a su sesión sí se puede (registra el fin y revoca el token).
     expect(as_student.delete("/auth/impersonate"), 204)
 
 
@@ -183,6 +183,18 @@ def test_admin_sees_the_history_with_each_request(world: World) -> None:
         ("PATCH", "/users/me"),
         ("DELETE", "/auth/impersonate"),
     ]
+
+
+def test_returning_to_own_session_revokes_the_token(world: World) -> None:
+    teacher = world.teacher(world.center())
+    as_teacher = impersonate(world.admin, teacher.id)
+    expect(as_teacher.get("/users/me"), 200)
+
+    expect(as_teacher.delete("/auth/impersonate"), 204)
+
+    # El token suplantado ya no vale, aunque no haya caducado; la sesión propia, sí.
+    assert as_teacher.get("/users/me").status_code == 401
+    assert expect(world.admin.get("/users/me"), 200)["role"] == "ADMIN"
 
 
 def test_only_the_administration_sees_the_history(world: World) -> None:
