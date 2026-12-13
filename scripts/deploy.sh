@@ -81,7 +81,7 @@ start() {
   if ! "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"; then
     echo
     "${COMPOSE[@]}" ps -a
-    for service in storage-init migrate api isard-worker gateway-monitor-worker; do
+    for service in storage-init migrate api isard-worker gateway-monitor-worker retention-worker; do
       echo
       echo "${BOLD}── logs: ${service}${NC}"
       "${COMPOSE[@]}" logs --no-log-prefix --tail 20 "$service" || true
