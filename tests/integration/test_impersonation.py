@@ -152,3 +152,46 @@ def _managed(user: User, **changes: object) -> dict:
         "is_active": True,
     }
     return body | changes
+
+
+# ─── Historial (Administración → Suplantaciones) ──────────────────────────────
+
+
+def test_admin_sees_the_history_with_each_request(world: World) -> None:
+    center = world.center()
+    teacher = world.teacher(center)
+    student = world.student(center)
+
+    as_student = as_student_of(teacher, student)
+    expect(as_student.get("/users/me"), 200)
+    # También las rechazadas por ser de solo lectura.
+    assert as_student.patch("/users/me", json={"locale": "EN"}).status_code == 403
+    expect(as_student.delete("/auth/impersonate"), 204)
+
+    page = expect(world.admin.get("/admin/impersonations", params={"q": student.email}), 200)
+    assert page["total"] == 1
+    [session] = page["items"]
+    assert (session["actor_email"], session["actor_role"]) == (teacher.email, "TEACHER")
+    assert (session["user_email"], session["user_role"]) == (student.email, "STUDENT")
+    assert session["read_only"] is True
+    assert session["ended_at"] is not None
+    assert session["request_count"] == 3
+
+    requests = expect(world.admin.get(f"/admin/impersonations/{session['id']}/requests"), 200)
+    assert [(r["method"], r["path"]) for r in requests] == [
+        ("GET", "/users/me"),
+        ("PATCH", "/users/me"),
+        ("DELETE", "/auth/impersonate"),
+    ]
+
+
+def test_only_the_administration_sees_the_history(world: World) -> None:
+    center = world.center()
+    teacher = world.teacher(center)
+    student = world.student(center)
+
+    assert teacher.api.get("/admin/impersonations").status_code == 403
+    assert student.api.get("/admin/impersonations").status_code == 403
+    # Ni actuando como otro usuario: el token es del suplantado.
+    as_teacher = impersonate(world.admin, teacher.id)
+    assert as_teacher.get("/admin/impersonations").status_code == 403
