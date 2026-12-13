@@ -6,7 +6,7 @@ administración y la avisa por correo de los fallos.
 """
 
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +20,7 @@ from app.models.enums import Language, Role
 from app.schemas.backup import BackupRunReport
 from app.services import backup_service, notifications
 
-T0 = datetime(2026, 12, 10, 3, 30, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 10, 3, 30, tzinfo=UTC)
 
 
 def _report(day: int = 0, *, ok: bool = True, **extra) -> BackupRunReport:

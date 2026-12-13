@@ -66,6 +66,6 @@ class VmDeployment(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    reservation: Mapped["Reservation"] = relationship("Reservation")  # noqa: F821
+    reservation: Mapped[Reservation] = relationship("Reservation")  # noqa: F821
 
     __table_args__ = (Index("ix_vm_deployments_status_next", "status", "next_attempt_at"),)

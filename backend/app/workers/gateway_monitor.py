@@ -39,7 +39,7 @@ def tick() -> None:
     try:
         with SessionLocal() as db:
             gateway_alerts.check_all(db)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Fallo al revisar los gateways")
 
 

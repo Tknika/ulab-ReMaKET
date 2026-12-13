@@ -3,7 +3,20 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -23,7 +36,7 @@ class MockupTranslation(Base):
     short_description: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="translations")
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="translations")
 
 
 class Mockup(Base):
@@ -78,38 +91,38 @@ class Mockup(Base):
         Index("ix_mockups_is_published", "is_published", postgresql_where=text("is_published = true")),
     )
 
-    training_center: Mapped["TrainingCenter"] = relationship(  # noqa: F821
+    training_center: Mapped[TrainingCenter] = relationship(  # noqa: F821
         "TrainingCenter", back_populates="mockups"
     )
-    created_by: Mapped["User"] = relationship(  # noqa: F821
+    created_by: Mapped[User] = relationship(  # noqa: F821
         "User", back_populates="created_mockups"
     )
-    translations: Mapped[list["MockupTranslation"]] = relationship(
+    translations: Mapped[list[MockupTranslation]] = relationship(
         "MockupTranslation", back_populates="mockup", cascade="all, delete-orphan"
     )
-    images: Mapped[list["MockupImage"]] = relationship(
+    images: Mapped[list[MockupImage]] = relationship(
         "MockupImage", back_populates="mockup", cascade="all, delete-orphan"
     )
-    resources: Mapped[list["MockupResource"]] = relationship(
+    resources: Mapped[list[MockupResource]] = relationship(
         "MockupResource",
         back_populates="mockup",
         cascade="all, delete-orphan",
         order_by="MockupResource.position",
     )
-    availability_slots: Mapped[list["AvailabilitySlot"]] = relationship(  # noqa: F821
+    availability_slots: Mapped[list[AvailabilitySlot]] = relationship(  # noqa: F821
         "AvailabilitySlot", back_populates="mockup", cascade="all, delete-orphan"
     )
-    reservations: Mapped[list["Reservation"]] = relationship(  # noqa: F821
+    reservations: Mapped[list[Reservation]] = relationship(  # noqa: F821
         "Reservation", back_populates="mockup"
     )
-    devices: Mapped[list["MockupDevice"]] = relationship(
+    devices: Mapped[list[MockupDevice]] = relationship(
         "MockupDevice",
         back_populates="mockup",
         cascade="all, delete-orphan",
         order_by="MockupDevice.position",
     )
     # Gateway que conecta la maqueta con IsardVDI (si lo tiene).
-    gateway: Mapped["Gateway | None"] = relationship(  # noqa: F821
+    gateway: Mapped[Gateway | None] = relationship(  # noqa: F821
         "Gateway", back_populates="mockup", uselist=False
     )
 
@@ -118,19 +131,19 @@ class Mockup(Base):
     # teaching_resources) sin duplicar tablas ni columnas.
 
     @property
-    def materials(self) -> list["MockupResource"]:
+    def materials(self) -> list[MockupResource]:
         return [r for r in self.resources if r.kind is ResourceKind.MATERIAL]
 
     @property
-    def practices(self) -> list["MockupResource"]:
+    def practices(self) -> list[MockupResource]:
         return [r for r in self.resources if r.kind is ResourceKind.PRACTICE]
 
     @property
-    def examples(self) -> list["MockupResource"]:
+    def examples(self) -> list[MockupResource]:
         return [r for r in self.resources if r.kind is ResourceKind.EXAMPLE]
 
     @property
-    def teaching_resources(self) -> list["MockupResource"]:
+    def teaching_resources(self) -> list[MockupResource]:
         return [r for r in self.resources if r.kind is ResourceKind.TEACHING_RESOURCE]
 
 
@@ -147,7 +160,7 @@ class MockupImage(Base):
         Integer, default=0, server_default=text("0"), nullable=False
     )
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="images")
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="images")
 
     __table_args__ = (
         CheckConstraint("position >= 0", name="ck_mockup_images_position_non_negative"),
@@ -176,8 +189,8 @@ class MockupResource(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="resources")
-    translations: Mapped[list["MockupResourceTranslation"]] = relationship(
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="resources")
+    translations: Mapped[list[MockupResourceTranslation]] = relationship(
         "MockupResourceTranslation",
         back_populates="resource",
         cascade="all, delete-orphan",
@@ -211,7 +224,7 @@ class MockupResourceTranslation(Base):
     url: Mapped[str | None] = mapped_column(String, nullable=True)
     pdf_url: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    resource: Mapped["MockupResource"] = relationship(
+    resource: Mapped[MockupResource] = relationship(
         "MockupResource", back_populates="translations"
     )
 
@@ -246,7 +259,7 @@ class MockupDevice(Base):
     reachable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="devices")
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="devices")
 
     __table_args__ = (
         UniqueConstraint("mockup_id", "ip", name="uq_mockup_device_ip"),

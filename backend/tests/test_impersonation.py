@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -77,7 +77,7 @@ class TestToken:
     @pytest.mark.parametrize("act", ["a1", {}, {"sub": ""}, {"sub": 3}])
     def test_act_mal_formado_se_rechaza(self, act: object) -> None:
         token = jwt.encode(
-            {"sub": "u1", "act": act, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+            {"sub": "u1", "act": act, "exp": datetime.now(UTC) + timedelta(minutes=5)},
             settings.jwt_secret,
             algorithm=settings.jwt_algorithm,
         )
@@ -89,7 +89,7 @@ class TestStart:
     def test_admin_suplanta_a_un_profesor(
         self, client: TestClient, admin: User, teacher: User, auth_headers, audit_log
     ) -> None:
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         body = impersonate(client, admin, teacher, auth_headers)
 
         assert body["user"]["email"] == teacher.email
@@ -200,7 +200,7 @@ class TestSession:
                 "sub": teacher.id,
                 "act": {"sub": admin.id},
                 "scope": "write",
-                "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+                "exp": datetime.now(UTC) + timedelta(minutes=5),
             },
             settings.jwt_secret,
             algorithm=settings.jwt_algorithm,

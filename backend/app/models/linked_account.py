@@ -49,7 +49,7 @@ class LinkedAccount(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    user: Mapped["User | None"] = relationship("User")  # noqa: F821
+    user: Mapped[User | None] = relationship("User")  # noqa: F821
 
     __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_linked_account_user"),)
 
@@ -79,6 +79,6 @@ class PasswordOutbox(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    user: Mapped["User"] = relationship("User")  # noqa: F821
+    user: Mapped[User] = relationship("User")  # noqa: F821
 
     __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_password_outbox_user"),)

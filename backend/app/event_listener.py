@@ -46,7 +46,7 @@ def parse(payload: str) -> Message | None:
     try:
         message = json.loads(payload)
         event, audience = message["event"], frozenset(message["audience"])
-        event["type"]  # noqa: B018 - todo evento tiene tipo
+        event["type"]
     except (ValueError, KeyError, TypeError):
         logger.warning("Evento mal formado en %s: %.200s", CHANNEL, payload)
         return None

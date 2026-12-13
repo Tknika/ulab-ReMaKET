@@ -1,6 +1,6 @@
 """Red local de las maquetas: la define el profesorado y la aplica su gateway."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -169,8 +169,8 @@ def test_network_changes_wait_for_reservations_in_progress(
 ) -> None:
     _gateway(client, world)
     slot = world["slot"]
-    slot.starts_at = datetime.now(timezone.utc) - timedelta(minutes=10)
-    slot.ends_at = datetime.now(timezone.utc) + timedelta(minutes=50)
+    slot.starts_at = datetime.now(UTC) - timedelta(minutes=10)
+    slot.ends_at = datetime.now(UTC) + timedelta(minutes=50)
     student = db_session.query(User).filter_by(email="s@x.local").one()
     db_session.add(Reservation(mockup_id=world["mockup"].id, slot_id=slot.id, student_id=student.id,
                                status=ReservationStatus.CONFIRMED))

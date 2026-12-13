@@ -50,7 +50,7 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import Connection, Engine
@@ -83,7 +83,7 @@ SessionFactory = Callable[[], AbstractContextManager[Session]]
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def heartbeat() -> None:
@@ -145,7 +145,7 @@ class Worker:
                         logger.warning("Barrido: %s máquinas huérfanas eliminadas", removed)
         except GLOBAL_FAILURES as exc:
             return self._on_outage(exc)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Fallo en el ciclo del worker; se reintentará")
             return self.settings.poll_interval_seconds
         self._on_success()
@@ -202,7 +202,7 @@ class Worker:
                 notifications.notify_isard_status(
                     db, available=available, since=self.outage_since, detail=detail
                 )
-        except Exception:  # noqa: BLE001 - el aviso no debe tumbar el worker
+        except Exception:
             logger.exception("No se pudo avisar del estado de IsardVDI")
 
 

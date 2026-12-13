@@ -18,7 +18,7 @@ de email por un doble para no depender de un servidor SMTP.
 
 import os
 from collections.abc import Generator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -268,8 +268,8 @@ def make_slot(db_session: Session):
         slot = AvailabilitySlot(
             id=str(uuid4()),
             mockup_id=mockup.id,
-            starts_at=starts_at or datetime.now(timezone.utc) + timedelta(days=1),
-            ends_at=ends_at or datetime.now(timezone.utc) + timedelta(days=1, hours=1),
+            starts_at=starts_at or datetime.now(UTC) + timedelta(days=1),
+            ends_at=ends_at or datetime.now(UTC) + timedelta(days=1, hours=1),
             capacity=capacity,
         )
         db_session.add(slot)

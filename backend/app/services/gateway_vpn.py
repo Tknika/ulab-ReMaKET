@@ -19,7 +19,7 @@ import binascii
 import configparser
 import ipaddress
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -198,7 +198,7 @@ def store_conf(db: Session, gateway: Gateway, text: str) -> VpnConf:
     gateway.vpn_conf_encrypted = encrypt(text.strip() + "\n")
     gateway.vpn_address = conf.address
     gateway.vpn_endpoint = conf.endpoint
-    gateway.vpn_configured_at = datetime.now(timezone.utc)
+    gateway.vpn_configured_at = datetime.now(UTC)
     return conf
 
 

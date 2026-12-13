@@ -25,5 +25,5 @@ class TrainingCenter(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    users: Mapped[list["User"]] = relationship("User", back_populates="training_center")  # noqa: F821
-    mockups: Mapped[list["Mockup"]] = relationship("Mockup", back_populates="training_center")  # noqa: F821
+    users: Mapped[list[User]] = relationship("User", back_populates="training_center")  # noqa: F821
+    mockups: Mapped[list[Mockup]] = relationship("Mockup", back_populates="training_center")  # noqa: F821

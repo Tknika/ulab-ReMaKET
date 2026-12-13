@@ -72,7 +72,7 @@ def _public_user(u: dict) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "FakeIsard/2.0"
 
-    def log_message(self, fmt: str, *args) -> None:  # noqa: D401 - silencio
+    def log_message(self, fmt: str, *args) -> None:
         pass
 
     # ── Utilidades ────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── GET ───────────────────────────────────────────────────────────────
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = self.path.split("?")[0]
         if path == "/health":
             return self._send(200, {"status": "ok"})
@@ -193,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── POST ──────────────────────────────────────────────────────────────
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         path = self.path.split("?")[0]
         if path == "/authentication/login":
             fields = self._form()
@@ -250,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── PUT ───────────────────────────────────────────────────────────────
 
-    def do_PUT(self) -> None:  # noqa: N802
+    def do_PUT(self) -> None:
         if not self._authorized():
             return None
         path = self.path
@@ -308,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── DELETE ────────────────────────────────────────────────────────────
 
-    def do_DELETE(self) -> None:  # noqa: N802
+    def do_DELETE(self) -> None:
         if not self._authorized():
             return None
         with _lock:

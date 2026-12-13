@@ -18,6 +18,7 @@ import os
 
 import httpx
 import pytest
+
 from conftest import Api, World, expect, unique
 from test_gateways import _vpn_conf
 from test_isard import eventually, mockup_body

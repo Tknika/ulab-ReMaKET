@@ -21,7 +21,7 @@ import asyncio
 import json
 import random
 from collections.abc import AsyncIterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -49,7 +49,7 @@ def lifetime(expires_at: datetime | None, now: datetime | None = None) -> float:
     """Segundos que vivirá una conexión: unos 10 minutos, sin pasar de la caducidad del token."""
     seconds = MAX_LIFETIME_SECONDS * random.uniform(0.9, 1.0)
     if expires_at is not None:
-        seconds = min(seconds, (expires_at - (now or datetime.now(timezone.utc))).total_seconds())
+        seconds = min(seconds, (expires_at - (now or datetime.now(UTC))).total_seconds())
     return max(seconds, 0.0)
 
 

@@ -49,12 +49,12 @@ class User(Base):
         ),
     )
 
-    training_center: Mapped["TrainingCenter | None"] = relationship(  # noqa: F821
+    training_center: Mapped[TrainingCenter | None] = relationship(  # noqa: F821
         "TrainingCenter", back_populates="users"
     )
-    created_mockups: Mapped[list["Mockup"]] = relationship(  # noqa: F821
+    created_mockups: Mapped[list[Mockup]] = relationship(  # noqa: F821
         "Mockup", back_populates="created_by"
     )
-    reservations: Mapped[list["Reservation"]] = relationship(  # noqa: F821
+    reservations: Mapped[list[Reservation]] = relationship(  # noqa: F821
         "Reservation", back_populates="student"
     )

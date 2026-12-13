@@ -26,7 +26,7 @@ anterior sigue valiendo hasta que se usa el nuevo código.
 import hashlib
 import secrets
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
@@ -85,7 +85,7 @@ _TUNNEL_HANDSHAKE_MAX = timedelta(minutes=3)
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _hash(token: str) -> str:

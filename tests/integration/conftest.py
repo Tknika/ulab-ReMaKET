@@ -21,7 +21,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -162,7 +162,7 @@ def unique(prefix: str) -> str:
 
 def future_window(days: int = 3, hour: int = 10, minutes: int = 60) -> tuple[str, str]:
     """Franja futura (ISO 8601 con zona) de la duración indicada."""
-    start = (datetime.now(timezone.utc) + timedelta(days=days)).replace(
+    start = (datetime.now(UTC) + timedelta(days=days)).replace(
         hour=hour, minute=0, second=0, microsecond=0
     )
     return start.isoformat(), (start + timedelta(minutes=minutes)).isoformat()

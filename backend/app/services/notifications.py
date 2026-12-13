@@ -16,15 +16,15 @@ from app.models import BackupRun, Gateway, Reservation, User
 from app.queries import active_admins, full_name, teachers_of_center
 from app.services.email_service import (
     send_backup_alert_email,
+    send_cancellation_notification_to_student,
+    send_cancellation_notification_to_teachers,
     send_gateway_alert_email,
     send_isard_status_email,
     send_password_reset_email,
-    send_vm_failed_email,
-    send_vm_problem_staff_email,
-    send_cancellation_notification_to_student,
-    send_cancellation_notification_to_teachers,
     send_reservation_confirmation_email,
     send_teacher_notification_email,
+    send_vm_failed_email,
+    send_vm_problem_staff_email,
     send_vm_ready_email,
 )
 
@@ -35,7 +35,7 @@ def _safe_send(action: str, fn, *args, **kwargs) -> None:
     """Ejecuta un envío ignorando cualquier error y dejando traza en el log."""
     try:
         fn(*args, **kwargs)
-    except Exception:  # noqa: BLE001 - best-effort deliberado
+    except Exception:
         logger.exception("Fallo al enviar el correo de '%s'", action)
 
 

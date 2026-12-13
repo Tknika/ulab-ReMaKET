@@ -39,7 +39,7 @@ def acquire_leadership(
             if not waiting_logged:
                 logger.warning("Hay otro worker activo; este queda en espera")
                 waiting_logged = True
-        except Exception:  # noqa: BLE001 - la base de datos puede no estar lista aún
+        except Exception:
             logger.exception("No se pudo comprobar el bloqueo del worker")
         beat()
         stop.wait(30)

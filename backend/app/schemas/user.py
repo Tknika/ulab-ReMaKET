@@ -3,8 +3,8 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import Language, Role
-from app.schemas.linked_account import LinkedAccountSummary
 from app.schemas.base import LooseEmail, StrongPassword
+from app.schemas.linked_account import LinkedAccountSummary
 
 
 class UpdateProfileRequest(BaseModel):

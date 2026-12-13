@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator
 
 import httpx
 import pytest
+
 from conftest import BASE_URL, Api, World, expect, unique
 from test_gateways import HEARTBEAT, _enroll
 from test_isard import WORKER_TIMEOUT, create_template, eventually, linked_teacher, mockup_body

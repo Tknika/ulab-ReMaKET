@@ -6,12 +6,12 @@ construyen el mensaje y delegan aquí el envío.
 
 import smtplib
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from collections.abc import Iterator
 
 from app.config import settings
 
@@ -96,7 +96,7 @@ def deliver(msg: MIMEMultipart, to: str) -> None:
 
 def _ics_dt(dt: datetime) -> str:
     """Formatea datetime como cadena UTC para iCalendar."""
-    utc = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    utc = dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
     return utc.strftime("%Y%m%dT%H%M%SZ")
 
 
@@ -104,7 +104,7 @@ def build_ics(
     reservation_id: str, mockup_name: str, starts_at: datetime, ends_at: datetime
 ) -> str:
     """Genera iCalendar compatible con Google Calendar, Outlook y Apple Calendar."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # Escape special characters in summary per RFC 5545
     safe_name = mockup_name.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
     return (

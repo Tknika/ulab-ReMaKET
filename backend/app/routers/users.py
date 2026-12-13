@@ -6,6 +6,7 @@ from app.dependencies import PageDep, get_db
 from app.models import User
 from app.models.enums import Role
 from app.schemas.auth import AuthUserResponse
+from app.schemas.linked_account import LinkedAccountResponse, SyncLinkedAccountRequest
 from app.schemas.user import (
     ChangePasswordRequest,
     ChangeUserPasswordRequest,
@@ -18,7 +19,6 @@ from app.schemas.user import (
     UpdateManagedUserRequest,
     UpdateProfileRequest,
 )
-from app.schemas.linked_account import LinkedAccountResponse, SyncLinkedAccountRequest
 from app.services import linked_accounts, user_service
 
 router = APIRouter()

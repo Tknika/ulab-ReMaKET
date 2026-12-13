@@ -4,7 +4,7 @@ Evita repetir el esqueleto `<html><body>` y las filas de tabla de detalles
 en cada plantilla de `email_service`.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 MADRID_TZ = ZoneInfo("Europe/Madrid")
@@ -22,7 +22,7 @@ def format_madrid(dt: datetime, locale: str = "ES") -> str:
     local = (
         dt.astimezone(MADRID_TZ)
         if dt.tzinfo
-        else dt.replace(tzinfo=timezone.utc).astimezone(MADRID_TZ)
+        else dt.replace(tzinfo=UTC).astimezone(MADRID_TZ)
     )
     at = _AT_WORD.get(locale.upper(), "a las")
     return local.strftime(f"%d/%m/%Y {at} %H:%M")

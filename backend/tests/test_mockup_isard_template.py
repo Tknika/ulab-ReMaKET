@@ -5,7 +5,7 @@ API solo lee esa copia. Una plantilla pertenece al centro del profesor que la
 creó: su propietario en IsardVDI es la cuenta vinculada de ese profesor.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +16,7 @@ from app.models.enums import LinkedAccountStatus, Role
 from app.services import isard_catalog
 from tests.test_api_reservations import _mockup_payload
 
-NOW = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 
 
 def _tpl(id: str, name: str, owner_id: str | None = "isard-ana", *, description=None, status="Stopped"):

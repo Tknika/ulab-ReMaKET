@@ -16,7 +16,7 @@ import json
 import os
 import shlex
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from conftest import Mailbox, World, expect, unique
@@ -33,7 +33,7 @@ COMPOSE = shlex.split(
 
 def record(host: str, *, ok: bool, error: str | None = None) -> None:
     """Registra una copia como lo hace scripts/backup.sh."""
-    finished = datetime.now(timezone.utc)
+    finished = datetime.now(UTC)
     report = {
         "started_at": (finished - timedelta(minutes=3)).isoformat(),
         "finished_at": finished.isoformat(),

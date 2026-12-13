@@ -1,6 +1,6 @@
 """Historial de suplantaciones (#87): tablas, validación del token, consulta y retención."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -223,7 +223,7 @@ class TestConsulta:
     def test_filtros(
         self, db_session: Session, admin: User, teacher: User, student: User
     ) -> None:
-        now = datetime(2026, 6, 15, 10, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, 10, tzinfo=UTC)
         a = add_session(db_session, admin, teacher, now - timedelta(days=10))
         b = add_session(db_session, teacher, student, now)
 
@@ -239,7 +239,7 @@ class TestConsulta:
 
     def test_los_dias_son_de_madrid(self, db_session: Session, admin: User, teacher: User) -> None:
         # 23:30 UTC del 14 de junio = 01:30 del 15 en Madrid.
-        late = add_session(db_session, admin, teacher, datetime(2026, 6, 14, 23, 30, tzinfo=timezone.utc))
+        late = add_session(db_session, admin, teacher, datetime(2026, 6, 14, 23, 30, tzinfo=UTC))
         page = impersonation_history.list_sessions(db_session, date_from=datetime(2026, 6, 15).date())
         assert [i.id for i in page.items] == [late.id]
 
@@ -279,7 +279,7 @@ class TestRetencion:
     def test_borra_lo_anterior_a_la_retencion_con_sus_peticiones(
         self, db_session: Session, admin: User, teacher: User, published
     ) -> None:
-        now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 15, tzinfo=UTC)
         days = settings.impersonation_retention_days
         old = add_session(db_session, admin, teacher, now - timedelta(days=days, minutes=1))
         db_session.add(ImpersonationRequest(session_id=old.id, at=old.started_at, method="GET", path="/x"))

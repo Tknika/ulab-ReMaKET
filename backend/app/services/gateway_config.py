@@ -9,7 +9,7 @@ anterior y lo cuenta en el siguiente heartbeat (``config-error``).
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -92,7 +92,7 @@ def state(gateway: Gateway, api_url: str) -> ConfigState:
 
 def record_applied(db: Session, gateway: Gateway, applied: str) -> None:
     """El gateway confirma que ha aplicado una versión (y sigue hablando con ReMaKET)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if gateway.config_applied != applied:
         gateway.config_applied = applied
         gateway.config_applied_at = now
@@ -104,7 +104,7 @@ def record_applied(db: Session, gateway: Gateway, applied: str) -> None:
 
 def record_report(gateway: Gateway, applied: str, error: str) -> None:
     """Lo que cuenta el heartbeat sobre la configuración; sin ``commit``."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if applied and applied != gateway.config_applied:
         gateway.config_applied = applied
         gateway.config_applied_at = now

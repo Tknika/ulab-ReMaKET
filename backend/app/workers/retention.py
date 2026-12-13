@@ -37,7 +37,7 @@ def tick() -> None:
             deleted = impersonation_history.purge(db)
         if deleted:
             logger.info("Borradas %s suplantaciones del historial (retención cumplida)", deleted)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Fallo al aplicar la retención")
 
 

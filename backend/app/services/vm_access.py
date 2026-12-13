@@ -7,7 +7,7 @@ ese periodo no se muestra (ni funcionaría).
 """
 
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -30,7 +30,7 @@ def vm_info(
     db: Session, reservations: Sequence[Reservation], now: datetime | None = None
 ) -> dict[str, ReservationVmInfo | None]:
     """Estado de la máquina de cada reserva (``None`` si no tiene ni tendrá)."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     settings = get_isard_settings()
     margins = Margins.from_minutes(settings.lead_minutes, settings.grace_minutes)
     deployments = {

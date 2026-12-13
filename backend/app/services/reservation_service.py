@@ -16,18 +16,18 @@ from app.queries import (
     first_image_url,
 )
 from app.schemas.availability_slot import (
+    AvailabilitySlotResponse,
     BatchAvailabilityRequest,
     BulkCancelSlotsRequest,
     CancelSlotRequest,
     CreateAvailabilitySlotRequest,
-    AvailabilitySlotResponse,
 )
 from app.schemas.reservation import (
     BulkCancelReservationsRequest,
     CancelReservationByTeacherRequest,
     CreateReservationRequest,
-    ReservationListItem,
     ReservationDeviceInfo,
+    ReservationListItem,
     ReservationMockupInfo,
     ReservationSlotInfo,
     ReservationStudentInfo,
@@ -35,13 +35,13 @@ from app.schemas.reservation import (
     TeacherReservationListItem,
 )
 from app.services import gateway_service, mockup_network, vm_access
-from app.services.vm_capacity import ensure_vm_capacity
 from app.services.notifications import (
     notify_reservation_confirmed,
     notify_student_cancelled,
     notify_student_cancelled_many,
     notify_teachers_student_cancelled,
 )
+from app.services.vm_capacity import ensure_vm_capacity
 
 _MADRID_TZ = ZoneInfo("Europe/Madrid")
 

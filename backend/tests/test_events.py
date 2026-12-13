@@ -9,7 +9,7 @@ Los tests que necesitan que la notificación llegue de verdad confirman con
 import asyncio
 import json
 from collections.abc import Callable, Generator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -238,7 +238,7 @@ def test_mockup_changes_tell_admins_and_its_center(world, db_session: Session, p
 
     # Solo ``updated_at``: nada.
     published.clear()
-    mockup.updated_at = datetime.now(timezone.utc)
+    mockup.updated_at = datetime.now(UTC)
     db_session.commit()
     assert published == []
 
@@ -295,7 +295,7 @@ def test_device_events_reach_students_with_an_ongoing_reservation(
     teacher = make_user(email="t@x.local", role=Role.TEACHER, training_center_id=center.id)
     now_student = make_user(email="ahora@x.local", training_center_id=center.id)
     later_student = make_user(email="luego@x.local", training_center_id=center.id)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     mockup, ongoing = make_slot(
         training_center_id=center.id, created_by_id=teacher.id, starts_at=now, ends_at=now + timedelta(hours=1)
     )
@@ -351,7 +351,7 @@ def test_slots_and_their_occupancy_go_to_everyone(client, world, auth_headers, m
     teacher = auth_headers(world["teacher"])
     mockup_id = world["mockup"].id
     published.clear()
-    starts = datetime.now(timezone.utc) + timedelta(days=2)
+    starts = datetime.now(UTC) + timedelta(days=2)
     created = client.post(
         f"/mockups/manage/{mockup_id}/slots",
         json={"starts_at": starts.isoformat(), "ends_at": (starts + timedelta(hours=1)).isoformat(), "capacity": 2},
@@ -425,7 +425,7 @@ def test_the_template_catalog_tells_the_owners_center(db_session: Session, world
     ]
 
     published.clear()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     catalog = [IsardTemplate("t1", "PLC", None, "isard-t", "Stopped"), IsardTemplate("t2", "CNC", None, "nadie", None)]
     isard_catalog.sync(db_session, catalog, now=now)
     # Una sola vez por sincronización, al centro del propietario.
@@ -442,7 +442,7 @@ def test_monitor_marking_a_gateway_offline_emits(client, world, auth_headers, db
     gateway_id = _create(client, admin, training_center_id=world["center"].id)["gateway"]["id"]
     published.clear()
     gateway = db_session.get(Gateway, gateway_id)
-    gateway.alert_offline_since = datetime.now(timezone.utc)
+    gateway.alert_offline_since = datetime.now(UTC)
     db_session.commit()
     assert [m["type"] for m, _ in published] == ["gateway.changed"]
 
@@ -581,7 +581,7 @@ def test_streams_end_when_the_api_shuts_down() -> None:
 
 
 def test_stream_lifetime_never_outlives_the_token() -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     assert 540 <= events_router.lifetime(None, now) <= 600
     assert 540 <= events_router.lifetime(now + timedelta(hours=1), now) <= 600
     assert events_router.lifetime(now + timedelta(seconds=30), now) == pytest.approx(30)

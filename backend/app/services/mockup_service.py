@@ -19,7 +19,7 @@ from app.models import (
     TrainingCenter,
     User,
 )
-from app.models.enums import ResourceKind
+from app.models.enums import Language, ReservationStatus, ResourceKind
 from app.policies import ensure_same_center, get_or_404
 from app.queries import (
     MOCKUP_EAGER_DETAIL,
@@ -33,19 +33,18 @@ from app.queries import (
 from app.schemas.mockup import (
     AdminMockupSummary,
     AdminStatisticsResponse,
-    ReservationByCenterRow,
-    ReservationByMockupRow,
+    ManagedAvailabilitySlotResponse,
     ManagedMockupDetail,
     ManagedMockupInput,
     ManagedMockupSummary,
-    ManagedAvailabilitySlotResponse,
     MockupDeviceResponse,
     MockupNetworkResponse,
     PublicAvailabilitySlotResponse,
     PublicMockupDetail,
     PublicMockupListItem,
+    ReservationByCenterRow,
+    ReservationByMockupRow,
 )
-from app.models.enums import Language, ReservationStatus
 from app.services import gateway_service, isard_catalog, mockup_network
 
 
