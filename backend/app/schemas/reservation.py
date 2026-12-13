@@ -54,13 +54,17 @@ class ReservationStudentInfo(BaseModel):
 class ReservationVmInfo(BaseModel):
     """Máquina virtual de la reserva.
 
-    ``status``: ``scheduled`` (se preparará antes de la franja), ``preparing``,
-    ``waiting`` (lista, el acceso se abre en ``access_from``), ``ready`` (con
-    ``access_url``), ``failed`` o ``ended``. ``access_from`` nunca es una hora
-    pasada: si ya ha llegado, es ``None`` (el acceso se está abriendo).
+    ``status``: ``scheduled`` (se preparará antes de la franja), ``queued`` (ya
+    es la hora de prepararla, pero ``isard-worker`` aún no ha empezado),
+    ``preparing`` (el worker la está creando y arrancando), ``waiting`` (lista,
+    el acceso se abre en ``access_from``), ``ready`` (con ``access_url``),
+    ``failed`` o ``ended``. ``access_from`` nunca es una hora pasada: si ya ha
+    llegado, es ``None`` (el acceso se está abriendo). En ``queued`` y
+    ``preparing`` lo lleva cuando la maqueta está ocupada justo antes y el
+    acceso se abre más tarde que la creación de la máquina.
     """
 
-    status: Literal["scheduled", "preparing", "waiting", "ready", "failed", "ended"]
+    status: Literal["scheduled", "queued", "preparing", "waiting", "ready", "failed", "ended"]
     access_url: str | None
     access_from: datetime | None
 

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models import Reservation, VmDeployment
+from app.models import AvailabilitySlot, Reservation, VmDeployment
 from app.models.enums import DeploymentStatus as S
 from app.models.enums import ReservationStatus, Role
 
@@ -75,8 +75,68 @@ def test_al_reservar_una_franja_empezada_no_anuncia_una_hora_pasada(
 ) -> None:
     started_slot(setup, db_session)
     assert student_vm(client, setup, auth_headers) == {
+        "status": "queued", "access_url": None, "access_from": None,
+    }
+
+
+def move_slot(setup: Setup, db_session, starts: datetime) -> None:
+    setup.slot.starts_at, setup.slot.ends_at = starts, starts + timedelta(hours=1)
+    db_session.commit()
+
+
+def test_a_la_hora_de_crearla_y_sin_despliegue_aun_no_dice_que_se_prepara(
+    client, setup, auth_headers, db_session
+) -> None:
+    # Franja dentro de 10 min (antelación de 15): el worker aún no ha pasado.
+    move_slot(setup, db_session, datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=10))
+    assert student_vm(client, setup, auth_headers) == {
+        "status": "queued", "access_url": None, "access_from": None,
+    }
+    assert teacher_vm(client, setup, auth_headers)["status"] == "queued"
+
+
+@pytest.mark.parametrize("status", [S.PENDING, S.PROVISIONING])
+def test_con_el_worker_en_ello_se_esta_preparando(client, setup, auth_headers, db_session, status) -> None:
+    move_slot(setup, db_session, datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=10))
+    setup.deployment(status)
+    assert student_vm(client, setup, auth_headers) == {
         "status": "preparing", "access_url": None, "access_from": None,
     }
+
+
+def busy_before(setup: Setup, db_session, make_user) -> datetime:
+    """Otro alumno tiene la maqueta hasta dentro de 5 min; la franja empieza dentro de 10.
+
+    La máquina se crea ya (10 min < 15 de antelación), pero el acceso no se
+    abre hasta que termine la franja anterior.
+    """
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    move_slot(setup, db_session, now + timedelta(minutes=10))
+    previous_end = now + timedelta(minutes=5)
+    previous = AvailabilitySlot(
+        mockup_id=setup.mockup.id, starts_at=previous_end - timedelta(hours=1), ends_at=previous_end,
+    )
+    db_session.add(previous)
+    db_session.flush()
+    other = make_user(email="antes@vma.eus", training_center_id=setup.center.id)
+    db_session.add(Reservation(
+        mockup_id=setup.mockup.id, slot_id=previous.id, student_id=other.id,
+        status=ReservationStatus.CONFIRMED,
+    ))
+    db_session.commit()
+    return previous_end
+
+
+@pytest.mark.parametrize("status,expected", [(None, "queued"), (S.PENDING, "preparing"), (S.READY, "waiting")])
+def test_con_la_maqueta_ocupada_justo_antes_dice_cuando_se_abre_el_acceso(
+    client, setup, auth_headers, db_session, make_user, status, expected
+) -> None:
+    previous_end = busy_before(setup, db_session, make_user)
+    if status is not None:
+        setup.deployment(status)
+    vm = student_vm(client, setup, auth_headers)
+    assert vm["status"] == expected
+    assert datetime.fromisoformat(vm["access_from"]) == previous_end
 
 
 @pytest.mark.parametrize("status,expected", [(S.PENDING, "preparing"), (S.READY, "waiting")])
