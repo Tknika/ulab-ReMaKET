@@ -640,3 +640,78 @@ GATEWAY_ALERT = {
 
 def get_gateway_alert(locale: str) -> dict:
     return _t(GATEWAY_ALERT, locale)
+
+
+# ─── Copias de seguridad del servidor (administración) ──────────────────────
+# Tipos: failed (una copia ha fallado) y recovered (la primera correcta tras un fallo).
+
+BACKUP_ALERT = {
+    "ES": {
+        "subject_failed": "Remaket — Ha fallado la copia de seguridad del servidor",
+        "subject_recovered": "Remaket — Las copias de seguridad del servidor vuelven a funcionar",
+        "heading_failed": "Ha fallado la copia de seguridad",
+        "heading_recovered": "Las copias de seguridad vuelven a funcionar",
+        "hello": "Hola <strong>{name}</strong>,",
+        "body_failed": (
+            "La copia de seguridad del servidor que empezó el {started} no se ha completado. "
+            "Hasta que se corrija, lo que cambie en ReMaKET desde la última copia correcta "
+            "no está protegido."
+        ),
+        "body_recovered": "La copia de seguridad del servidor de {finished} se ha completado correctamente.",
+        "host_label": "Servidor",
+        "last_success_label": "Última copia correcta",
+        "never": "Ninguna",
+        "error_label": "Error",
+        "check": (
+            "La copia la hace el servidor, no ReMaKET: el detalle está en su journal "
+            "(<code>journalctl -u remaket-backup</code>)."
+        ),
+        "open": "Ver las copias de seguridad",
+    },
+    "EU": {
+        "subject_failed": "Remaket — Zerbitzariaren segurtasun-kopiak huts egin du",
+        "subject_recovered": "Remaket — Zerbitzariaren segurtasun-kopiak berriro dabiltza",
+        "heading_failed": "Segurtasun-kopiak huts egin du",
+        "heading_recovered": "Segurtasun-kopiak berriro dabiltza",
+        "hello": "Kaixo <strong>{name}</strong>,",
+        "body_failed": (
+            "{started}(e)an hasitako zerbitzariaren segurtasun-kopia ez da osatu. "
+            "Konpondu arte, azken kopia zuzenetik ReMaKETen aldatzen dena ez dago babestuta."
+        ),
+        "body_recovered": "{finished}(e)ko zerbitzariaren segurtasun-kopia ondo osatu da.",
+        "host_label": "Zerbitzaria",
+        "last_success_label": "Azken kopia zuzena",
+        "never": "Bat ere ez",
+        "error_label": "Errorea",
+        "check": (
+            "Kopia zerbitzariak egiten du, ez ReMaKETek: xehetasunak bere journalean daude "
+            "(<code>journalctl -u remaket-backup</code>)."
+        ),
+        "open": "Ikusi segurtasun-kopiak",
+    },
+    "EN": {
+        "subject_failed": "Remaket — The server backup has failed",
+        "subject_recovered": "Remaket — Server backups are working again",
+        "heading_failed": "The backup has failed",
+        "heading_recovered": "Backups are working again",
+        "hello": "Hello <strong>{name}</strong>,",
+        "body_failed": (
+            "The server backup that started on {started} did not complete. Until it is fixed, "
+            "whatever changes in ReMaKET after the last successful backup is not protected."
+        ),
+        "body_recovered": "The server backup of {finished} completed successfully.",
+        "host_label": "Server",
+        "last_success_label": "Last successful backup",
+        "never": "None",
+        "error_label": "Error",
+        "check": (
+            "Backups are made by the server, not by ReMaKET: the details are in its journal "
+            "(<code>journalctl -u remaket-backup</code>)."
+        ),
+        "open": "View backups",
+    },
+}
+
+
+def get_backup_alert(locale: str) -> dict:
+    return _t(BACKUP_ALERT, locale)

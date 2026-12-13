@@ -12,9 +12,10 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.events import ADMINS, EVERYONE, Rule, Snapshot, one, register, teachers, user
+from app.events import ADMINS, EVERYONE, Rule, Snapshot, one, register, teachers, to, user
 from app.models import (
     AvailabilitySlot,
+    BackupRun,
     Gateway,
     GatewayBackup,
     IsardCatalogTemplate,
@@ -287,5 +288,15 @@ register(
         ids=one("mockup_id"),
         audience=_devices_audience,
         columns=frozenset({"alert_offline_since", "mockup_id"}),
+    ),
+    # Copias de seguridad del servidor: las registra scripts/backup.sh al
+    # terminar cada una (y se borran las más antiguas). Solo las ve la
+    # administración; un solo aviso, sin ids.
+    Rule(
+        BackupRun,
+        "backups.changed",
+        keys=("id",),
+        ids=lambda _snap: {},
+        audience=to(ADMINS),
     ),
 )
