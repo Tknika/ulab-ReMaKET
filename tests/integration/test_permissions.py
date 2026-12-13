@@ -1,6 +1,8 @@
 """Permisos por rol y por centro."""
 
-from conftest import World, expect
+import time
+
+from conftest import Api, World, expect
 
 
 def test_student_cannot_manage_mockups(world: World) -> None:
@@ -86,3 +88,23 @@ def test_teacher_cannot_cancel_reservation_of_another_center(world: World) -> No
     assert response.status_code in (403, 404)
     [still] = expect(student.api.get("/reservations/me"), 200)
     assert still["status"] == "CONFIRMED"
+
+
+def test_server_hooks_are_gone(world: World, anonymous: Api) -> None:
+    # Los antiguos hooks de los servidores de los centros (/server/*) ya no
+    # existen, ni siquiera con la clave por defecto que aceptaban.
+    mockup = world.mockup(world.teacher(world.center()))
+    headers = {
+        "X-API-Key": "change-me-in-production",
+        "X-Timestamp": str(int(time.time())),
+    }
+    check = anonymous.get(
+        f"/server/check-reservation/{mockup['id']}", headers=headers
+    )
+    assert check.status_code == 404
+    send = anonymous.post(
+        "/server/send-vm-email",
+        headers=headers,
+        json={"mockup_id": mockup["id"], "vm_url": "https://example.com"},
+    )
+    assert send.status_code == 404
