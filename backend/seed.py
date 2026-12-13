@@ -13,11 +13,10 @@ _MADRID_TZ = ZoneInfo("Europe/Madrid")
 # Asegurar que el directorio backend está en el path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from passlib.context import CryptContext
-
 from app.config import settings
 from app.database import SessionLocal
 from app.schemas.base import validate_password
+from app.services.auth_service import hash_password
 from app.models import (
     AvailabilitySlot,
     Language,
@@ -32,8 +31,6 @@ from app.models import (
     User,
 )
 from app.models.enums import MaterialType, ReservationStatus, ResourceKind
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 DEMO_CENTER_CODE = "010137"
 DEMO_CENTER_NAME = "CIFP CIUDAD JARDIN LHII"
@@ -90,7 +87,7 @@ def seed() -> None:
                     first_name=first_name,
                     last_name=last_name,
                     email=email.lower(),
-                    password_hash=pwd_context.hash(password),
+                    password_hash=hash_password(password),
                     role=role,
                     locale=Language.ES,
                     is_active=True,

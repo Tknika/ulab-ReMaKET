@@ -33,7 +33,7 @@ Soporta tres idiomas de forma obligatoria: **euskera (eu)**, **castellano (es)**
 | Base de datos | PostgreSQL | 15+ |
 | Cola de tareas | Celery | 5.x |
 | Broker de cola | Redis | 7 |
-| Autenticación | python-jose + passlib[bcrypt] | — |
+| Autenticación | python-jose + bcrypt | — |
 | Servidor ASGI | Uvicorn | — |
 | Almacenamiento archivos | Garage (S3) | 2.x |
 | Email dev | MailHog | 1.x |
@@ -1299,11 +1299,9 @@ Ejecutar con `python backend/seed.py` (o vía Docker: `docker compose exec api p
 
 ```python
 # backend/seed.py
-from passlib.context import CryptContext
 from app.database import SessionLocal
 from app.models import TrainingCenter, User, Role, Language, Mockup
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+from app.services.auth_service import hash_password
 
 def seed():
     db = SessionLocal()
@@ -1541,7 +1539,7 @@ La funcionalidad objetivo es la misma que el stack TypeScript. El modelo de dato
 ## 21. Reglas de Seguridad Críticas
 
 - Las credenciales de la VM (`virtual_machine_url`, `vm_username`, `vm_password`) **nunca** se devuelven en endpoints públicos ni en respuestas a usuarios STUDENT. Solo viajan en el payload del job Celery hacia el email del alumno reservante.
-- Contraseñas almacenadas con **bcrypt** (passlib, cost factor 12).
+- Contraseñas almacenadas con **bcrypt** (cost factor 12), vía `hash_password` y `verify_password` de `app/services/auth_service.py`.
 - JWT firmado con `JWT_SECRET` de entorno con algoritmo `HS256`; expiración configurable.
 - CORS configurado con `allow_origins=[settings.web_url]` — nunca `"*"` en producción.
 - Validación de entrada exclusivamente con Pydantic v2 en todos los endpoints. FastAPI rechaza automáticamente requests con campos inválidos o extra (`extra = "forbid"` en BaseModel).
