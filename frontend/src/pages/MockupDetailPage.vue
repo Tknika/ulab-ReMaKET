@@ -129,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -138,7 +138,7 @@ import { getMyReservations } from '@/api/reservations'
 import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
-import type { PublicMockupDetail, PublicAvailabilitySlot, ReservationListItem, TeacherResource, Language } from '@/types'
+import type { PublicMockupDetail, PublicAvailabilitySlot, ReservationListItem, Language } from '@/types'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import MockupAvailabilityCalendar from '@/components/MockupAvailabilityCalendar.vue'
 import ReservationButton from '@/components/ReservationButton.vue'
@@ -160,7 +160,17 @@ const { data, isPending: loading } = useQuery({
 const mockup = computed<PublicMockupDetail | null>(() => data.value ?? null)
 const error = ref<string | null>(null)
 const reservedOk = ref(false)
-const teachingResources = ref<TeacherResource[]>([])
+
+// Los recursos didácticos, solo para el profesorado. Al entrar por la URL o
+// recargar, el usuario llega después de montarse la pantalla: `enabled` los
+// pide en cuanto se sabe que es profesor. Van por el id de la maqueta para que
+// `mockup.changed` (guardar la ficha) los vuelva a pedir.
+const { data: teachingResourcesData } = useQuery({
+  queryKey: computed(() => queryKeys.teachingResources(mockup.value?.id ?? '')),
+  queryFn: () => getTeachingResources(slug.value).catch(() => []),
+  enabled: computed(() => isTeacher.value && mockup.value !== null),
+})
+const teachingResources = computed(() => teachingResourcesData.value ?? [])
 
 // «Ya reservado» sale de las reservas del usuario (las de Mis reservas), no de
 // lo hecho en esta visita: sigue ahí al volver y desaparece si se anula.
@@ -207,12 +217,6 @@ function pickTranslation<T extends { language: Language }>(translations: T[]): T
 function pickMockupTr() {
   return mockup.value ? pickTranslation(mockup.value.translations) : null
 }
-
-onMounted(async () => {
-  if (isTeacher.value) {
-    teachingResources.value = await getTeachingResources(slug.value).catch(() => [])
-  }
-})
 
 async function onReserved(reservation: ReservationListItem) {
   // Al momento, sin esperar a que vuelva la lista.

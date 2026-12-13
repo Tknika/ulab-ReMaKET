@@ -9,26 +9,35 @@ import MockupDetailPage from '@/pages/MockupDetailPage.vue'
 
 const getPublicMockup = vi.fn()
 const getMyReservations = vi.fn()
+const getTeachingResources = vi.fn()
 
 vi.mock('@/api/mockups', () => ({
   getPublicMockup: (...a: unknown[]) => getPublicMockup(...a),
-  getTeachingResources: vi.fn().mockResolvedValue([]),
+  getTeachingResources: (...a: unknown[]) => getTeachingResources(...a),
 }))
 vi.mock('@/api/reservations', () => ({
   getMyReservations: (...a: unknown[]) => getMyReservations(...a),
   createReservation: vi.fn(),
 }))
+// El rol del usuario de la sesión: al recargar la página llega después de montarse.
+const auth = vi.hoisted(() => ({ role: null as unknown as import('vue').Ref<string | null> }))
 vi.mock('@/composables/useAuth', async () => {
-  const { ref } = await import('vue')
+  const { ref, computed } = await import('vue')
+  auth.role = ref<string | null>('STUDENT')
   return {
     useAuth: () => ({
-      isAuthenticated: ref(true),
-      isStudent: ref(true),
-      isTeacher: ref(false),
-      user: ref({ id: 'u1', training_center_id: 'c1' }),
+      isAuthenticated: computed(() => auth.role.value !== null),
+      isStudent: computed(() => auth.role.value === 'STUDENT'),
+      isTeacher: computed(() => auth.role.value === 'TEACHER'),
+      user: computed(() => (auth.role.value ? { id: 'u1', training_center_id: 'c1', role: auth.role.value } : null)),
     }),
   }
 })
+
+const teachingResource = {
+  id: 'tr1',
+  translations: [{ language: 'ES', title: 'Guía del profesor', pdf_url: '/files/guia.pdf' }],
+}
 
 const detail = {
   id: 'm1',
@@ -89,6 +98,8 @@ describe('MockupDetailPage', () => {
   beforeEach(() => {
     getPublicMockup.mockReset().mockResolvedValue(structuredClone(detail))
     getMyReservations.mockReset().mockResolvedValue([])
+    getTeachingResources.mockReset().mockResolvedValue([teachingResource])
+    auth.role.value = 'STUDENT'
   })
   afterEach(() => vi.clearAllMocks())
 
@@ -123,5 +134,39 @@ describe('MockupDetailPage', () => {
     await flushPromises()
     expect(button().text()).toBe('mockup_detail.reserve')
     expect(button().attributes('disabled')).toBeUndefined()
+  })
+
+  it('el alumnado no pide los recursos didácticos', async () => {
+    const wrapper = await mountPage()
+    await flushPromises()
+    expect(getTeachingResources).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('Guía del profesor')
+  })
+
+  it('el profesorado ve los recursos didácticos aunque su usuario llegue después de montarse', async () => {
+    auth.role.value = null
+    const wrapper = await mountPage()
+    await flushPromises()
+    expect(getTeachingResources).not.toHaveBeenCalled()
+
+    auth.role.value = 'TEACHER'
+    await flushPromises()
+
+    expect(getTeachingResources).toHaveBeenCalledWith('plc')
+    expect(wrapper.text()).toContain('Guía del profesor')
+  })
+
+  it('los recursos didácticos se vuelven a pedir al guardar la ficha de esta maqueta', async () => {
+    auth.role.value = 'TEACHER'
+    const wrapper = await mountPage()
+    await flushPromises()
+    expect(getTeachingResources).toHaveBeenCalledTimes(1)
+
+    getTeachingResources.mockResolvedValue([])
+    await applyServerEvent(query.client, { type: 'mockup.changed', mockup_id: 'm1' })
+    await flushPromises()
+
+    expect(getTeachingResources).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Guía del profesor')
   })
 })
