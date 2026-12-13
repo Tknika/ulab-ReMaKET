@@ -3,7 +3,7 @@
 # Crea .env a partir de .env.example, rellenando los secretos con valores
 # aleatorios en el formato que exige cada servicio:
 #
-#   JWT_SECRET, GARAGE_ADMIN_TOKEN, SERVER_API_KEY  64 hex
+#   JWT_SECRET, GARAGE_ADMIN_TOKEN                  64 hex
 #   GARAGE_RPC_SECRET                               64 hex (Garage no arranca con otro formato)
 #   S3_ACCESS_KEY                                   "GK" + 24 hex (formato de Garage)
 #   S3_SECRET_KEY                                   64 hex
@@ -48,7 +48,7 @@ hex() { openssl rand -hex "$1"; }
 # Valor aleatorio para cada secreto que se genera (falla si la clave no es uno).
 secret_for() {
   case "$1" in
-    JWT_SECRET | SERVER_API_KEY | GARAGE_RPC_SECRET | GARAGE_ADMIN_TOKEN | S3_SECRET_KEY) hex 32 ;;
+    JWT_SECRET | GARAGE_RPC_SECRET | GARAGE_ADMIN_TOKEN | S3_SECRET_KEY) hex 32 ;;
     S3_ACCESS_KEY) echo "GK$(hex 12)" ;;
     GATEWAY_SECRETS_KEY) openssl rand -base64 32 | tr '+/' '-_' ;;
     *) return 1 ;;
@@ -140,7 +140,6 @@ new_keypair
 # tr elimina los CRLF que pueda traer .env.example.
 tr -d '\r' < .env.example | sed \
   -e "s|^JWT_SECRET=.*|JWT_SECRET=$(secret_for JWT_SECRET)|" \
-  -e "s|^SERVER_API_KEY=.*|SERVER_API_KEY=$(secret_for SERVER_API_KEY)|" \
   -e "s|^GARAGE_RPC_SECRET=.*|GARAGE_RPC_SECRET=$(secret_for GARAGE_RPC_SECRET)|" \
   -e "s|^GARAGE_ADMIN_TOKEN=.*|GARAGE_ADMIN_TOKEN=$(secret_for GARAGE_ADMIN_TOKEN)|" \
   -e "s|^S3_ACCESS_KEY=.*|S3_ACCESS_KEY=$(secret_for S3_ACCESS_KEY)|" \
