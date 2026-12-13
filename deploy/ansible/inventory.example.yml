@@ -37,3 +37,11 @@ remaket:
         ISARD_USERNAME: remaket-worker
         ISARD_PASSWORD: "{{ vault_isard_password }}"
         ISARD_CATEGORY_ID: 00000000-0000-0000-0000-000000000000
+
+      # Copias de seguridad (ver README.md). Sin backup_repository, el servidor
+      # no tiene copias. El repositorio, fuera del proveedor del servidor.
+      # backup_repository: s3:https://s3.example.org/remaket-backups
+      # backup_password: "{{ vault_backup_password }}"
+      # backup_env:
+      #   AWS_ACCESS_KEY_ID: "{{ vault_backup_access_key }}"
+      #   AWS_SECRET_ACCESS_KEY: "{{ vault_backup_secret_key }}"

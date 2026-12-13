@@ -8,12 +8,14 @@ está centralizado aquí, de modo que los services solo emiten el evento.
 import logging
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Gateway, Reservation, User
+from app.models import BackupRun, Gateway, Reservation, User
 from app.queries import active_admins, full_name, teachers_of_center
 from app.services.email_service import (
+    send_backup_alert_email,
     send_gateway_alert_email,
     send_isard_status_email,
     send_password_reset_email,
@@ -259,5 +261,36 @@ def notify_gateway(
             url=f"{base}/{locale.lower()}/{page}",
             detail=detail if is_admin else None,
             advice=not is_admin,
+            locale=locale,
+        )
+
+
+def notify_backup(db: Session, kind: str, run: BackupRun) -> None:
+    """Aviso de las copias de seguridad del servidor a la administración.
+
+    ``kind``: ``failed`` (con el error) o ``recovered`` (la primera correcta
+    tras un fallo). Ver ``backup_service``.
+    """
+    last_success = db.scalar(
+        select(BackupRun.finished_at)
+        .where(BackupRun.succeeded.is_(True))
+        .order_by(BackupRun.finished_at.desc())
+        .limit(1)
+    )
+    base = settings.web_url.rstrip("/")
+    for admin in active_admins(db):
+        locale = admin.locale.value
+        _safe_send(
+            f"aviso de copia de seguridad ({kind})",
+            send_backup_alert_email,
+            to=admin.email,
+            name=full_name(admin),
+            kind=kind,
+            host=run.host,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            last_success_at=last_success,
+            url=f"{base}/{locale.lower()}/admin/backups",
+            error=run.error,
             locale=locale,
         )

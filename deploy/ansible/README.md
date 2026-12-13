@@ -23,6 +23,7 @@ Docker y Nginx vienen de sus repositorios oficiales, así que su versión es la 
 | `docker` | Docker Engine y el plugin de compose del [repositorio oficial de Docker](https://docs.docker.com/engine/install/): la misma versión en todas las distribuciones. Si el servidor tenía el Docker de la distribución, lo sustituye conservando imágenes, contenedores y volúmenes. |
 | `proxy` | Nginx del host, del [repositorio oficial de nginx.org](https://nginx.org/en/linux_packages.html) (rama *stable*), como proxy inverso hacia `127.0.0.1:3003` con HTTP/2, y certificado de Let's Encrypt (reto HTTP, renovación automática con `certbot.timer`). Ver [Nginx del host](#nginx-del-host). |
 | `remaket` | `git clone` del repositorio en `/opt/remaket`, `.env` e `isard.env` (secretos generados en el servidor con `scripts/init-env.sh`), `docker compose up --wait` y comprobación de `/api/health`. |
+| `backup` | Copias de seguridad diarias (base de datos, ficheros de Garage y secretos) a un repositorio externo con restic: `backup.env` y el temporizador `remaket-backup.timer`. Ver [Copias de seguridad](#copias-de-seguridad). |
 
 Requisitos:
 
@@ -42,6 +43,7 @@ Requisitos:
 | `remaket_isard_env` | Valores de `isard.env` (ver `isard.env.example`): conexión del worker con IsardVDI. |
 | `remaket_repo_url` | Por defecto, el repositorio de GitHub por HTTPS. |
 | `proxy_letsencrypt_email` | Email para los avisos de Let's Encrypt (opcional). |
+| `backup_repository`, `backup_password`, `backup_env` | Repositorio de las copias de seguridad, su contraseña y sus credenciales (ver [Copias de seguridad](#copias-de-seguridad)). |
 
 El resto de variables, con sus valores por defecto, están en `roles/*/defaults/main.yml`.
 
@@ -85,9 +87,44 @@ Antes de empezar, el playbook se detiene si alguien ha cambiado a mano el códig
 
 ### Lo que no cubre
 
-- **Ficheros subidos** (imágenes y PDFs de las maquetas): no están en PostgreSQL sino en Garage (volúmenes `garage-meta` y `garage-data`); la base de datos solo guarda su referencia. La copia de la actualización es solo de la base de datos. Para la vuelta atrás basta, porque ninguna migración toca esos ficheros (como mucho, lo subido durante una actualización fallida queda huérfano en Garage, sin efecto visible). Pero no es una copia de seguridad completa: si se pierde el servidor, hace falta también una copia de Garage (ver `docs/DESPLIEGUE.md`).
+- **Ficheros subidos** (imágenes y PDFs de las maquetas): no están en PostgreSQL sino en Garage (volúmenes `garage-meta` y `garage-data`); la base de datos solo guarda su referencia. La copia de la actualización es solo de la base de datos. Para la vuelta atrás basta, porque ninguna migración toca esos ficheros (como mucho, lo subido durante una actualización fallida queda huérfano en Garage, sin efecto visible). Pero no es una copia de seguridad: para recuperarse de la pérdida del servidor están las [copias de seguridad](#copias-de-seguridad).
 - **Migraciones irreversibles con datos nuevos**: la vuelta atrás restaura la base de datos tal como estaba justo antes de actualizar. Lo que se escriba con la versión nueva ya en marcha no se conserva si después se vuelve atrás a mano.
 - **Sin corte**: hay unos minutos sin servicio (los del `up --wait`). Para evitarlo harían falta migraciones compatibles con ambas versiones y dos instancias, algo que hoy no compensa.
+
+## Copias de seguridad
+
+El rol `backup` programa una copia diaria completa del servidor: base de datos (`pg_dump`), ficheros subidos (el bucket de Garage, por su API S3) y configuración y secretos (`.env` e `isard.env`, que tienen secretos que solo existen en el servidor). [restic](https://restic.net/) la sube cifrada y deduplicada a un repositorio externo y aplica la retención. ReMaKET solo ve el resultado: lo muestra en **Administración → Copias de seguridad** y avisa por correo a la administración cuando una copia falla. Detalles, operación y restauración a mano en «Copias de seguridad» de [`docs/DESPLIEGUE.md`](../../docs/DESPLIEGUE.md#copias-de-seguridad).
+
+```yaml
+backup_repository: s3:https://s3.example.org/remaket-backups   # fuera del proveedor del servidor
+backup_password: "{{ vault_backup_password }}"                  # cifra el repositorio
+backup_env:                                                     # credenciales del repositorio
+  AWS_ACCESS_KEY_ID: "{{ vault_backup_access_key }}"
+  AWS_SECRET_ACCESS_KEY: "{{ vault_backup_secret_key }}"
+```
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `backup_repository` | (vacío: sin copias) | Repositorio de restic: `s3:…`, `rest:…`, `sftp:…` |
+| `backup_password` | — | Contraseña del repositorio. Con vault, y custodiada además fuera del servidor y del inventario: sin ella las copias no se pueden leer |
+| `backup_env` | `{}` | Variables de restic para el repositorio (credenciales S3, de rest-server…) |
+| `backup_ssh_private_key`, `backup_ssh_known_hosts` | — | Para un repositorio SFTP |
+| `backup_host` | `remaket_domain` | Nombre con el que se firman las copias y con el que se buscan al restaurar |
+| `backup_keep_daily` / `_weekly` / `_monthly` | 7 / 4 / 6 | Retención |
+| `backup_on_calendar` | `*-*-* 03:30:00` | Hora de la copia (con hasta 30 min de retraso aleatorio). Con otra frecuencia, ajustar `BACKUP_MAX_AGE_HOURS` en `remaket_env` |
+| `backup_timer_enabled` | `true` | `false` instala el acceso al repositorio sin programar copias (servidores de prueba de restauración) |
+
+Sin `backup_repository`, el playbook avisa de que el servidor no tiene copias. `--tags backup` aplica solo este rol.
+
+### Restaurar
+
+En un servidor nuevo, con el mismo inventario y la misma `remaket_version` que la copia (o posterior):
+
+```bash
+ansible-playbook site.yml restore.yml -e restore_confirm=true
+```
+
+`site.yml` instala ReMaKET vacío (sin arrancar los workers: con `restore_confirm`, `remaket_stopped_services` los deja parados para que no actúen sobre una base de datos vacía) y `restore.yml` restaura encima la última copia de `backup_host` (`scripts/restore.sh`): secretos, base de datos y ficheros; después vuelve a aplicar los valores del inventario, arranca y comprueba `/api/health`; tarda unos 4 minutos en un servidor de 2 vCPU. Conserva las claves del Garage nuevo y deja los ficheros de configuración anteriores en `before-restore.env` e `isard.before-restore.env`. Opciones: `-e restore_snapshot=<id>`, `-e restore_from_host=<nombre>` y, para probar la restauración en un servidor temporal, `-e restore_isolated=true` (sin `isard-worker` ni `gateway-monitor-worker`), con `remaket_environment: staging` y `backup_timer_enabled: false`.
 
 ## Versión de Docker
 

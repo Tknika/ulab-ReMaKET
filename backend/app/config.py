@@ -98,6 +98,12 @@ class Settings(BaseSettings):
     # configuración WireGuard de su Remote VPN). La genera `make env`.
     gateway_secrets_key: str = ""
 
+    # Copias de seguridad del servidor (las hace scripts/backup.sh fuera de la
+    # aplicación, que solo las registra): horas que puede tener la última copia
+    # correcta antes de que la pantalla de copias avise. Con una copia diaria,
+    # 26 deja margen al retraso aleatorio del temporizador.
+    backup_max_age_hours: int = 26
+
     @field_validator("database_url")
     @classmethod
     def _use_psycopg3(cls, value: str) -> str:

@@ -22,6 +22,7 @@ const KEYS: QueryKey[] = [
   queryKeys.adminUsers,
   queryKeys.centerStudents,
   queryKeys.isardTemplates,
+  queryKeys.backups,
 ]
 
 /** Datos de las fichas públicas: el evento las encuentra por el id. */
@@ -93,6 +94,10 @@ describe('eventos del servidor → claves de datos', () => {
       queryKeys.gatewayIsardSetup('g1'),
       queryKeys.managedMockups,
     ])
+  })
+
+  it('una copia de seguridad invalida solo su estado (no las copias de los gateways)', async () => {
+    expect(await invalidatedBy({ type: 'backups.changed' })).toEqual([queryKeys.backups])
   })
 
   it('resync invalida todo', async () => {

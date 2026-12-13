@@ -30,6 +30,7 @@ from app.mail.transport import (
     deliver,
 )
 from app.services.email_translations import (
+    get_backup_alert,
     get_cancellation_to_student,
     get_cancellation_to_teachers,
     get_gateway_alert,
@@ -374,3 +375,51 @@ def send_gateway_alert_email(
     )
     send_email(to, s[f"subject_{kind}"].format(**{**values, "mockup_name": mockup_name or gateway_name}),
                html_page(content))
+
+
+def send_backup_alert_email(
+    to: str,
+    name: str,
+    kind: str,
+    host: str | None,
+    started_at: datetime,
+    finished_at: datetime,
+    last_success_at: datetime | None,
+    url: str,
+    error: str | None = None,
+    locale: str = "ES",
+) -> None:
+    """Aviso de las copias de seguridad del servidor: ``kind`` en failed, recovered."""
+    s = get_backup_alert(locale)
+    failed = kind == "failed"
+    values = {
+        "name": escape(name),
+        "started": format_madrid(started_at, locale),
+        "finished": format_madrid(finished_at, locale),
+    }
+    rows = []
+    if host:
+        rows.append(row(s["host_label"], escape(host)))
+    if failed:
+        rows.append(
+            row(s["last_success_label"], format_madrid(last_success_at, locale) if last_success_at else s["never"])
+        )
+    error_block = (
+        f'      <pre style="white-space: pre-wrap; word-break: break-word; font-size: 0.8rem; '
+        f'background: #f3f4f6; padding: 0.75rem; border-radius: 6px;">{escape(error)}</pre>'
+        if failed and error
+        else ""
+    )
+    content = "\n".join(
+        [
+            heading(s[f"heading_{kind}"], color=COLOR_DANGER if failed else COLOR_SUCCESS),
+            f"      <p>{s['hello'].format(**values)}</p>",
+            f"      <p>{s[f'body_{kind}'].format(**values)}</p>",
+            table(*rows) if rows else "",
+            f"      <p><strong>{s['error_label']}</strong></p>" if error_block else "",
+            error_block,
+            note(s["check"]) if failed else "",
+            button(url, s["open"]),
+        ]
+    )
+    send_email(to, s[f"subject_{kind}"], html_page(content))

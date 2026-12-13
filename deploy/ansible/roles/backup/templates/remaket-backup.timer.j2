@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Copia de seguridad diaria de ReMaKET
+
+[Timer]
+OnCalendar={{ backup_on_calendar }}
+RandomizedDelaySec={{ backup_randomized_delay }}
+# Si el servidor estaba apagado a la hora, la copia se hace al arrancar.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

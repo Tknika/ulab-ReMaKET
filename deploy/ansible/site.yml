@@ -4,7 +4,9 @@
 #   ansible-playbook site.yml                     # todo: sistema, Docker, proxy y aplicación
 #   ansible-playbook site.yml --tags remaket      # solo la aplicación (actualizaciones)
 #   ansible-playbook site.yml --check --diff      # qué cambiaría, sin tocar nada
+#   ansible-playbook site.yml --tags backup       # solo las copias de seguridad
 #
+# Restaurar una copia: restore.yml.
 # Ver README.md.
 - name: Desplegar ReMaKET
   hosts: remaket
@@ -18,3 +20,5 @@
       tags: [proxy]
     - role: remaket
       tags: [remaket]
+    - role: backup
+      tags: [backup]

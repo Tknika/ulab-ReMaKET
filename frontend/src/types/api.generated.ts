@@ -101,6 +101,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Backup Status
+         * @description Estado de las copias de seguridad del servidor (solo lectura).
+         *
+         *     Las copias las hace y las configura el servidor (playbook de Ansible), no
+         *     ReMaKET: aquí solo se ve lo que ha registrado al terminar cada una.
+         */
+        get: operations["get_backup_status_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -1330,6 +1353,63 @@ export interface components {
              * Format: date-time
              */
             starts_at: string;
+        };
+        /**
+         * BackupRunResponse
+         * @description Una copia de seguridad del servidor.
+         */
+        BackupRunResponse: {
+            /** Added Bytes */
+            added_bytes: number | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Host */
+            host: string | null;
+            /** Id */
+            id: string;
+            /** Keep Daily */
+            keep_daily: number | null;
+            /** Keep Monthly */
+            keep_monthly: number | null;
+            /** Keep Weekly */
+            keep_weekly: number | null;
+            /** Repository */
+            repository: string | null;
+            /** Snapshot Count */
+            snapshot_count: number | null;
+            /** Snapshot Id */
+            snapshot_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Succeeded */
+            succeeded: boolean;
+            /** Total Bytes */
+            total_bytes: number | null;
+            /** Version */
+            version: string | null;
+        };
+        /**
+         * BackupStatusResponse
+         * @description Estado de las copias de seguridad del servidor (solo lectura).
+         *
+         *     ReMaKET no hace las copias: las registra el servidor al terminar cada una.
+         *     La última correcta tiene que ser más reciente que ``max_age_hours``; si no,
+         *     o si no hay ninguna, la pantalla avisa.
+         */
+        BackupStatusResponse: {
+            last_success: components["schemas"]["BackupRunResponse"] | null;
+            /** Max Age Hours */
+            max_age_hours: number;
+            /** Runs */
+            runs: components["schemas"]["BackupRunResponse"][];
         };
         /** BatchAvailabilityRangeInput */
         BatchAvailabilityRangeInput: {
@@ -2864,6 +2944,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_backup_status_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatusResponse"];
                 };
             };
         };
