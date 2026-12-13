@@ -148,22 +148,24 @@ class TestNotifyTeachersStudentCancelled:
         assert called is False
 
 
-class TestNotifyVmReady:
+class TestSendVmAccess:
     def test_envia_el_acceso_a_la_vm(self, scenario, monkeypatch) -> None:
         captured: dict = {}
         monkeypatch.setattr(
             notifications, "send_vm_ready_email", lambda **kw: captured.update(kw)
         )
-        notifications.notify_vm_ready(
+        notifications.send_vm_access(
             scenario["reservation"], "https://vm.local", "https://mockup.local"
         )
         assert captured["vm_url"] == "https://vm.local"
         assert captured["mockup_url"] == "https://mockup.local"
         assert captured["to"] == "alumno@remaket.local"
 
-    def test_no_propaga_errores(self, scenario, monkeypatch) -> None:
+    def test_propaga_los_errores(self, scenario, monkeypatch) -> None:
+        # El worker reintenta el envío y, si no lo consigue, avisa al profesorado.
         def _boom(**kwargs):
             raise RuntimeError("fallo")
 
         monkeypatch.setattr(notifications, "send_vm_ready_email", _boom)
-        notifications.notify_vm_ready(scenario["reservation"], "u", "m")
+        with pytest.raises(RuntimeError):
+            notifications.send_vm_access(scenario["reservation"], "u", "m")

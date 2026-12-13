@@ -906,40 +906,6 @@ export interface paths {
         patch: operations["teacher_cancel_reservation_reservations__reservation_id__teacher_cancel_patch"];
         trace?: never;
     };
-    "/server/check-reservation/{mockup_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Comprueba si hay una reserva en los próximos 15 min para la maqueta dada */
-        get: operations["check_reservation_server_check_reservation__mockup_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/server/send-vm-email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Envía el email de acceso a la VM al alumno con reserva activa */
-        post: operations["send_vm_email_server_send_vm_email_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/training-centers": {
         parameters: {
             query?: never;
@@ -1494,26 +1460,6 @@ export interface components {
             force_change_password?: boolean;
             /** New Password */
             new_password: string;
-        };
-        /**
-         * CheckReservationResponse
-         * @description Respuesta del endpoint de comprobación de reserva próxima.
-         */
-        CheckReservationResponse: {
-            /** Ends At */
-            ends_at: string | null;
-            /** Has Reservation */
-            has_reservation: boolean;
-            /** Mockup Name */
-            mockup_name: string | null;
-            /** Reservation Id */
-            reservation_id: string | null;
-            /** Starts At */
-            starts_at: string | null;
-            /** Student Email */
-            student_email: string | null;
-            /** Student Name */
-            student_name: string | null;
         };
         /** CreateAvailabilitySlotRequest */
         CreateAvailabilitySlotRequest: {
@@ -2677,21 +2623,6 @@ export interface components {
          * @enum {string}
          */
         Role: "ADMIN" | "TEACHER" | "STUDENT";
-        /**
-         * SendVmEmailRequest
-         * @description Payload para el envío del email de acceso a la máquina virtual.
-         */
-        SendVmEmailRequest: {
-            /** Reservation Id */
-            reservation_id: string;
-            /** Vm Url */
-            vm_url: string;
-        };
-        /** SendVmEmailResponse */
-        SendVmEmailResponse: {
-            /** Message */
-            message: string;
-        };
         /**
          * SyncLinkedAccountRequest
          * @description Contraseña de Remaket, para sincronizarla con la cuenta vinculada.
@@ -4492,80 +4423,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_reservation_server_check_reservation__mockup_id__get: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Clave API del servidor cliente */
-                "x-api-key": string;
-                /** @description Unix timestamp UTC del momento de la petición */
-                "x-timestamp": string;
-            };
-            path: {
-                mockup_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CheckReservationResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_vm_email_server_send_vm_email_post: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Clave API del servidor cliente */
-                "x-api-key": string;
-                /** @description Unix timestamp UTC del momento de la petición */
-                "x-timestamp": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendVmEmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SendVmEmailResponse"];
-                };
             };
             /** @description Validation Error */
             422: {
