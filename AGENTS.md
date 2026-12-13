@@ -19,6 +19,7 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 - Lógica de negocio en `services/`, no en routers. Controllers (routers) delgados.
 - snake_case para variables, funciones y campos de base de datos.
 - Errores con `HTTPException(status_code=..., detail="...")`.
+- Lint con ruff y las reglas fijadas en `ruff.toml` (raíz del repo); activar reglas nuevas es un cambio propio, con sus correcciones.
 
 ### Frontend (Vue.js)
 - TypeScript estricto (`strict: true`) en todo el frontend.
