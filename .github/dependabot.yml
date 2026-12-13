@@ -113,6 +113,10 @@ updates:
       # Cambiar de versión mayor de PostgreSQL exige migrar los datos.
       - dependency-name: postgres
         update-types: [version-update:semver-major]
+      # La imagen de fake-isard (compose.dev.yml) sigue la versión de referencia
+      # de Python, como backend/Dockerfile en el ecosistema docker.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
