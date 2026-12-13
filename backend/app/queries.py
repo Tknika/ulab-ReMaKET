@@ -102,7 +102,7 @@ def active_reservations_count_by_slot(db: Session, slot_ids: list[str]) -> dict[
         .group_by(Reservation.slot_id)
         .all()
     )
-    return {slot_id: count for slot_id, count in rows}
+    return dict(rows)
 
 
 def reservations_count_by_mockup(db: Session, mockup_ids: list[str]) -> dict[str, int]:
@@ -115,7 +115,7 @@ def reservations_count_by_mockup(db: Session, mockup_ids: list[str]) -> dict[str
         .group_by(Reservation.mockup_id)
         .all()
     )
-    return {mockup_id: count for mockup_id, count in rows}
+    return dict(rows)
 
 
 def slots_count_by_mockup(db: Session, mockup_ids: list[str]) -> dict[str, int]:
@@ -128,7 +128,7 @@ def slots_count_by_mockup(db: Session, mockup_ids: list[str]) -> dict[str, int]:
         .group_by(AvailabilitySlot.mockup_id)
         .all()
     )
-    return {mockup_id: count for mockup_id, count in rows}
+    return dict(rows)
 
 
 def active_reservations_for_slot(db: Session, slot_id: str) -> list[Reservation]:

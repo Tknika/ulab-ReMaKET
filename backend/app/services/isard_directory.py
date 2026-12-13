@@ -168,9 +168,7 @@ class Directory:
             .first()
         ):
             return True
-        if any(not gateway_vpn.isard_synced(g) for g in self._gateways()):
-            return True
-        return False
+        return any(not gateway_vpn.isard_synced(g) for g in self._gateways())
 
     def run(self, *, full: bool) -> None:
         if full:

@@ -1,6 +1,6 @@
 """Tests de `app.schemas.availability_slot` tras usar el validador compartido."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -10,7 +10,7 @@ from app.schemas.availability_slot import (
     CreateAvailabilitySlotRequest,
 )
 
-_START = datetime(2030, 5, 20, 9, 0)
+_START = datetime(2030, 5, 20, 9, 0, tzinfo=UTC)
 
 
 class TestCreateAvailabilitySlotRequest:

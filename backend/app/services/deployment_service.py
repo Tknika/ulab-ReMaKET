@@ -361,10 +361,9 @@ class DeploymentCycle:
 
     def _clean(self, dep: VmDeployment) -> None:
         isard_id = dep.isard_deployment_id
-        if isard_id and self.client.deployment_exists(isard_id):
-            if not self._stop_and_delete(isard_id):
-                dep.next_attempt_at = self.now + _STOP_WAIT
-                return
+        if isard_id and self.client.deployment_exists(isard_id) and not self._stop_and_delete(isard_id):
+            dep.next_attempt_at = self.now + _STOP_WAIT
+            return
         if isard_id:
             self.client.purge_recycle_bin(deployment_name(dep.reservation_id))
         dep.isard_deployment_id = None

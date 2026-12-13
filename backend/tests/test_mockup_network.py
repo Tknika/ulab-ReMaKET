@@ -156,7 +156,9 @@ def test_the_gateway_applies_the_mockup_network(client: TestClient, world: dict)
     assert client.post("/gateways/heartbeat", json=HEARTBEAT, headers=gateway["auth"]).json()["config"] == after
 
 
-def test_an_unassigned_gateway_applies_the_factory_network(client: TestClient, world: dict, db_session: Session) -> None:
+def test_an_unassigned_gateway_applies_the_factory_network(
+    client: TestClient, world: dict, db_session: Session
+) -> None:
     created = _create(client, world["admin"])
     secret = _enroll(client, created["command"])
     script = client.get("/gateways/config", headers={"Authorization": f"Bearer {secret}"}).text

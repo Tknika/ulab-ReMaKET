@@ -47,7 +47,7 @@ LISTEN_WAIT_SECONDS = 5.0
 
 def lifetime(expires_at: datetime | None, now: datetime | None = None) -> float:
     """Segundos que vivirá una conexión: unos 10 minutos, sin pasar de la caducidad del token."""
-    seconds = MAX_LIFETIME_SECONDS * random.uniform(0.9, 1.0)
+    seconds = MAX_LIFETIME_SECONDS * random.uniform(0.9, 1.0)  # noqa: S311 - reparte las reconexiones, no es secreto
     if expires_at is not None:
         seconds = min(seconds, (expires_at - (now or datetime.now(UTC))).total_seconds())
     return max(seconds, 0.0)
@@ -99,7 +99,7 @@ async def stream_events(
     try:
         subscriber = hub.subscribe(user_id, audience)
     except TooManyStreams:
-        raise HTTPException(status_code=429, detail="Demasiadas conexiones abiertas")
+        raise HTTPException(status_code=429, detail="Demasiadas conexiones abiertas") from None
     return StreamingResponse(
         stream(hub, subscriber, seconds, settings.remaket_version),
         media_type="text/event-stream",

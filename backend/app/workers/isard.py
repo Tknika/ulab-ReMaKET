@@ -71,7 +71,7 @@ from app.workers import common
 logger = logging.getLogger("remaket.isard_worker")
 
 #: Fichero que se toca en cada vuelta; el healthcheck de Docker comprueba su edad.
-HEARTBEAT = Path("/tmp/remaket-isard-worker.heartbeat")
+HEARTBEAT = Path("/tmp/remaket-isard-worker.heartbeat")  # noqa: S108 - /tmp del contenedor
 #: Identificador del bloqueo de PostgreSQL que garantiza un único worker activo.
 LOCK_KEY = 0x52454D414B4554  # "REMAKET"
 _MAX_BACKOFF_SECONDS = 300

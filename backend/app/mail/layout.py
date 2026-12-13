@@ -63,7 +63,8 @@ def row_link(label: str, href: str, text: str | None = None) -> str:
     """Fila de tabla cuyo valor es un enlace."""
     return (
         "        <tr>\n"
-        f'          <td style="padding: 0.5rem 1rem 0.5rem 0; color: #6b7280; font-size: 0.875rem; vertical-align: top;">{label}</td>\n'
+        '          <td style="padding: 0.5rem 1rem 0.5rem 0; color: #6b7280; font-size: 0.875rem; '
+        f'vertical-align: top;">{label}</td>\n'
         "          <td style=\"padding: 0.5rem 0;\">\n"
         f'            <a href="{href}" style="color: {COLOR_PRIMARY}; word-break: break-all;">{text or href}</a>\n'
         "          </td>\n"

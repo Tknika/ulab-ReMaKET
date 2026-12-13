@@ -88,7 +88,9 @@ def test_parse_y_destinatarios() -> None:
     assert not message.reaches({"user:1"})
 
 
-@pytest.mark.parametrize("payload", ["no es json", "{}", '{"event": {}, "audience": []}', '{"event": 1, "audience": []}'])
+@pytest.mark.parametrize(
+    "payload", ["no es json", "{}", '{"event": {}, "audience": []}', '{"event": 1, "audience": []}']
+)
 def test_parse_descarta_lo_mal_formado(payload: str, caplog: pytest.LogCaptureFixture) -> None:
     assert parse(payload) is None
     assert "Evento mal formado" in caplog.text

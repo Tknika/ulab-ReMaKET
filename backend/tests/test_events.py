@@ -256,7 +256,8 @@ def test_heartbeat_telemetry_does_not_emit(client, world, auth_headers, publishe
     assert published == []
 
     # El túnel se cae (handshake antiguo): cambia la insignia.
-    assert _beat(client, secret, {**HEARTBEAT, "wireguard": [{"interface": "wg-isard", "last-handshake": 600}]}).status_code == 200
+    down = {**HEARTBEAT, "wireguard": [{"interface": "wg-isard", "last-handshake": 600}]}
+    assert _beat(client, secret, down).status_code == 200
     assert [m["type"] for m, _ in published] == ["gateway.changed"]
 
 
@@ -389,7 +390,9 @@ def test_user_changes_go_to_admins_and_the_students_teachers(client, world, auth
     student = make_user(email="s@x.local", training_center_id=world["center"].id)
     published.clear()
     response = client.patch(
-        f"/users/students/{student.id}", json=_user_body(student, first_name="Ane"), headers=auth_headers(world["teacher"])
+        f"/users/students/{student.id}",
+        json=_user_body(student, first_name="Ane"),
+        headers=auth_headers(world["teacher"]),
     )
     assert response.status_code == 200, response.text
     assert _of_type(published, "user.changed") == [
@@ -545,7 +548,7 @@ class _QuietHub(EventHub):
     def _ensure_started(self) -> None:
         pass
 
-    async def wait_listening(self, timeout: float) -> bool:
+    async def wait_listening(self, timeout: float) -> bool:  # noqa: ASYNC109 - misma firma que EventHub
         self.on_wait()
         return True
 

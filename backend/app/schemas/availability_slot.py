@@ -38,8 +38,8 @@ class BatchAvailabilityRangeInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_range_times(self) -> "BatchAvailabilityRangeInput":
-        start_dt = datetime.combine(datetime.min, self.start_time)
-        end_dt = datetime.combine(datetime.min, self.end_time)
+        start_dt = datetime.combine(date.min, self.start_time)
+        end_dt = datetime.combine(date.min, self.end_time)
         validate_slot_window(
             start_dt,
             end_dt,

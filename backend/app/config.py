@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # JWT
     # Solo para desarrollo: 65 bytes, para que PyJWT no avise (InsecureKeyLengthWarning)
     # con ningún algoritmo HS (HS512 pide 64). Producción usa el de init-env.sh.
-    jwt_secret: str = "change-me-in-production-with-a-random-secret-of-at-least-64-bytes"
+    jwt_secret: str = "change-me-in-production-with-a-random-secret-of-at-least-64-bytes"  # noqa: S105
     # Solo la familia HS: la clave es un secreto compartido. Otro valor (RS256,
     # none…) hace fallar el arranque.
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     s3_endpoint: str = "localhost"
     s3_port: int = 3900
     s3_access_key: str = "GKremaketdefaultkey000000"
-    s3_secret_key: str = "change-me-in-production"
+    s3_secret_key: str = "change-me-in-production"  # noqa: S105 - solo desarrollo; producción lo fija en .env
     s3_bucket: str = "remaket"
     s3_region: str = "garage"
 
@@ -66,11 +66,11 @@ class Settings(BaseSettings):
 
     # Seed demo
     default_admin_email: str = "admin@remaket.local"
-    default_admin_password: str = "ChangeMe123!"
+    default_admin_password: str = "ChangeMe123!"  # noqa: S105 - usuarios demo del seed
     default_teacher_email: str = "teacher@remaket.local"
-    default_teacher_password: str = "ChangeMe123!"
+    default_teacher_password: str = "ChangeMe123!"  # noqa: S105 - usuarios demo del seed
     default_student_email: str = "student@remaket.local"
-    default_student_password: str = "ChangeMe123!"
+    default_student_password: str = "ChangeMe123!"  # noqa: S105 - usuarios demo del seed
 
     # Gateways de las maquetas (MikroTik)
     # URL de la API tal como la ven los gateways (vacía: ``{web_url}/api``). En

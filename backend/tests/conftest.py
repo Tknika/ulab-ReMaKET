@@ -63,7 +63,7 @@ def _silence_email(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
             monkeypatch.setattr(
                 email_service,
                 name,
-                lambda *a, **k: sent.append({"call": name, "args": a, "kwargs": k}),
+                lambda *a, _name=name, **k: sent.append({"call": _name, "args": a, "kwargs": k}),
                 raising=False,
             )
     return sent

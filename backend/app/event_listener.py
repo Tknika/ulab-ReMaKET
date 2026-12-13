@@ -12,6 +12,7 @@ API manda ``resync`` a los navegadores; un worker da una vuelta).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -164,10 +165,8 @@ class Wakeup:
 
     def close(self) -> None:
         if self._conn is not None:
-            try:
+            with contextlib.suppress(psycopg.Error):  # ya estaba caída
                 self._conn.close()
-            except psycopg.Error:  # pragma: no cover - ya estaba caída
-                pass
             self._conn = None
 
     def _alive(self) -> bool:

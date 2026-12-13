@@ -1,5 +1,6 @@
 """Piezas comunes de los workers: heartbeat para Docker y un único worker activo."""
 
+import contextlib
 import logging
 import threading
 from collections.abc import Callable
@@ -12,10 +13,8 @@ logger = logging.getLogger("remaket.workers")
 
 def touch(path: Path) -> None:
     """Toca el fichero de heartbeat; el healthcheck de Docker comprueba su edad."""
-    try:
+    with contextlib.suppress(OSError):  # sin /tmp escribible no hay healthcheck
         path.touch()
-    except OSError:  # pragma: no cover - sin /tmp escribible no hay healthcheck
-        pass
 
 
 def acquire_leadership(

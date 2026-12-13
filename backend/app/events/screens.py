@@ -250,7 +250,16 @@ register(
         ids=one("id", "user_id"),
         audience=_user_audience,
         columns=frozenset(
-            {"first_name", "last_name", "email", "role", "locale", "is_active", "must_change_password", "training_center_id"}
+            {
+                "first_name",
+                "last_name",
+                "email",
+                "role",
+                "locale",
+                "is_active",
+                "must_change_password",
+                "training_center_id",
+            }
         ),
     ),
     # El catálogo lo sincroniza isard-worker de una vez: un solo aviso, sin ids.

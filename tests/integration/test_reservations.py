@@ -88,7 +88,7 @@ def test_bulk_slot_cancellation_notifies_every_affected_student(
     mockup = world.mockup(teacher)
     students = [world.student(world.center()) for _ in range(2)]
     slots = [world.slot(teacher, mockup["id"], days=3 + i) for i in range(2)]
-    for student, slot in zip(students, slots):
+    for student, slot in zip(students, slots, strict=True):
         world.reserve(student, slot["id"])
         mailbox.wait_for(student.email, count=1)
     reason = "Cierre del taller"

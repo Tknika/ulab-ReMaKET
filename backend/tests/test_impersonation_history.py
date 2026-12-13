@@ -1,6 +1,6 @@
 """Historial de suplantaciones (#87): tablas, validación del token, consulta y retención."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -240,7 +240,7 @@ class TestConsulta:
     def test_los_dias_son_de_madrid(self, db_session: Session, admin: User, teacher: User) -> None:
         # 23:30 UTC del 14 de junio = 01:30 del 15 en Madrid.
         late = add_session(db_session, admin, teacher, datetime(2026, 6, 14, 23, 30, tzinfo=UTC))
-        page = impersonation_history.list_sessions(db_session, date_from=datetime(2026, 6, 15).date())
+        page = impersonation_history.list_sessions(db_session, date_from=date(2026, 6, 15))
         assert [i.id for i in page.items] == [late.id]
 
     def test_peticiones_de_una_suplantacion(

@@ -24,7 +24,7 @@ from app.workers import common
 logger = logging.getLogger("remaket.retention")
 
 #: Fichero que se toca en cada vuelta; el healthcheck de Docker comprueba su edad.
-HEARTBEAT = Path("/tmp/remaket-retention-worker.heartbeat")
+HEARTBEAT = Path("/tmp/remaket-retention-worker.heartbeat")  # noqa: S108 - /tmp del contenedor
 #: Cada cuánto se revisa: la retención se cuenta en días, así que basta con una
 #: vez por hora (y al arrancar).
 INTERVAL_SECONDS = 3600

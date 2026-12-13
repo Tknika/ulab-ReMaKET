@@ -159,7 +159,8 @@ def test_isard_access_follows_the_gateway_assignment(world: World, admin: Api) -
         teacher.api.patch(f"/mockups/manage/{mockup['id']}", json=mockup_body(mockup, isard_template_id=template_id)),
         200,
     )
-    gateway = expect(admin.post("/gateways", json={"name": unique("hex"), "training_center_id": center}), 201)["gateway"]
+    body = {"name": unique("hex"), "training_center_id": center}
+    gateway = expect(admin.post("/gateways", json=body), 201)["gateway"]
     assert gateway["published_subnet"].startswith("10.3.")
     gid = f"gateway:{gateway['id']}"
 
@@ -192,7 +193,8 @@ def test_teachers_define_the_mockup_network_and_students_see_the_devices(
     center = world.center()
     teacher = world.teacher(center)
     mockup = world.mockup(teacher)
-    gateway = expect(admin.post("/gateways", json={"name": unique("hex"), "training_center_id": center}), 201)["gateway"]
+    body = {"name": unique("hex"), "training_center_id": center}
+    gateway = expect(admin.post("/gateways", json=body), 201)["gateway"]
     network = {
         "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
         "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",

@@ -36,7 +36,7 @@ class TestFormatMadrid:
         assert "orduetan" in format_madrid(dt, "EU")
 
     def test_acepta_datetime_sin_zona(self) -> None:
-        dt = datetime(2025, 6, 15, 10, 0)
+        dt = datetime(2025, 6, 15, 10, 0)  # noqa: DTZ001 - es lo que se prueba
         assert format_madrid(dt, "ES") == "15/06/2025 a las 12:00"
 
     def test_locale_desconocido_usa_es(self) -> None:

@@ -58,7 +58,8 @@ def test_clean_drops_remaket_scripts_and_the_secret() -> None:
 def test_clean_only_drops_the_entries_named_remaket() -> None:
     text = (
         "/system script\n"
-        'add name=local-check owner=admin source="/system script run \\[find name=remaket-heartbeat]; :put \\" name=remaket-x\\""\n'
+        'add name=local-check owner=admin source="/system script run '
+        '\\[find name=remaket-heartbeat]; :put \\" name=remaket-x\\""\n'
         'add name="remaket-secret" owner=admin source=abc\n'
         "add owner=admin policy=read name=remaket-\\\n    applied source=\"v1\"\n"
     )

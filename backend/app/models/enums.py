@@ -1,25 +1,25 @@
 import enum
 
 
-class Role(str, enum.Enum):
+class Role(enum.StrEnum):
     ADMIN = "ADMIN"
     TEACHER = "TEACHER"
     STUDENT = "STUDENT"
 
 
-class Language(str, enum.Enum):
+class Language(enum.StrEnum):
     EU = "EU"
     ES = "ES"
     EN = "EN"
 
 
-class MaterialType(str, enum.Enum):
+class MaterialType(enum.StrEnum):
     PDF = "PDF"
     URL = "URL"
     VIDEO = "VIDEO"
 
 
-class ResourceKind(str, enum.Enum):
+class ResourceKind(enum.StrEnum):
     """Discrimina el tipo de recurso dentro de la tabla unificada de recursos."""
 
     MATERIAL = "MATERIAL"
@@ -28,22 +28,22 @@ class ResourceKind(str, enum.Enum):
     TEACHING_RESOURCE = "TEACHING_RESOURCE"
 
 
-class ReservationStatus(str, enum.Enum):
+class ReservationStatus(enum.StrEnum):
     PENDING = "PENDING"
     CONFIRMED = "CONFIRMED"
     CANCELLED = "CANCELLED"
 
 
-class LinkedAccountStatus(str, enum.Enum):
+class LinkedAccountStatus(enum.StrEnum):
     """Estado de la cuenta de un usuario en un sistema externo (IsardVDI)."""
 
-    NEEDS_PASSWORD = "NEEDS_PASSWORD"  # falta la contraseña para crearla o sincronizarla
+    NEEDS_PASSWORD = "NEEDS_PASSWORD"  # noqa: S105 - falta la contraseña para crearla o sincronizarla
     LINKED = "LINKED"  # creada y con la misma contraseña que en Remaket
     ERROR = "ERROR"  # el sistema externo rechazó la última sincronización
     DISABLED = "DISABLED"  # el usuario ya no debe tener cuenta: desactivada
 
 
-class DeploymentStatus(str, enum.Enum):
+class DeploymentStatus(enum.StrEnum):
     """Ciclo de vida de la máquina virtual asociada a una reserva."""
 
     PENDING = "PENDING"  # reserva próxima; aún no se ha pedido la máquina

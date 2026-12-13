@@ -113,13 +113,11 @@ def _validate(c: GatewayConfig) -> None:
 
 def _at_top(menu: str, rules: list[str]) -> list[str]:
     """Añade reglas al principio de ``menu``, en el orden dado (por delante de las de fábrica)."""
-    lines = []
-    for rule in reversed(rules):
-        lines.append(
-            f":if ([:len [{menu} find]] = 0) do={{ {menu} add {rule} }} "
-            f"else={{ {menu} add {rule} place-before=[:pick [{menu} find] 0] }}"
-        )
-    return lines
+    return [
+        f":if ([:len [{menu} find]] = 0) do={{ {menu} add {rule} }} "
+        f"else={{ {menu} add {rule} place-before=[:pick [{menu} find] 0] }}"
+        for rule in reversed(rules)
+    ]
 
 
 def render_config(c: GatewayConfig) -> str:
@@ -131,7 +129,8 @@ def render_config(c: GatewayConfig) -> str:
         "# ReMaKET: configuración del gateway. La genera ReMaKET; no se edita a mano.",
         f'# Todo lo que añade lleva el comentario "{TAG}" y se sustituye entero en cada aplicación.',
         # Comprobaciones antes de tocar nada: si fallan, el import se detiene sin cambios.
-        f':if ([:len [/interface find where name="{lan}"]] = 0) do={{ :error "ReMaKET: no existe la interfaz LAN {lan}" }}',
+        f':if ([:len [/interface find where name="{lan}"]] = 0) do={{ '
+        f':error "ReMaKET: no existe la interfaz LAN {lan}" }}',
         # Limpieza de lo que añadió ReMaKET la vez anterior.
         f'/ip firewall filter remove [find where comment="{TAG}"]',
         f'/ip firewall nat remove [find where comment="{TAG}"]',
