@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.auth.jwt import create_access_token
-from app.config import settings, sqlalchemy_database_url
+from app.config import sqlalchemy_database_url
 from app.dependencies import get_db
 from app.main import app
 from app.models import User
@@ -43,10 +43,6 @@ from app.services.auth_service import hash_password
 # contraseñas de los fixtures ocupa casi todo el tiempo de la suite. Solo
 # afecta a los tests; producción mantiene su coste.
 auth_service.BCRYPT_ROUNDS = 4
-
-# Secreto JWT de 64 bytes, como los que genera scripts/init-env.sh: con el valor
-# por defecto (23 bytes), PyJWT avisa en cada token (InsecureKeyLengthWarning).
-settings.jwt_secret = "secreto-jwt-de-los-tests-" + "0" * 39
 
 # ── Dobles de email ───────────────────────────────────────────────────────────
 

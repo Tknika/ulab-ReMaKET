@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@localhost:5432/remaket"
 
     # JWT
-    jwt_secret: str = "change-me-in-production"
+    # Solo para desarrollo: 65 bytes, para que PyJWT no avise (InsecureKeyLengthWarning)
+    # con ningún algoritmo HS (HS512 pide 64). Producción usa el de init-env.sh.
+    jwt_secret: str = "change-me-in-production-with-a-random-secret-of-at-least-64-bytes"
     # Solo la familia HS: la clave es un secreto compartido. Otro valor (RS256,
     # none…) hace fallar el arranque.
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
