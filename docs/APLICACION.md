@@ -334,7 +334,11 @@ interna. Añadir un nuevo tipo de recurso solo requiere un valor más en el enum
 
 ### Backend
 
-Variables documentadas en `.env.example`:
+Variables documentadas en `.env.example`. Los secretos (`JWT_SECRET`,
+`S3_ACCESS_KEY`, `S3_SECRET_KEY`, `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`,
+`GATEWAY_SECRETS_KEY` e `ISARD_PASSWORD_PUBLIC_KEY`) los genera `make env`
+(`scripts/init-env.sh`); los de Garage y S3 son obligatorios y `docker compose`
+no arranca sin ellos.
 
 1. `DATABASE_URL` (el backend usa psycopg 3; una URL `postgresql://` se convierte en `postgresql+psycopg://`)
 2. `JWT_SECRET`
@@ -349,12 +353,12 @@ Variables documentadas en `.env.example`:
 11. `SMTP_FROM`
 12. `S3_ENDPOINT`
 13. `S3_PORT`
-14. `S3_ACCESS_KEY`
-15. `S3_SECRET_KEY`
+14. `S3_ACCESS_KEY` (obligatoria, sin valor por defecto: `GK` + 24 hex)
+15. `S3_SECRET_KEY` (obligatoria, sin valor por defecto: 64 hex)
 16. `S3_BUCKET`
 17. `S3_REGION`
-18. `GARAGE_RPC_SECRET`
-19. `GARAGE_ADMIN_TOKEN`
+18. `GARAGE_RPC_SECRET` (obligatoria, sin valor por defecto: 64 hex)
+19. `GARAGE_ADMIN_TOKEN` (obligatoria, sin valor por defecto)
 20. `GARAGE_CAPACITY`
 21. `ISARD_LEAD_MINUTES`, `ISARD_GRACE_MINUTES`, `ISARD_MAX_CONCURRENT_VMS` (calendario y capacidad de las máquinas virtuales)
 22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)

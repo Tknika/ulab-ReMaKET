@@ -283,6 +283,7 @@ Endpoints útiles:
 
 Garage no se configura por variables de entorno: hay que asignar el layout, importar la clave S3 de `.env`, crear el bucket y dar permisos a la clave. Lo hace el servicio `storage-init` (`backend/init_storage.py`) en cada arranque, mediante la API de administración de Garage. Es idempotente: lo que ya existe se deja como está, también en instalaciones inicializadas antes a mano.
 
+- Sus secretos son obligatorios y no tienen valor por defecto: `GARAGE_RPC_SECRET` (64 hex; con otro formato Garage no arranca), `GARAGE_ADMIN_TOKEN` (64 hex), `S3_ACCESS_KEY` (`GK` + 24 hex) y `S3_SECRET_KEY` (64 hex). Los genera `scripts/init-env.sh` (`make env`), y `--update` rellena los que estén vacíos. Si falta alguno o está vacío, cualquier `docker compose` se detiene antes de arrancar nada con `Falta <VARIABLE> en .env …`. A mano: `echo GK$(openssl rand -hex 12)` para la clave y `openssl rand -hex 32` para los demás.
 - `GARAGE_ADMIN_TOKEN` debe ser el mismo para `garage` y `storage-init` (ambos lo leen de `.env`).
 - `GARAGE_CAPACITY` (por defecto `10G`) solo se usa la primera vez, al crear el layout.
 - Si `S3_SECRET_KEY` no coincide con el de la clave ya importada, `storage-init` falla con un mensaje explícito y la API no arranca.
@@ -380,7 +381,7 @@ scripts/backup.sh && scripts/restore.sh --yes    # restaurar un stack de desarro
 1. Cambiar `JWT_SECRET` en producción.
 2. No ejecutar `seed.py` en producción.
 3. No exponer directamente PostgreSQL, Garage ni la API.
-5. Generar `S3_ACCESS_KEY` (`GK` + 24 hex), `S3_SECRET_KEY` y `GARAGE_RPC_SECRET` (64 hex) propios: `openssl rand -hex 12` / `openssl rand -hex 32`. El bucket es privado; los ficheros solo se sirven a través de la API.
+5. Los secretos de Garage y S3 no tienen valores por defecto: generarlos con `scripts/init-env.sh` (ver «Inicialización de Garage»), nunca copiarlos de otra instalación. El bucket es privado; los ficheros solo se sirven a través de la API.
 4. Mantener el puerto `3003` ligado a localhost cuando el proxy se ejecute en el host.
 
 ## Migración desde MinIO a Garage
