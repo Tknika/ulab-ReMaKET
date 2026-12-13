@@ -124,7 +124,7 @@ const { data, isPending: loading, error: queryError } = useQuery({
 const reservations = computed<TeacherReservationListItem[]>(() => data.value ?? [])
 const error = computed(() => (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : ''))
 // Lo único que cambia solo con la hora: la máquina pasa de «se preparará a
-// las…» a «se está preparando» al llegar `access_from`.
+// las…» a «empezará a prepararse» al llegar `access_from`.
 useInvalidateAt(() => reservations.value.map((r) => r.vm?.access_from), queryKeys.centerReservations)
 
 const cancelTarget = ref<TeacherReservationListItem | null>(null)

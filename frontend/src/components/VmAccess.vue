@@ -49,13 +49,22 @@ const date = computed(() => {
   return formatMadridDateTime(from, locale.value, { weekday: 'long', day: 'numeric', month: 'long' })
 })
 
-const variant = computed(() => (props.vm?.status === 'failed' ? 'danger' : props.vm?.status === 'scheduled' && accessFrom.value ? 'neutral' : 'warn'))
+// Gris mientras solo hay una hora por delante; ámbar desde que es la hora de
+// prepararla (``queued``, y ``preparing`` cuando ``isard-worker`` está en ello).
+const variant = computed(() => {
+  const status = props.vm?.status
+  if (status === 'failed') return 'danger'
+  return status === 'scheduled' && accessFrom.value ? 'neutral' : 'warn'
+})
 
+// ``scheduled`` sin hora por delante es una reserva que la página tenía
+// cargada cuando llegó la hora: ya toca prepararla, pero hasta que el worker
+// cree la máquina no se dice que se está preparando.
 const label = computed(() => {
   const status = props.vm?.status
   if (status === 'failed') return t('vm_access.failed')
-  if (!accessFrom.value) return t(status === 'waiting' ? 'vm_access.waiting_now' : 'vm_access.preparing_now')
-  const key = status === 'preparing' || status === 'waiting' ? status : 'scheduled'
+  const key = status === 'queued' || status === 'preparing' || status === 'waiting' ? status : accessFrom.value ? 'scheduled' : 'queued'
+  if (!accessFrom.value) return t(`vm_access.${key}_now`)
   return date.value
     ? t(`vm_access.${key}_on_day`, { date: date.value, time: time.value })
     : t(`vm_access.${key}`, { time: time.value })
