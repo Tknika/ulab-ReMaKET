@@ -5,12 +5,11 @@ from typing import TypeVar
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.audit import audit
 from app.auth.impersonation import impersonation_denied, is_read_only
-from app.auth.jwt import decode_access_token
+from app.auth.jwt import InvalidTokenError, decode_access_token
 from app.dependencies import get_db
 from app.models import User
 from app.models.enums import Role
@@ -58,7 +57,7 @@ def get_auth_context(
     )
     try:
         claims = decode_access_token(token)
-    except JWTError:
+    except InvalidTokenError:
         raise credentials_error
 
     user = db.get(User, claims.subject)

@@ -4,13 +4,14 @@ import logging
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
-from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from app.auth.jwt import (
     IMPERSONATION_TTL_SECONDS,
+    InvalidTokenError,
     create_access_token,
     decode_access_token,
 )
@@ -80,7 +81,7 @@ class TestToken:
             settings.jwt_secret,
             algorithm=settings.jwt_algorithm,
         )
-        with pytest.raises(JWTError):
+        with pytest.raises(InvalidTokenError):
             decode_access_token(token)
 
 
