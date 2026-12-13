@@ -51,3 +51,5 @@ class ImpersonationResponse(BaseModel):
     access_token: str
     user: AuthUserResponse
     expires_at: datetime
+    #: Solo lectura (la suplantación del profesorado): la API rechaza los cambios.
+    read_only: bool

@@ -1,4 +1,4 @@
-"""Suplantación: un administrador actúa como otro usuario (issue #42)."""
+"""Suplantación: la administración (#42) o el profesorado (#48) actúan como otro usuario."""
 
 import logging
 from collections.abc import Iterator
@@ -130,14 +130,20 @@ class TestStart:
         response = client.post(f"/auth/impersonate/{admin.id}", headers=auth_headers(admin))
         assert response.status_code == 403
 
-    @pytest.mark.parametrize("role", [Role.TEACHER, Role.STUDENT])
-    def test_solo_administradores(
-        self, client: TestClient, make_user, role: Role, auth_headers
+    def test_el_alumnado_no_puede_suplantar(
+        self, client: TestClient, make_user, auth_headers
     ) -> None:
-        actor = make_user(email="actor@remaket.local", role=role)
+        actor = make_user(email="actor@remaket.local", role=Role.STUDENT)
         target = make_user(email="target@remaket.local", role=Role.STUDENT)
         response = client.post(f"/auth/impersonate/{target.id}", headers=auth_headers(actor))
         assert response.status_code == 403
+
+    def test_la_administracion_tiene_acceso_completo(
+        self, client: TestClient, admin: User, teacher: User, auth_headers
+    ) -> None:
+        body = impersonate(client, admin, teacher, auth_headers)
+        assert body["read_only"] is False
+        assert decode_access_token(body["access_token"]).read_only is False
 
     def test_usuario_inexistente_devuelve_404(
         self, client: TestClient, admin: User, auth_headers
@@ -184,6 +190,21 @@ class TestSession:
 
         assert _value("a\nb") == '"a\\nb"'
         assert _value("normal@remaket.local") == "normal@remaket.local"
+
+    def test_scope_desconocido_se_rechaza(
+        self, client: TestClient, admin: User, teacher: User
+    ) -> None:
+        token = jwt.encode(
+            {
+                "sub": teacher.id,
+                "act": {"sub": admin.id},
+                "scope": "write",
+                "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            },
+            settings.jwt_secret,
+            algorithm=settings.jwt_algorithm,
+        )
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
 
     def test_el_token_caduca(
         self, client: TestClient, admin: User, teacher: User
@@ -303,3 +324,205 @@ class TestStop:
     ) -> None:
         response = client.delete("/auth/impersonate", headers=auth_headers(teacher))
         assert response.status_code == 409
+
+
+# ─── Profesorado: sus alumnos, en solo lectura (#48) ──────────────────────────
+
+
+@pytest.fixture()
+def student(make_user, teacher: User) -> User:
+    return make_user(
+        email="alumno@remaket.local", role=Role.STUDENT, training_center_id=teacher.training_center_id
+    )
+
+
+class TestTeacherStart:
+    def test_profesor_suplanta_a_un_alumno_de_su_centro(
+        self, client: TestClient, teacher: User, student: User, auth_headers, audit_log
+    ) -> None:
+        body = impersonate(client, teacher, student, auth_headers)
+
+        assert body["user"]["email"] == student.email
+        assert body["read_only"] is True
+        claims = decode_access_token(body["access_token"])
+        assert (claims.subject, claims.actor, claims.read_only) == (student.id, teacher.id, True)
+        me = client.get("/users/me", headers=bearer(body["access_token"]))
+        assert me.status_code == 200 and me.json()["email"] == student.email
+        [start] = [m for m in audit_log if m.startswith("impersonation.start")]
+        assert f"actor={teacher.email}" in start and "actor_role=TEACHER" in start
+        assert "scope=read" in start
+
+    def test_ni_alumnos_de_otro_centro(
+        self, client: TestClient, teacher: User, make_user, make_center, auth_headers
+    ) -> None:
+        other_center = make_center(name="Otro", code="OTRO")
+        other = make_user(email="ajeno@remaket.local", training_center_id=other_center.id)
+        response = client.post(f"/auth/impersonate/{other.id}", headers=auth_headers(teacher))
+        assert response.status_code == 403
+
+    def test_ni_alumnos_sin_centro(
+        self, client: TestClient, teacher: User, make_user, auth_headers
+    ) -> None:
+        other = make_user(email="sin-centro@remaket.local")
+        response = client.post(f"/auth/impersonate/{other.id}", headers=auth_headers(teacher))
+        assert response.status_code == 403
+
+    def test_un_profesor_sin_centro_no_suplanta_a_nadie(
+        self, client: TestClient, make_user, auth_headers
+    ) -> None:
+        loose = make_user(email="profe-suelto@remaket.local", role=Role.TEACHER)
+        target = make_user(email="alumno-suelto@remaket.local")
+        response = client.post(f"/auth/impersonate/{target.id}", headers=auth_headers(loose))
+        assert response.status_code == 403
+
+    @pytest.mark.parametrize("role", [Role.TEACHER, Role.ADMIN])
+    def test_ni_profesores_ni_administradores_de_su_centro(
+        self, client: TestClient, teacher: User, make_user, role: Role, auth_headers
+    ) -> None:
+        other = make_user(
+            email="colega@remaket.local", role=role, training_center_id=teacher.training_center_id
+        )
+        response = client.post(f"/auth/impersonate/{other.id}", headers=auth_headers(teacher))
+        assert response.status_code == 403
+
+    def test_ni_a_si_mismo(self, client: TestClient, teacher: User, auth_headers) -> None:
+        response = client.post(f"/auth/impersonate/{teacher.id}", headers=auth_headers(teacher))
+        assert response.status_code == 403
+
+    def test_alumno_desactivado_devuelve_409(
+        self, client: TestClient, teacher: User, make_user, auth_headers
+    ) -> None:
+        target = make_user(
+            email="baja@remaket.local", is_active=False, training_center_id=teacher.training_center_id
+        )
+        response = client.post(f"/auth/impersonate/{target.id}", headers=auth_headers(teacher))
+        assert response.status_code == 409
+
+
+class TestTeacherSession:
+    def test_deja_de_valer_si_el_alumno_cambia_de_centro(
+        self,
+        client: TestClient,
+        db_session: Session,
+        teacher: User,
+        student: User,
+        make_center,
+        auth_headers,
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        student.training_center_id = make_center(name="Otro", code="OTRO").id
+        db_session.commit()
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_deja_de_valer_si_el_profesor_cambia_de_centro(
+        self,
+        client: TestClient,
+        db_session: Session,
+        teacher: User,
+        student: User,
+        make_center,
+        auth_headers,
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        teacher.training_center_id = make_center(name="Otro", code="OTRO").id
+        db_session.commit()
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_deja_de_valer_si_el_profesor_pierde_el_rol(
+        self, client: TestClient, db_session: Session, teacher: User, student: User, auth_headers
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        teacher.role = Role.STUDENT
+        db_session.commit()
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_deja_de_valer_si_el_profesor_se_desactiva(
+        self, client: TestClient, db_session: Session, teacher: User, student: User, auth_headers
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        teacher.is_active = False
+        db_session.commit()
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_deja_de_valer_si_el_alumno_se_desactiva(
+        self, client: TestClient, db_session: Session, teacher: User, student: User, auth_headers
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        student.is_active = False
+        db_session.commit()
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_un_token_de_profesor_sin_solo_lectura_no_vale(
+        self, client: TestClient, teacher: User, student: User
+    ) -> None:
+        # Un token así no lo emite la API: si apareciera, no da acceso completo.
+        token = create_access_token(student.id, actor=teacher.id, expires_in_seconds=60)
+        assert client.get("/users/me", headers=bearer(token)).status_code == 401
+
+    def test_no_se_puede_encadenar(
+        self, client: TestClient, teacher: User, student: User, make_user, auth_headers
+    ) -> None:
+        other = make_user(email="otro@remaket.local", training_center_id=teacher.training_center_id)
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        response = client.post(f"/auth/impersonate/{other.id}", headers=bearer(token))
+        assert response.status_code == 403
+
+
+class TestReadOnly:
+    def test_puede_consultar(
+        self, client: TestClient, teacher: User, student: User, auth_headers
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        for path in ("/users/me", "/reservations/me", "/users/me/linked-accounts"):
+            assert client.get(path, headers=bearer(token)).status_code == 200, path
+
+    def test_no_puede_reservar(
+        self, client: TestClient, teacher: User, student: User, make_slot, auth_headers, audit_log
+    ) -> None:
+        _, slot = make_slot(training_center_id=teacher.training_center_id, created_by_id=teacher.id)
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        response = client.post("/reservations", json={"slot_id": slot.id}, headers=bearer(token))
+        assert response.status_code == 403
+        assert client.get("/reservations/me", headers=auth_headers(student)).json() == []
+        # El intento también queda en la auditoría.
+        assert any(
+            m.startswith("impersonation.request") and "method=POST" in m and "path=/reservations" in m
+            for m in audit_log
+        )
+
+    def test_no_puede_cancelar(
+        self,
+        client: TestClient,
+        db_session: Session,
+        teacher: User,
+        student: User,
+        make_slot,
+        auth_headers,
+    ) -> None:
+        _, slot = make_slot(training_center_id=teacher.training_center_id, created_by_id=teacher.id)
+        created = client.post(
+            "/reservations", json={"slot_id": slot.id}, headers=auth_headers(student)
+        ).json()
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        response = client.delete(f"/reservations/{created['id']}", headers=bearer(token))
+        assert response.status_code == 403
+        [row] = client.get("/reservations/me", headers=auth_headers(student)).json()
+        assert row["status"] == "CONFIRMED"
+
+    def test_no_puede_cambiar_el_perfil(
+        self, client: TestClient, teacher: User, student: User, auth_headers
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        response = client.patch("/users/me", json={"locale": "EN"}, headers=bearer(token))
+        assert response.status_code == 403
+        assert client.get("/users/me", headers=auth_headers(student)).json()["locale"] == "ES"
+
+    def test_puede_volver_a_su_sesion(
+        self, client: TestClient, teacher: User, student: User, auth_headers, audit_log
+    ) -> None:
+        token = impersonate(client, teacher, student, auth_headers)["access_token"]
+        assert client.delete("/auth/impersonate", headers=bearer(token)).status_code == 204
+        assert any(
+            m.startswith("impersonation.stop") and teacher.email in m and student.email in m
+            for m in audit_log
+        )

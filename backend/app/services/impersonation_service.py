@@ -1,11 +1,15 @@
-"""Suplantación: un administrador entra en ReMaKET como otro usuario.
+"""Suplantación: la administración o el profesorado entran en ReMaKET como otro usuario.
 
 La sesión es un JWT sin estado, así que suplantar es emitir un token del
-usuario elegido con el claim ``act`` = administrador y caducidad corta
-(`IMPERSONATION_TTL_SECONDS`). El resto de la API trata ese token como el del
-usuario, salvo las acciones que afectan a su identidad
-(`app.auth.guards.forbid_impersonation`). El inicio, el fin y cada petición
-quedan en el registro de auditoría.
+usuario elegido con el claim ``act`` = quien suplanta y caducidad corta
+(`IMPERSONATION_TTL_SECONDS`). Quién puede suplantar a quién está en
+`app.auth.impersonation`: la administración, a cualquiera que no sea
+administrador; el profesorado, a los alumnos de su centro y en solo lectura
+(``scope`` = ``"read"``: la API rechaza todo lo que no sea una lectura).
+
+El resto de la API trata ese token como el del usuario, salvo las acciones que
+afectan a su identidad (`app.auth.guards.forbid_impersonation`). El inicio, el
+fin y cada petición quedan en el registro de auditoría.
 
 El token no se puede revocar: «Volver a mi sesión» solo registra el fin y la
 web lo descarta; si se pierde, deja de valer al caducar.
@@ -15,21 +19,20 @@ from sqlalchemy.orm import Session
 
 from app.audit import audit
 from app.auth.guards import AuthContext
+from app.auth.impersonation import impersonation_denied, is_read_only
 from app.auth.jwt import IMPERSONATION_TTL_SECONDS, encode_access_token
 from app.exceptions import ConflictError, ForbiddenError
 from app.mappers import user_to_auth
 from app.models import User
-from app.models.enums import Role
 from app.policies import get_or_404
 from app.schemas.auth import ImpersonationResponse
 
 
 def ensure_can_impersonate(actor: User, target: User) -> None:
     """Lanza ForbiddenError si ``actor`` no puede suplantar a ``target``."""
-    if actor.role != Role.ADMIN:
-        raise ForbiddenError("Permisos insuficientes")
-    if target.role == Role.ADMIN:
-        raise ForbiddenError("No se puede suplantar a otro administrador")
+    reason = impersonation_denied(actor, target)
+    if reason is not None:
+        raise ForbiddenError(reason)
 
 
 def start(db: Session, ctx: AuthContext, user_id: str) -> ImpersonationResponse:
@@ -39,17 +42,28 @@ def start(db: Session, ctx: AuthContext, user_id: str) -> ImpersonationResponse:
     ensure_can_impersonate(ctx.user, target)
     if not target.is_active:
         raise ConflictError("El usuario está desactivado")
+    read_only = is_read_only(ctx.user)
     token, expires_at = encode_access_token(
-        target.id, actor=ctx.user.id, expires_in_seconds=IMPERSONATION_TTL_SECONDS
+        target.id,
+        actor=ctx.user.id,
+        read_only=read_only,
+        expires_in_seconds=IMPERSONATION_TTL_SECONDS,
     )
     audit(
         "impersonation.start",
         actor=ctx.user.email,
+        actor_role=ctx.user.role.value,
         user=target.email,
         role=target.role.value,
+        scope="read" if read_only else "full",
         expires_at=expires_at.isoformat(timespec="seconds"),
     )
-    return ImpersonationResponse(access_token=token, user=user_to_auth(target), expires_at=expires_at)
+    return ImpersonationResponse(
+        access_token=token,
+        user=user_to_auth(target),
+        expires_at=expires_at,
+        read_only=read_only,
+    )
 
 
 def stop(ctx: AuthContext) -> None:

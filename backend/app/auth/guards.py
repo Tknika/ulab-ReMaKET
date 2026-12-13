@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypeVar
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -7,12 +9,25 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.audit import audit
+from app.auth.impersonation import impersonation_denied, is_read_only
 from app.auth.jwt import decode_access_token
 from app.dependencies import get_db
 from app.models import User
 from app.models.enums import Role
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+#: Métodos que admite una suplantación de solo lectura.
+READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+_Endpoint = TypeVar("_Endpoint", bound=Callable)
+
+
+def allowed_read_only(endpoint: _Endpoint) -> _Endpoint:
+    """Marca un endpoint que no es de lectura pero que admite una suplantación de
+    solo lectura (p. ej. «Volver a mi sesión»). Va debajo del decorador de la ruta."""
+    endpoint.allowed_read_only = True  # type: ignore[attr-defined]
+    return endpoint
 
 
 @dataclass(frozen=True)
@@ -23,6 +38,8 @@ class AuthContext:
     impersonator: User | None = None
     #: Caducidad del token de la petición.
     expires_at: datetime | None = None
+    #: Suplantación de solo lectura (la del profesorado).
+    read_only: bool = False
 
     @property
     def impersonated(self) -> bool:
@@ -51,14 +68,14 @@ def get_auth_context(
         return AuthContext(user=user, expires_at=claims.expires_at)
 
     # Token de suplantación: deja de valer en cuanto quien suplanta ya no
-    # podría emitirlo (desactivado, sin rol de administrador…) o el usuario
-    # suplantado pasa a ser administrador.
+    # podría emitirlo (desactivado, sin el rol, de otro centro…), o si el token
+    # no tiene el alcance que le corresponde.
     impersonator = db.get(User, claims.actor)
     if (
         impersonator is None
         or not impersonator.is_active
-        or impersonator.role != Role.ADMIN
-        or user.role == Role.ADMIN
+        or impersonation_denied(impersonator, user) is not None
+        or (is_read_only(impersonator) and not claims.read_only)
     ):
         raise credentials_error
     audit(
@@ -68,7 +85,22 @@ def get_auth_context(
         method=request.method,
         path=request.url.path,
     )
-    return AuthContext(user=user, impersonator=impersonator, expires_at=claims.expires_at)
+    if claims.read_only and request.method not in READ_METHODS and not _allows_read_only(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Solo lectura: no puedes hacer cambios mientras actúas como otro usuario",
+        )
+    return AuthContext(
+        user=user,
+        impersonator=impersonator,
+        expires_at=claims.expires_at,
+        read_only=claims.read_only,
+    )
+
+
+def _allows_read_only(request: Request) -> bool:
+    route = request.scope.get("route")
+    return bool(getattr(getattr(route, "endpoint", None), "allowed_read_only", False))
 
 
 def get_current_user(ctx: AuthContext = Depends(get_auth_context)) -> User:
