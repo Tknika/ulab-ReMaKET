@@ -13,6 +13,7 @@ from app.integrations.isard import get_isard_settings
 from app.routers import (
     auth_router,
     backups_router,
+    admin_router,
     events_router,
     mockups_router,
     reservations_router,
@@ -72,6 +73,7 @@ app.include_router(uploads_router,          prefix="/files",            tags=["f
 app.include_router(gateways_router,         prefix="/gateways",         tags=["gateways"])
 app.include_router(events_router,           prefix="/events",           tags=["events"])
 app.include_router(backups_router,          prefix="/backups",          tags=["backups"])
+app.include_router(admin_router,            prefix="/admin",            tags=["admin"])
 
 
 @app.get("/health", tags=["health"])

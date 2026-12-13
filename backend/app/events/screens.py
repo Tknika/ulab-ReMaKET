@@ -18,6 +18,8 @@ from app.models import (
     BackupRun,
     Gateway,
     GatewayBackup,
+    ImpersonationRequest,
+    ImpersonationSession,
     IsardCatalogTemplate,
     LinkedAccount,
     Mockup,
@@ -298,5 +300,12 @@ register(
         keys=("id",),
         ids=lambda _snap: {},
         audience=to(ADMINS),
+    ),
+    # Historial de suplantaciones: solo lo ve la administración. Un solo aviso,
+    # sin ids, al empezar o terminar una y con cada petición que se hace con su
+    # token (la pantalla muestra cuántas lleva).
+    *(
+        Rule(model, "impersonations.changed", keys=("id",), ids=lambda _snap: {}, audience=to(ADMINS))
+        for model in (ImpersonationSession, ImpersonationRequest)
     ),
 )

@@ -13,6 +13,7 @@ from app.auth.jwt import InvalidTokenError, decode_access_token
 from app.dependencies import get_db
 from app.models import User
 from app.models.enums import Role
+from app.services import impersonation_history
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -39,6 +40,8 @@ class AuthContext:
     expires_at: datetime | None = None
     #: Suplantación de solo lectura (la del profesorado).
     read_only: bool = False
+    #: Fila de ``impersonation_sessions`` de la suplantación (``jti`` del token).
+    impersonation_id: str | None = None
 
     @property
     def impersonated(self) -> bool:
@@ -67,18 +70,22 @@ def get_auth_context(
         return AuthContext(user=user, expires_at=claims.expires_at)
 
     # Token de suplantación: deja de valer en cuanto quien suplanta ya no
-    # podría emitirlo (desactivado, sin el rol, de otro centro…), o si el token
-    # no tiene el alcance que le corresponde.
+    # podría emitirlo (desactivado, sin el rol, de otro centro…), si el token
+    # no tiene el alcance que le corresponde o si no está en el historial.
     impersonator = db.get(User, claims.actor)
     if (
         impersonator is None
         or not impersonator.is_active
         or impersonation_denied(impersonator, user) is not None
         or (is_read_only(impersonator) and not claims.read_only)
+        or not impersonation_history.record_request(
+            db, claims.session_id, impersonator, user, request.method, request.url.path
+        )
     ):
         raise credentials_error
     audit(
         "impersonation.request",
+        session=claims.session_id,
         actor=impersonator.email,
         user=user.email,
         method=request.method,
@@ -94,6 +101,7 @@ def get_auth_context(
         impersonator=impersonator,
         expires_at=claims.expires_at,
         read_only=claims.read_only,
+        impersonation_id=claims.session_id,
     )
 
 

@@ -7,6 +7,7 @@ from app.routers.uploads import router as uploads_router
 from app.routers.gateways import router as gateways_router
 from app.routers.events import router as events_router
 from app.routers.backups import router as backups_router
+from app.routers.admin import router as admin_router
 
 __all__ = [
     "auth_router",
@@ -18,4 +19,5 @@ __all__ = [
     "gateways_router",
     "events_router",
     "backups_router",
+    "admin_router",
 ]

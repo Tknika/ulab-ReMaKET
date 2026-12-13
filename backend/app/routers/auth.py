@@ -68,6 +68,9 @@ def impersonate(
 
 @router.delete("/impersonate", status_code=204)
 @allowed_read_only
-def stop_impersonation(ctx: AuthContext = Depends(get_auth_context)) -> None:
+def stop_impersonation(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> None:
     """Registra el fin de la suplantación; se llama con el token suplantado."""
-    impersonation_service.stop(ctx)
+    impersonation_service.stop(db, ctx)
