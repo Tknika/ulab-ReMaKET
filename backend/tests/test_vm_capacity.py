@@ -1,6 +1,6 @@
 """Tests del límite de máquinas simultáneas de IsardVDI al reservar."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -11,7 +11,7 @@ from app.models import AvailabilitySlot, Reservation
 from app.models.enums import ReservationStatus, Role
 from app.services import vm_capacity
 
-DAY = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=2)
+DAY = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=2)
 
 
 def at(hour: float) -> datetime:

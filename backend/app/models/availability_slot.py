@@ -63,11 +63,11 @@ class AvailabilitySlot(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="availability_slots")  # noqa: F821
-    reservations: Mapped[list["Reservation"]] = relationship(  # noqa: F821
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="availability_slots")  # noqa: F821
+    reservations: Mapped[list[Reservation]] = relationship(  # noqa: F821
         "Reservation", back_populates="slot"
     )
-    allowed_centers: Mapped[list["TrainingCenter"]] = relationship(  # noqa: F821
+    allowed_centers: Mapped[list[TrainingCenter]] = relationship(  # noqa: F821
         "TrainingCenter",
         secondary=slot_allowed_centers,
         lazy="selectin",

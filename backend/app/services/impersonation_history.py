@@ -21,7 +21,7 @@ Este módulo no importa nada de `app.auth.guards`, que lo usa en cada petición.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, or_, select
@@ -46,7 +46,7 @@ MAX_PAGE_SIZE = 200
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # ── Escritura ─────────────────────────────────────────────────────────────────

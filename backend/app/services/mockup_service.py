@@ -19,7 +19,7 @@ from app.models import (
     TrainingCenter,
     User,
 )
-from app.models.enums import ResourceKind
+from app.models.enums import Language, ReservationStatus, ResourceKind
 from app.policies import ensure_same_center, get_or_404
 from app.queries import (
     MOCKUP_EAGER_DETAIL,
@@ -33,19 +33,18 @@ from app.queries import (
 from app.schemas.mockup import (
     AdminMockupSummary,
     AdminStatisticsResponse,
-    ReservationByCenterRow,
-    ReservationByMockupRow,
+    ManagedAvailabilitySlotResponse,
     ManagedMockupDetail,
     ManagedMockupInput,
     ManagedMockupSummary,
-    ManagedAvailabilitySlotResponse,
     MockupDeviceResponse,
     MockupNetworkResponse,
     PublicAvailabilitySlotResponse,
     PublicMockupDetail,
     PublicMockupListItem,
+    ReservationByCenterRow,
+    ReservationByMockupRow,
 )
-from app.models.enums import Language, ReservationStatus
 from app.services import gateway_service, isard_catalog, mockup_network
 
 
@@ -67,8 +66,7 @@ def _slugify(text: str) -> str:
     slug = re.sub(r"[ñ]", "n", slug)
     slug = re.sub(r"[^a-z0-9\s-]", "", slug)
     slug = re.sub(r"[\s_]+", "-", slug)
-    slug = re.sub(r"-+", "-", slug).strip("-")
-    return slug
+    return re.sub(r"-+", "-", slug).strip("-")
 
 
 def _unique_slug(db: Session, base: str) -> str:
@@ -88,18 +86,16 @@ def list_public_mockups(db: Session) -> list[PublicMockupListItem]:
         .options(*MOCKUP_EAGER_LIST)
         .all()
     )
-    result = []
-    for m in mockups:
-        result.append(
-            PublicMockupListItem(
-                id=m.id,
-                slug=m.slug,
-                translations=m.translations,
-                training_center_name=m.training_center.name,
-                image_url=first_image_url(m.images),
-            )
+    return [
+        PublicMockupListItem(
+            id=m.id,
+            slug=m.slug,
+            translations=m.translations,
+            training_center_name=m.training_center.name,
+            image_url=first_image_url(m.images),
         )
-    return result
+        for m in mockups
+    ]
 
 
 def get_public_mockup_by_slug(db: Session, slug: str) -> PublicMockupDetail:
@@ -115,20 +111,19 @@ def get_public_mockup_by_slug(db: Session, slug: str) -> PublicMockupDetail:
     counts = active_reservations_count_by_slot(
         db, [s.id for s in m.availability_slots]
     )
-    slots = []
-    for s in m.availability_slots:
-        if not s.is_cancelled:
-            slots.append(
-                PublicAvailabilitySlotResponse(
-                    id=s.id,
-                    starts_at=s.starts_at,
-                    ends_at=s.ends_at,
-                    capacity=s.capacity,
-                    is_cancelled=s.is_cancelled,
-                    reservations_count=counts.get(s.id, 0),
-                    allowed_centers=s.allowed_centers,
-                )
-            )
+    slots = [
+        PublicAvailabilitySlotResponse(
+            id=s.id,
+            starts_at=s.starts_at,
+            ends_at=s.ends_at,
+            capacity=s.capacity,
+            is_cancelled=s.is_cancelled,
+            reservations_count=counts.get(s.id, 0),
+            allowed_centers=s.allowed_centers,
+        )
+        for s in m.availability_slots
+        if not s.is_cancelled
+    ]
 
     return PublicMockupDetail(
         id=m.id,
@@ -463,8 +458,8 @@ def _parse_date(value: str, label: str) -> datetime:
     """Parsea una fecha ISO, devolviendo un error de dominio legible si es inválida."""
     try:
         return datetime.fromisoformat(value)
-    except ValueError:
-        raise ValidationError(f"Fecha '{label}' no válida: {value}")
+    except ValueError as exc:
+        raise ValidationError(f"Fecha '{label}' no válida: {value}") from exc
 
 
 def get_admin_statistics(

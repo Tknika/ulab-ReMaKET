@@ -5,7 +5,7 @@ La API solo cifra la contraseña con la clave pública del worker y la deja en
 """
 
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -122,7 +122,7 @@ class TestQueue:
         linked_accounts.queue_password(db_session, teacher, "Anterior-2026!")
         row = db_session.query(PasswordOutbox).filter_by(user_id=teacher.id).one()
         row.attempts, row.last_error = 3, "IsardVDI 429 too_many_requests"
-        row.next_attempt_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        row.next_attempt_at = datetime.now(UTC) + timedelta(hours=1)
         db_session.commit()
 
         linked_accounts.queue_password(db_session, teacher, NEW)

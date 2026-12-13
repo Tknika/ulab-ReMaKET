@@ -1,7 +1,7 @@
 """Tests de la orquestación de máquinas virtuales (sin red ni IsardVDI real)."""
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -22,7 +22,7 @@ from app.services.email_service import send_email as real_send_email
 from tests.isard_fakes import FakeIsard
 from tests.smtp_fakes import fake_smtp
 
-UTC = timezone.utc
+UTC = UTC
 START = datetime(2030, 1, 1, 10, 0, tzinfo=UTC)
 END = START + timedelta(hours=1)
 TICK = timedelta(seconds=10)

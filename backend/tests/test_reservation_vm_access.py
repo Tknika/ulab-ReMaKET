@@ -1,6 +1,6 @@
 """Estado de la máquina de cada reserva y enlace de acceso en ReMaKET."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +18,7 @@ class Setup:
         self.center = make_center(code="VMA")
         self.teacher = make_user(email="profe@vma.eus", role=Role.TEACHER, training_center_id=self.center.id)
         self.student = make_user(email="alumno@vma.eus", training_center_id=self.center.id)
-        self.starts = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=2)
+        self.starts = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=2)
         self.mockup, self.slot = make_slot(
             training_center_id=self.center.id, created_by_id=self.teacher.id,
             starts_at=self.starts, ends_at=self.starts + timedelta(hours=1),
@@ -65,7 +65,7 @@ def test_antes_de_prepararse_dice_desde_cuando_estara_disponible(client, setup, 
 
 def started_slot(setup: Setup, db_session) -> None:
     """La franja empezó hace 7 minutos: se reserva ya empezada."""
-    starts = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=7)
+    starts = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=7)
     setup.slot.starts_at, setup.slot.ends_at = starts, starts + timedelta(minutes=30)
     db_session.commit()
 
@@ -88,7 +88,7 @@ def test_a_la_hora_de_crearla_y_sin_despliegue_aun_no_dice_que_se_prepara(
     client, setup, auth_headers, db_session
 ) -> None:
     # Franja dentro de 10 min (antelación de 15): el worker aún no ha pasado.
-    move_slot(setup, db_session, datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=10))
+    move_slot(setup, db_session, datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=10))
     assert student_vm(client, setup, auth_headers) == {
         "status": "queued", "access_url": None, "access_from": None,
     }
@@ -97,7 +97,7 @@ def test_a_la_hora_de_crearla_y_sin_despliegue_aun_no_dice_que_se_prepara(
 
 @pytest.mark.parametrize("status", [S.PENDING, S.PROVISIONING])
 def test_con_el_worker_en_ello_se_esta_preparando(client, setup, auth_headers, db_session, status) -> None:
-    move_slot(setup, db_session, datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=10))
+    move_slot(setup, db_session, datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=10))
     setup.deployment(status)
     assert student_vm(client, setup, auth_headers) == {
         "status": "preparing", "access_url": None, "access_from": None,
@@ -110,7 +110,7 @@ def busy_before(setup: Setup, db_session, make_user) -> datetime:
     La máquina se crea ya (10 min < 15 de antelación), pero el acceso no se
     abre hasta que termine la franja anterior.
     """
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     move_slot(setup, db_session, now + timedelta(minutes=10))
     previous_end = now + timedelta(minutes=5)
     previous = AvailabilitySlot(

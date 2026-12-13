@@ -175,7 +175,10 @@ PASSWORD_RESET = {
         "subject": "Remaket — Recuperación de contraseña",
         "heading": "Recuperación de contraseña",
         "body1": "Hemos recibido una solicitud para restablecer la contraseña de tu cuenta en Remaket.",
-        "body2": "Haz clic en el botón para establecer una nueva contraseña. El enlace es válido durante <strong>1 hora</strong>.",
+        "body2": (
+            "Haz clic en el botón para establecer una nueva contraseña. "
+            "El enlace es válido durante <strong>1 hora</strong>."
+        ),
         "button": "Restablecer contraseña",
         "disclaimer": "Si no has solicitado este cambio, ignora este correo. Tu contraseña no se modificará.",
     },

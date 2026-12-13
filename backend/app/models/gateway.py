@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, func, false
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -171,15 +171,15 @@ class Gateway(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    training_center: Mapped["TrainingCenter | None"] = relationship("TrainingCenter")  # noqa: F821
-    admin_password_revealed_by: Mapped["User | None"] = relationship(  # noqa: F821
+    training_center: Mapped[TrainingCenter | None] = relationship("TrainingCenter")  # noqa: F821
+    admin_password_revealed_by: Mapped[User | None] = relationship(  # noqa: F821
         "User", foreign_keys=[admin_password_revealed_by_id]
     )
-    pending_action_by: Mapped["User | None"] = relationship(  # noqa: F821
+    pending_action_by: Mapped[User | None] = relationship(  # noqa: F821
         "User", foreign_keys=[pending_action_by_id]
     )
-    mockup: Mapped["Mockup | None"] = relationship("Mockup", back_populates="gateway")  # noqa: F821
-    backups: Mapped[list["GatewayBackup"]] = relationship(
+    mockup: Mapped[Mockup | None] = relationship("Mockup", back_populates="gateway")  # noqa: F821
+    backups: Mapped[list[GatewayBackup]] = relationship(
         "GatewayBackup",
         back_populates="gateway",
         cascade="all, delete-orphan",
@@ -220,4 +220,4 @@ class GatewayBackup(Base):
     )
 
     gateway: Mapped[Gateway] = relationship("Gateway", back_populates="backups")
-    reviewed_by: Mapped["User | None"] = relationship("User")  # noqa: F821
+    reviewed_by: Mapped[User | None] = relationship("User")  # noqa: F821

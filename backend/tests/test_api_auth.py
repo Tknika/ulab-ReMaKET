@@ -10,6 +10,7 @@ import logging
 import smtplib
 import threading
 from collections.abc import Generator
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -290,9 +291,9 @@ class TestResetPassword:
         user.password_reset_token_hash = _hash_token(raw_token)
         db_session.commit()
 
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        user.password_reset_token_expires_at = datetime.now(timezone.utc) + timedelta(
+        user.password_reset_token_expires_at = datetime.now(UTC) + timedelta(
             hours=1
         )
         db_session.commit()

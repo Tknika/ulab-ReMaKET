@@ -24,7 +24,7 @@ copia queda marcada hasta que alguien la da por revisada.
 """
 
 import difflib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session, undefer
 
@@ -145,7 +145,7 @@ def diff(db: Session, gateway_id: str, backup_id: str) -> str:
 
 def review(db: Session, gateway_id: str, backup_id: str, admin: User) -> GatewayBackup:
     backup = _get(db, gateway_id, backup_id)
-    backup.reviewed_at = datetime.now(timezone.utc)
+    backup.reviewed_at = datetime.now(UTC)
     backup.reviewed_by_id = admin.id
     db.commit()
     db.refresh(backup)

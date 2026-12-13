@@ -3,12 +3,12 @@
 import logging
 import smtplib
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from app.config import Settings, settings
-
+from app.mail import transport
 from app.mail.layout import (
     center_row,
     format_madrid,
@@ -19,7 +19,6 @@ from app.mail.layout import (
     schedule_rows,
     table,
 )
-from app.mail import transport
 from app.mail.transport import build_ics, build_message, build_message_with_ics, deliver
 from app.services import notifications
 from tests.smtp_fakes import FakeSmtpServer, fake_smtp
@@ -28,20 +27,20 @@ from tests.smtp_fakes import FakeSmtpServer, fake_smtp
 class TestFormatMadrid:
     def test_formatea_en_hora_de_madrid(self) -> None:
         # 2025-06-15 10:00 UTC = 12:00 en Madrid (CEST)
-        dt = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
+        dt = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
         assert format_madrid(dt, "ES") == "15/06/2025 a las 12:00"
 
     def test_usa_la_preposicion_del_idioma(self) -> None:
-        dt = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
+        dt = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
         assert "at" in format_madrid(dt, "EN")
         assert "orduetan" in format_madrid(dt, "EU")
 
     def test_acepta_datetime_sin_zona(self) -> None:
-        dt = datetime(2025, 6, 15, 10, 0)
+        dt = datetime(2025, 6, 15, 10, 0)  # noqa: DTZ001 - es lo que se prueba
         assert format_madrid(dt, "ES") == "15/06/2025 a las 12:00"
 
     def test_locale_desconocido_usa_es(self) -> None:
-        dt = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
+        dt = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
         assert "a las" in format_madrid(dt, "XX")
 
 
@@ -82,8 +81,8 @@ class TestTableAndRows:
         assert "Mi Centro" in center_row("Centro", "Mi Centro")
 
     def test_schedule_rows_devuelve_dos_filas(self) -> None:
-        start = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
-        end = datetime(2025, 6, 15, 11, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
+        end = datetime(2025, 6, 15, 11, 0, tzinfo=UTC)
         start_row, end_row = schedule_rows("Inicio", "Fin", start, end, "ES")
         assert "Inicio" in start_row
         assert "Fin" in end_row
@@ -91,8 +90,8 @@ class TestTableAndRows:
 
 class TestBuildIcs:
     def test_genera_un_vcalendar_valido(self) -> None:
-        start = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
-        end = datetime(2025, 6, 15, 11, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
+        end = datetime(2025, 6, 15, 11, 0, tzinfo=UTC)
         ics = build_ics("res-1", "Maqueta", start, end)
         assert ics.startswith("BEGIN:VCALENDAR")
         assert ics.rstrip().endswith("END:VCALENDAR")
@@ -101,7 +100,7 @@ class TestBuildIcs:
         assert "DTEND:20250615T110000Z" in ics
 
     def test_escapa_caracteres_especiales_del_nombre(self) -> None:
-        start = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
         ics = build_ics("r", "A; B, C", start, start)
         assert "A\\; B\\, C" in ics
 
@@ -119,7 +118,7 @@ class TestBuildMessage:
 
 class TestBuildMessageWithIcs:
     def test_adjunta_el_ics(self) -> None:
-        start = datetime(2025, 6, 15, 10, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
         msg = build_message_with_ics(
             "a@b.com", "Asunto", "<p>Hola</p>", build_ics("r", "M", start, start)
         )
@@ -188,9 +187,8 @@ class TestSmtpConnection:
         monkeypatch.setattr(transport.settings, "smtp_port", 1025)
         monkeypatch.setattr(transport.settings, "smtp_user", "")
 
-        with pytest.raises(RuntimeError):
-            with transport.smtp_connection():
-                raise RuntimeError("boom")
+        with pytest.raises(RuntimeError), transport.smtp_connection():
+            raise RuntimeError("boom")
 
         # Con el servidor colgado, un QUIT volvería a esperar.
         assert calls == ["close"]

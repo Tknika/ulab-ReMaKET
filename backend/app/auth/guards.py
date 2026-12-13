@@ -61,7 +61,7 @@ def get_auth_context(
     try:
         claims = decode_access_token(token)
     except InvalidTokenError:
-        raise credentials_error
+        raise credentials_error from None
 
     user = db.get(User, claims.subject)
     if user is None or not user.is_active:

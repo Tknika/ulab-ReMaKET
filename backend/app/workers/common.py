@@ -1,5 +1,6 @@
 """Piezas comunes de los workers: heartbeat para Docker y un único worker activo."""
 
+import contextlib
 import logging
 import threading
 from collections.abc import Callable
@@ -12,10 +13,8 @@ logger = logging.getLogger("remaket.workers")
 
 def touch(path: Path) -> None:
     """Toca el fichero de heartbeat; el healthcheck de Docker comprueba su edad."""
-    try:
+    with contextlib.suppress(OSError):  # sin /tmp escribible no hay healthcheck
         path.touch()
-    except OSError:  # pragma: no cover - sin /tmp escribible no hay healthcheck
-        pass
 
 
 def acquire_leadership(
@@ -39,7 +38,7 @@ def acquire_leadership(
             if not waiting_logged:
                 logger.warning("Hay otro worker activo; este queda en espera")
                 waiting_logged = True
-        except Exception:  # noqa: BLE001 - la base de datos puede no estar lista aún
+        except Exception:
             logger.exception("No se pudo comprobar el bloqueo del worker")
         beat()
         stop.wait(30)

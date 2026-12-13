@@ -8,10 +8,11 @@ IsardVDI (crear una plantilla) y consultar sus usuarios.
 
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+
 from conftest import FAKE_ISARD_URL, PASSWORD, Api, Mailbox, User, World, expect, extract
 
 #: El worker del stack de desarrollo da una vuelta cada 2 s y repasa el
@@ -178,7 +179,7 @@ def test_reservation_gets_a_working_link_that_stops_working_when_cancelled(
     )
     assert saved["isard_template_name"] == "PLC para reservar"
 
-    start = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=1)
+    start = datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=1)
     slot = world.slot(teacher, mockup["id"], window=(start.isoformat(), (start + timedelta(minutes=40)).isoformat()))
     student = world.student(world.center())
     reservation = world.reserve(student, slot["id"])

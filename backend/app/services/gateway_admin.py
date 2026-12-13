@@ -18,7 +18,7 @@ vuelve atrás.) Mientras tanto no se puede rotar otra vez, para no perderla.
 import logging
 import secrets
 import string
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -42,7 +42,7 @@ def ensure_password(gateway: Gateway) -> bool:
     if gateway.admin_password_encrypted is not None or not gateway_secrets.configured():
         return False
     gateway.admin_password_encrypted = gateway_secrets.encrypt(_generate())
-    gateway.admin_password_set_at = datetime.now(timezone.utc)
+    gateway.admin_password_set_at = datetime.now(UTC)
     return True
 
 
@@ -67,7 +67,7 @@ def confirm(gateway: Gateway) -> None:
     """El gateway informa de que tiene la configuración con esta contraseña; sin ``commit``."""
     if gateway.admin_password_encrypted is None or gateway.admin_password_confirmed_at is not None:
         return
-    gateway.admin_password_confirmed_at = datetime.now(timezone.utc)
+    gateway.admin_password_confirmed_at = datetime.now(UTC)
     gateway.admin_password_previous_encrypted = None
 
 
@@ -83,7 +83,7 @@ def reveal(db: Session, gateway: Gateway, admin: User) -> str | None:
     value = password(gateway)
     if value is None:
         return None
-    gateway.admin_password_revealed_at = datetime.now(timezone.utc)
+    gateway.admin_password_revealed_at = datetime.now(UTC)
     gateway.admin_password_revealed_by_id = admin.id
     db.commit()
     logger.warning(
@@ -101,7 +101,7 @@ def rotate(db: Session, gateway: Gateway, admin: User) -> None:
     new = gateway_secrets.encrypt(_generate())
     gateway.admin_password_previous_encrypted = gateway.admin_password_encrypted
     gateway.admin_password_encrypted = new
-    gateway.admin_password_set_at = datetime.now(timezone.utc)
+    gateway.admin_password_set_at = datetime.now(UTC)
     gateway.admin_password_confirmed_at = None
     db.commit()
     logger.warning("Contraseña del gateway %s rotada por %s (%s)", gateway.name, admin.email, admin.id)

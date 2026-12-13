@@ -1,6 +1,6 @@
 """Avisos por correo de los gateways (gateway-monitor-worker)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -49,7 +49,7 @@ def setup(client: TestClient, make_center, make_user, make_slot, auth_headers, d
 
 
 def _silence(db: Session, gateway: Gateway, minutes: int = 10) -> None:
-    gateway.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    gateway.last_seen_at = datetime.now(UTC) - timedelta(minutes=minutes)
     db.commit()
 
 
@@ -128,7 +128,7 @@ def test_losing_every_peer_is_a_tunnel_outage(
     gateway_alerts.check_all(db_session)
     assert sent == []
     setup["beat"](wireguard=[], config=gateway_config.desired_version(setup["gateway"](), gateway_service.api_url()))
-    setup["gateway"]().config_applied_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    setup["gateway"]().config_applied_at = datetime.now(UTC) - timedelta(minutes=10)
     db_session.commit()
     gateway_alerts.check_all(db_session)
     assert sorted(_kinds(sent)) == [("tunnel_down", "admin@x.local"), ("tunnel_down", "t@x.local")]
@@ -136,7 +136,7 @@ def test_losing_every_peer_is_a_tunnel_outage(
 
 def test_the_monitor_does_not_load_the_exports(setup: dict, sent: list[dict], db_session: Session) -> None:
     setup["beat"]()
-    db_session.add(GatewayBackup(gateway_id=setup["id"], created_at=datetime.now(timezone.utc), digest="d",
+    db_session.add(GatewayBackup(gateway_id=setup["id"], created_at=datetime.now(UTC), digest="d",
                                  content="x", manual_change=True, changed_sections=["/ip address"]))
     db_session.commit()
     db_session.expunge_all()
@@ -159,7 +159,7 @@ def test_tunnel_has_a_grace_period_after_applying_a_config(
     client.put(f"/gateways/{setup['id']}/isard/vpn", json={"conf": conf()}, headers=setup["admin"])
     setup["beat"](wireguard=[{"interface": "remaket-isard", "last-handshake": None}])
     gateway = setup["gateway"]()
-    gateway.config_applied_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    gateway.config_applied_at = datetime.now(UTC) - timedelta(minutes=1)
     db_session.commit()
     gateway_alerts.check_all(db_session)
     assert sent == []
@@ -183,7 +183,7 @@ def test_alert_emails_render_in_every_language(_silence_email: list[dict], kind:
     # queda sustituida, que es lo que se captura aquí).
     notifications.send_gateway_alert_email(
         to="t@x.local", name="<b>Ane</b>", kind=kind, gateway_name="hex-01", mockup_name="PLC <S7>",
-        since=datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc), url="https://remaket.example/es/teacher/gateways",
+        since=datetime(2030, 1, 1, 9, 0, tzinfo=UTC), url="https://remaket.example/es/teacher/gateways",
         detail="detalle <técnico>", advice=True, locale=locale,
     )
     [mail] = [m for m in _silence_email if "subject" in m]

@@ -1,14 +1,14 @@
 """Estado de los equipos de la maqueta: el gateway les hace ping en cada heartbeat."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.integrations import routeros
 from app.models import Gateway, MockupDevice
-from tests.test_api_gateways import HEARTBEAT
 from tests import test_mockup_network
+from tests.test_api_gateways import HEARTBEAT
 from tests.test_mockup_network import _gateway, _save
 
 # Mismo escenario que los tests de la red de la maqueta.
@@ -56,13 +56,13 @@ def test_old_or_offline_data_is_unknown(client: TestClient, world: dict, db_sess
     assert _devices(client, world)[0] == ("PLC S7-1200", True)
 
     device = db_session.query(MockupDevice).filter_by(ip="192.168.0.10").one()
-    device.checked_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    device.checked_at = datetime.now(UTC) - timedelta(minutes=10)
     db_session.commit()
     assert _devices(client, world)[0] == ("PLC S7-1200", None)
 
     _beat(client, gateway, devices=[{"ip": "192.168.0.10", "up": True}])
     row = db_session.get(Gateway, gateway["id"])
-    row.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    row.last_seen_at = datetime.now(UTC) - timedelta(minutes=10)
     db_session.commit()
     assert _devices(client, world)[0] == ("PLC S7-1200", None)
 

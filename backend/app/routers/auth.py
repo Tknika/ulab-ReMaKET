@@ -11,8 +11,8 @@ from app.schemas.auth import (
     LoginRequest,
     ResetPasswordRequest,
 )
-from app.services.auth_service import authenticate_user, build_auth_response, request_password_reset
 from app.services import impersonation_service, linked_accounts, user_service
+from app.services.auth_service import authenticate_user, build_auth_response, request_password_reset
 from app.services.notifications import notify_password_reset
 
 router = APIRouter()

@@ -20,7 +20,9 @@ router = APIRouter(dependencies=[Depends(require_role(Role.ADMIN))])
 
 @router.get("/impersonations", response_model=ImpersonationPage)
 def list_impersonations(
-    q: str | None = Query(default=None, max_length=255, description="Parte del email de quien suplanta o del suplantado"),
+    q: str | None = Query(
+        default=None, max_length=255, description="Parte del email de quien suplanta o del suplantado"
+    ),
     user_id: str | None = Query(default=None, description="Quien suplanta o el suplantado"),
     date_from: date | None = Query(default=None, description="Desde este día (hora de Madrid)"),
     date_to: date | None = Query(default=None, description="Hasta este día, incluido (hora de Madrid)"),

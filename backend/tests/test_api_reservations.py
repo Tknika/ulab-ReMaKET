@@ -4,7 +4,7 @@ Verifican que el refactor de `queries`/`notifications`/`_sync_children`
 mantiene el comportamiento observable de la API.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -182,7 +182,7 @@ class TestReservationFlow:
         mockup = client.post(
             "/mockups/manage", headers=auth_headers(teacher), json=_mockup_payload()
         ).json()
-        starts = datetime.now(timezone.utc) + timedelta(days=2)
+        starts = datetime.now(UTC) + timedelta(days=2)
         slot = client.post(
             f"/mockups/manage/{mockup['id']}/slots",
             headers=auth_headers(teacher),
@@ -399,9 +399,8 @@ class TestReservationFlow:
         _add(ReservationStatus.CANCELLED)
         _add(ReservationStatus.CANCELLED)
         _add(ReservationStatus.CONFIRMED)
-        with pytest.raises(IntegrityError, match="uq_slot_student_active"):
-            with db_session.begin_nested():
-                _add(ReservationStatus.CONFIRMED)
+        with pytest.raises(IntegrityError, match="uq_slot_student_active"), db_session.begin_nested():
+            _add(ReservationStatus.CONFIRMED)
 
     def test_profesor_de_otro_centro_no_cancela(
         self, client: TestClient, make_center, make_user, auth_headers
@@ -517,7 +516,7 @@ class TestSlotAllowedCenters:
         mockup = client.post(
             "/mockups/manage", headers=auth_headers(teacher), json=_mockup_payload()
         ).json()
-        starts = datetime.now(timezone.utc) + timedelta(days=2)
+        starts = datetime.now(UTC) + timedelta(days=2)
         slot = client.post(
             f"/mockups/manage/{mockup['id']}/slots",
             headers=auth_headers(teacher),
@@ -555,7 +554,7 @@ class TestSlotAllowedCenters:
         mockup = client.post(
             "/mockups/manage", headers=auth_headers(teacher), json=_mockup_payload()
         ).json()
-        starts = datetime.now(timezone.utc) + timedelta(days=2)
+        starts = datetime.now(UTC) + timedelta(days=2)
         response = client.post(
             f"/mockups/manage/{mockup['id']}/slots",
             headers=auth_headers(teacher),

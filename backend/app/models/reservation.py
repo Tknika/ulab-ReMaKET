@@ -34,11 +34,11 @@ class Reservation(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    mockup: Mapped["Mockup"] = relationship("Mockup", back_populates="reservations")  # noqa: F821
-    slot: Mapped["AvailabilitySlot"] = relationship(  # noqa: F821
+    mockup: Mapped[Mockup] = relationship("Mockup", back_populates="reservations")  # noqa: F821
+    slot: Mapped[AvailabilitySlot] = relationship(  # noqa: F821
         "AvailabilitySlot", back_populates="reservations"
     )
-    student: Mapped["User"] = relationship("User", back_populates="reservations")  # noqa: F821
+    student: Mapped[User] = relationship("User", back_populates="reservations")  # noqa: F821
 
     # Un alumno no puede tener dos reservas vivas en la misma franja; las
     # anuladas se quedan como historial y no impiden volver a reservar.

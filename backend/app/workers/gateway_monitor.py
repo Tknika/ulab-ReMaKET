@@ -25,7 +25,7 @@ from app.workers import common
 logger = logging.getLogger("remaket.gateway_monitor")
 
 #: Fichero que se toca en cada vuelta; el healthcheck de Docker comprueba su edad.
-HEARTBEAT = Path("/tmp/remaket-gateway-monitor-worker.heartbeat")
+HEARTBEAT = Path("/tmp/remaket-gateway-monitor-worker.heartbeat")  # noqa: S108 - /tmp del contenedor
 #: Identificador del bloqueo de PostgreSQL (distinto del de isard-worker).
 LOCK_KEY = 0x52454D474D4F4E  # "REMGMON"
 
@@ -39,7 +39,7 @@ def tick() -> None:
     try:
         with SessionLocal() as db:
             gateway_alerts.check_all(db)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Fallo al revisar los gateways")
 
 

@@ -14,12 +14,11 @@ la administración ve que no ha surtido efecto y la vuelve a pedir.
   de pedirla la administración, ReMaKET la pide sola (ver ``gateway_backups``).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.exceptions import ConflictError
 from app.models import Gateway, User
 from app.schemas.gateway import GatewayAction, GatewayLogLine
-
 
 #: Lo que se guarda de cada línea del registro.
 MAX_MESSAGE = 300
@@ -33,7 +32,7 @@ def request(gateway: Gateway, action: GatewayAction, admin: User, *, config_fail
     if action is GatewayAction.RETRY_CONFIG and not config_failed:
         raise ConflictError("La configuración del gateway no ha fallado: no hay nada que reintentar")
     gateway.pending_action = action.value
-    gateway.pending_action_at = datetime.now(timezone.utc)
+    gateway.pending_action_at = datetime.now(UTC)
     gateway.pending_action_by_id = admin.id
 
 

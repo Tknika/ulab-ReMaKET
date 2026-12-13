@@ -1,4 +1,3 @@
-from app.auth.jwt import create_access_token, decode_access_token
 from app.auth.guards import (
     AuthContext,
     forbid_impersonation,
@@ -7,6 +6,7 @@ from app.auth.guards import (
     oauth2_scheme,
     require_role,
 )
+from app.auth.jwt import create_access_token, decode_access_token
 
 __all__ = [
     "AuthContext",

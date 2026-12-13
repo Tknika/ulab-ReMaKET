@@ -17,7 +17,7 @@ tarda unos segundos) y no se vigila mientras el gateway no está en línea.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session, selectinload
 
@@ -101,7 +101,7 @@ def _check_manual_change(db: Session, gateway: Gateway, now: datetime) -> None:
 
 def check_all(db: Session, now: datetime | None = None) -> None:
     """Revisa todos los gateways dados de alta y envía los avisos que toquen."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     gateways = (
         db.query(Gateway)
         .options(selectinload(Gateway.mockup))
@@ -115,6 +115,6 @@ def check_all(db: Session, now: datetime | None = None) -> None:
             _check_config(db, gateway, now)
             _check_manual_change(db, gateway, now)
             db.commit()
-        except Exception:  # noqa: BLE001 - un gateway no debe frenar los demás
+        except Exception:
             db.rollback()
             logger.exception("No se pudo revisar el gateway %s", gateway.name)

@@ -107,7 +107,7 @@ class EventHub:
     def unsubscribe(self, subscriber: Subscriber) -> None:
         self._subscribers.discard(subscriber)
 
-    async def wait_listening(self, timeout: float) -> bool:
+    async def wait_listening(self, timeout: float) -> bool:  # noqa: ASYNC109 - espera acotada que no falla
         """Espera a que la escucha esté activa (para no perder los primeros eventos)."""
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._listening.wait(), timeout)

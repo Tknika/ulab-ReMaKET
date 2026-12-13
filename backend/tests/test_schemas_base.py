@@ -1,6 +1,6 @@
 """Tests de los validadores compartidos en `app.schemas.base` (Fase 1)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -72,19 +72,19 @@ class TestValidateSlotWindow:
     def test_acepta_ventana_de_exactamente_30_minutos(self) -> None:
         from app.schemas.base import validate_slot_window
 
-        start = datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc)
+        start = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
         validate_slot_window(start, start + MIN_SLOT_DURATION)
 
     def test_rechaza_fin_anterior_o_igual_al_inicio(self) -> None:
         from app.schemas.base import validate_slot_window
 
-        start = datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc)
+        start = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
         with pytest.raises(ValueError):
             validate_slot_window(start, start)
 
     def test_rechaza_ventanas_demasiado_cortas(self) -> None:
         from app.schemas.base import validate_slot_window
 
-        start = datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc)
+        start = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
         with pytest.raises(ValueError):
             validate_slot_window(start, start + timedelta(minutes=10))

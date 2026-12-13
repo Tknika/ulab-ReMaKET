@@ -22,7 +22,7 @@ espera antes de reintentar.
 import logging
 import re
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
@@ -190,7 +190,7 @@ class DeploymentCycle:
                 # máquina. Se aborta el ciclo sin gastar sus reintentos.
                 self.db.rollback()
                 raise
-            except Exception as exc:  # noqa: BLE001 - un fallo no debe parar el ciclo
+            except Exception as exc:
                 self.db.rollback()
                 if not isinstance(exc, IsardError):
                     logger.exception("Error inesperado procesando el deployment %s", dep_id)
@@ -361,10 +361,9 @@ class DeploymentCycle:
 
     def _clean(self, dep: VmDeployment) -> None:
         isard_id = dep.isard_deployment_id
-        if isard_id and self.client.deployment_exists(isard_id):
-            if not self._stop_and_delete(isard_id):
-                dep.next_attempt_at = self.now + _STOP_WAIT
-                return
+        if isard_id and self.client.deployment_exists(isard_id) and not self._stop_and_delete(isard_id):
+            dep.next_attempt_at = self.now + _STOP_WAIT
+            return
         if isard_id:
             self.client.purge_recycle_bin(deployment_name(dep.reservation_id))
         dep.isard_deployment_id = None
@@ -501,7 +500,7 @@ class DeploymentCycle:
 def _cycle(
     db: Session, client: IsardClient, settings: IsardSettings, now: datetime | None
 ) -> DeploymentCycle:
-    return DeploymentCycle(db, client, settings, now or datetime.now(timezone.utc))
+    return DeploymentCycle(db, client, settings, now or datetime.now(UTC))
 
 
 def run_cycle(

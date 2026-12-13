@@ -4,7 +4,7 @@ import io
 import re
 import secrets
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -332,7 +332,7 @@ def create_password_reset_token(db: Session, email: str) -> str | None:
         return None
     raw_token = secrets.token_urlsafe(32)
     user.password_reset_token_hash = _hash_token(raw_token)
-    user.password_reset_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=_RESET_TOKEN_TTL_HOURS)
+    user.password_reset_token_expires_at = datetime.now(UTC) + timedelta(hours=_RESET_TOKEN_TTL_HOURS)
     db.commit()
     return raw_token
 
@@ -343,7 +343,7 @@ def reset_password_with_token(db: Session, raw_token: str, new_password: str) ->
     if user is None:
         raise ValidationError("Token inválido o caducado")
     if user.password_reset_token_expires_at is None or \
-            user.password_reset_token_expires_at < datetime.now(timezone.utc):
+            user.password_reset_token_expires_at < datetime.now(UTC):
         raise ValidationError("Token inválido o caducado")
     user.password_hash = hash_password(new_password)
     user.must_change_password = False

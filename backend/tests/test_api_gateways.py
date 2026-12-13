@@ -5,7 +5,7 @@ a una de sus maquetas (desde la lista de gateways o desde la ficha).
 """
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -141,7 +141,7 @@ def test_enrollment_code_is_single_use(client, world, auth_headers) -> None:
 def test_expired_enrollment_code_is_rejected(client, world, auth_headers, db_session: Session) -> None:
     created = _create(client, auth_headers(world["admin"]))
     gateway = db_session.get(Gateway, created["gateway"]["id"])
-    gateway.enrollment_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    gateway.enrollment_expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db_session.commit()
 
     assert client.get(f"/gateways/enroll/{_token(created['command'])}").status_code == 404
@@ -202,7 +202,7 @@ def test_gateway_without_wireguard_and_silent_gateway(
     assert (gateway["connection"], gateway["tunnel"]) == ("ONLINE", "NOT_CONFIGURED")
 
     row = db_session.get(Gateway, created["gateway"]["id"])
-    row.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    row.last_seen_at = datetime.now(UTC) - timedelta(minutes=10)
     db_session.commit()
     [gateway] = client.get("/gateways", headers=admin).json()
     assert (gateway["connection"], gateway["tunnel"]) == ("OFFLINE", "UNKNOWN")
@@ -210,7 +210,7 @@ def test_gateway_without_wireguard_and_silent_gateway(
 
 def _silent_for(db_session: Session, gateway_id: str, seconds: int) -> None:
     row = db_session.get(Gateway, gateway_id)
-    row.last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    row.last_seen_at = datetime.now(UTC) - timedelta(seconds=seconds)
     db_session.commit()
 
 
@@ -409,8 +409,8 @@ def test_gateway_cannot_leave_a_mockup_during_a_reservation(
 
     # Reserva en curso: la franja empezó hace 10 minutos.
     slot = world["slot"]
-    slot.starts_at = datetime.now(timezone.utc) - timedelta(minutes=10)
-    slot.ends_at = datetime.now(timezone.utc) + timedelta(minutes=50)
+    slot.starts_at = datetime.now(UTC) - timedelta(minutes=10)
+    slot.ends_at = datetime.now(UTC) + timedelta(minutes=50)
     db_session.add(
         Reservation(
             mockup_id=world["mockup"].id, slot_id=slot.id, student_id=world["colleague"].id,
@@ -434,8 +434,8 @@ def test_no_gateway_is_added_to_a_mockup_during_a_reservation(
     gateway_id = _create(client, admin, training_center_id=world["center"].id)["gateway"]["id"]
     teacher = auth_headers(world["teacher"])
     slot = world["slot"]
-    slot.starts_at = datetime.now(timezone.utc) - timedelta(minutes=10)
-    slot.ends_at = datetime.now(timezone.utc) + timedelta(minutes=50)
+    slot.starts_at = datetime.now(UTC) - timedelta(minutes=10)
+    slot.ends_at = datetime.now(UTC) + timedelta(minutes=50)
     db_session.add(
         Reservation(
             mockup_id=world["mockup"].id, slot_id=slot.id, student_id=world["colleague"].id,

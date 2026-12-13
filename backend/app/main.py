@@ -11,13 +11,13 @@ from app.event_hub import hub
 from app.exceptions import DomainError
 from app.integrations.isard import get_isard_settings
 from app.routers import (
+    admin_router,
     auth_router,
     backups_router,
-    admin_router,
     events_router,
+    gateways_router,
     mockups_router,
     reservations_router,
-    gateways_router,
     training_centers_router,
     uploads_router,
     users_router,

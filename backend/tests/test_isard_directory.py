@@ -1,7 +1,7 @@
 """Sincronización del directorio de Remaket con IsardVDI (worker, sin red)."""
 
 from collections.abc import Generator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -25,7 +25,7 @@ from app.services.isard_directory import (
 )
 from tests.isard_fakes import WORKER_ID, FakeIsard
 
-NOW = datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
 PASSWORD = "Clave-Remaket-2026!"
 
 

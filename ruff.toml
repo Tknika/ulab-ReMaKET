@@ -1,7 +1,56 @@
 # Reglas de ruff del proyecto (`make lint-backend` y pre-commit).
 #
-# Son las que ruff activaba por defecto hasta que amplió ese conjunto: fijarlas
-# aquí hace que una subida de ruff no cambie qué se comprueba. Añadir reglas es
-# un cambio propio, con sus correcciones en el mismo PR.
+# La selección es explícita, por familias, para que una subida de ruff no cambie
+# qué se comprueba. Añadir reglas es un cambio propio, con sus correcciones en el
+# mismo PR.
+#
+#   E, F  pycodestyle y pyflakes: errores, sintaxis y nombres sin usar o sin definir
+#   I     orden de imports (isort)
+#   UP    modismos antiguos de Python (pyupgrade)
+#   B     errores probables (bugbear)
+#   SIM   simplificaciones
+#   RUF   reglas propias de ruff
+#   C4    comprensiones innecesarias
+#   RET   return innecesarios o incoherentes
+#   PIE   construcciones redundantes
+#   PERF  modismos lentos (bucles que deberían ser comprensiones…)
+#   DTZ   fechas sin zona horaria
+#   ASYNC errores de asyncio
+#   BLE   except Exception genéricos (los intencionados llevan noqa con el motivo)
+#   S     seguridad (bandit), solo en el código de la aplicación
+line-length = 120
+# El código está en backend/ y los tests de integración importan sus módulos
+# hermanos (conftest, test_isard…): así I ordena esos imports como propios.
+src = ["backend", "tests/integration"]
+
 [lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "C4", "RET", "PIE", "PERF", "DTZ", "ASYNC", "BLE", "S"]
+ignore = [
+    # assert solo se usa para acotar tipos (x is not None) y la API no se ejecuta con -O.
+    "S101",
+]
+# RUF001: la raya corta (–) de los textos para personas es tipográfica, no un guion confundido.
+allowed-confusables = ["–"]
+
+[lint.per-file-ignores]
+# En los tests, S solo señala assert, contraseñas de fixtures y similares.
+"backend/tests/**" = ["S"]
+"tests/integration/**" = ["S"]
+
+[lint.flake8-bugbear]
+# B008: las dependencias de FastAPI en los valores por defecto son el patrón normal.
+extend-immutable-calls = [
+    "fastapi.Body",
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Query",
+    "fastapi.Security",
+    "app.auth.guards.require_role",
+]
+
+[lint.isort]
+# backend/alembic/ (las migraciones) no es la librería alembic.
+known-third-party = ["alembic"]

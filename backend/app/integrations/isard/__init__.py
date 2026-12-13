@@ -1,7 +1,7 @@
 from app.integrations.isard.client import (
+    EXTERNAL_APP_ID,
     DeploymentState,
     DeploymentSummary,
-    EXTERNAL_APP_ID,
     IsardClient,
     IsardGroup,
     IsardTemplate,
@@ -19,20 +19,20 @@ from app.integrations.isard.errors import (
 from app.integrations.isard.settings import IsardSettings, get_isard_settings
 
 __all__ = [
-    "GLOBAL_FAILURES",
-    "DeploymentSummary",
     "EXTERNAL_APP_ID",
-    "IsardGroup",
-    "IsardUser",
+    "GLOBAL_FAILURES",
     "DeploymentState",
+    "DeploymentSummary",
     "IsardAuthError",
     "IsardClient",
     "IsardConflict",
     "IsardError",
+    "IsardGroup",
     "IsardNotFound",
     "IsardRequestError",
     "IsardSettings",
     "IsardTemplate",
     "IsardUnavailable",
+    "IsardUser",
     "get_isard_settings",
 ]

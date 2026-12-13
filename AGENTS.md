@@ -19,7 +19,7 @@ No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona 
 - Lógica de negocio en `services/`, no en routers. Controllers (routers) delgados.
 - snake_case para variables, funciones y campos de base de datos.
 - Errores con `HTTPException(status_code=..., detail="...")`.
-- Lint con ruff y las reglas fijadas en `ruff.toml` (raíz del repo); activar reglas nuevas es un cambio propio, con sus correcciones.
+- Lint con ruff y las reglas fijadas en `ruff.toml` (raíz del repo): errores, orden de imports, modismos de Python 3.12 (pyupgrade), errores probables (bugbear), simplificaciones, reglas de ruff, fechas sin zona horaria, asyncio, `except Exception` genéricos y seguridad (bandit, sin los tests), con líneas de hasta 120 caracteres. `ruff check --fix` corrige casi todo. Activar reglas nuevas es un cambio propio, con sus correcciones.
 
 ### Frontend (Vue.js)
 - TypeScript estricto (`strict: true`) en todo el frontend.

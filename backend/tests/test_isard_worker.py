@@ -6,7 +6,7 @@ import logging
 import threading
 from collections.abc import Generator
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine, create_engine, text
@@ -14,10 +14,10 @@ from sqlalchemy.pool import NullPool
 
 from app import event_listener, events
 from app.events import CHANNEL
-from app.workers import isard as worker
 from app.integrations.isard import IsardAuthError, IsardSettings, IsardUnavailable
 from app.models import IsardCatalogTemplate, VmDeployment
 from app.models.enums import Role
+from app.workers import isard as worker
 from tests.isard_fakes import FakeIsard
 from tests.test_deployment_service import SETTINGS, Lab, lab  # noqa: F401
 from tests.test_mockup_isard_template import _tpl
@@ -27,7 +27,7 @@ class Clock:
     """Reloj manual: ``now`` (fecha) y ``mono`` (segundos) avanzan a la vez."""
 
     def __init__(self) -> None:
-        self.now = datetime(2030, 1, 1, 9, 0, tzinfo=timezone.utc)
+        self.now = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
         self.mono = 0.0
 
     def advance(self, seconds: float) -> None:

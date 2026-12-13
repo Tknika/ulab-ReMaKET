@@ -12,6 +12,7 @@ API manda ``resync`` a los navegadores; un worker da una vuelta).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -46,7 +47,7 @@ def parse(payload: str) -> Message | None:
     try:
         message = json.loads(payload)
         event, audience = message["event"], frozenset(message["audience"])
-        event["type"]  # noqa: B018 - todo evento tiene tipo
+        event["type"]
     except (ValueError, KeyError, TypeError):
         logger.warning("Evento mal formado en %s: %.200s", CHANNEL, payload)
         return None
@@ -164,10 +165,8 @@ class Wakeup:
 
     def close(self) -> None:
         if self._conn is not None:
-            try:
+            with contextlib.suppress(psycopg.Error):  # ya estaba caída
                 self._conn.close()
-            except psycopg.Error:  # pragma: no cover - ya estaba caída
-                pass
             self._conn = None
 
     def _alive(self) -> bool:

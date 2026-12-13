@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from jwt import InvalidTokenError  # Re-exportada: guards.py no depende de PyJWT.
@@ -64,7 +64,7 @@ def encode_access_token(
     sus peticiones (``impersonation_sessions``).
     """
     ttl = expires_in_seconds if expires_in_seconds is not None else settings.jwt_expires_in_seconds
-    expire = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+    expire = datetime.now(UTC) + timedelta(seconds=ttl)
     payload: dict = {"sub": subject, "exp": expire}
     if actor is not None:
         payload["act"] = {"sub": actor}
@@ -108,7 +108,7 @@ def decode_access_token(token: str) -> TokenClaims:
     return TokenClaims(
         subject=subject,
         actor=actor,
-        expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
+        expires_at=datetime.fromtimestamp(payload["exp"], UTC),
         read_only=scope == READ_SCOPE,
         session_id=session_id,
     )

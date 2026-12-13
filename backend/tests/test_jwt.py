@@ -1,6 +1,6 @@
 """JWT de sesión (PyJWT): qué tokens acepta `decode_access_token` y cuáles rechaza."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -21,7 +21,7 @@ PYTHON_JOSE_SECRET = "secreto-de-prueba-de-python-jose-3.5.0"
 
 
 def in_minutes(minutes: int) -> datetime:
-    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    return datetime.now(UTC) + timedelta(minutes=minutes)
 
 
 def sign(payload: dict, secret: str | None = None, algorithm: str | None = None) -> str:
@@ -41,7 +41,7 @@ def test_token_de_python_jose_sigue_valiendo(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(settings, "jwt_algorithm", "HS256")
     claims = decode_access_token(PYTHON_JOSE_TOKEN)
     assert (claims.subject, claims.actor, claims.read_only) == ("u1", "a1", True)
-    assert claims.expires_at == datetime(2100, 1, 1, tzinfo=timezone.utc)
+    assert claims.expires_at == datetime(2100, 1, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("algorithm", ["HS384", "HS512"])
