@@ -10,6 +10,7 @@ from app.config import settings
 from app.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
+    ServiceUnavailableError,
     StorageError,
     UnsupportedMediaTypeError,
 )
@@ -204,3 +205,28 @@ class TestUploadBytesErrors:
         name = storage_service.upload_bytes(b"datos", "image/png")
         assert name.startswith("images/")
         assert name.endswith(".png")
+
+
+class TestCredenciales:
+    @pytest.mark.parametrize(
+        ("access_key", "secret_key", "missing"),
+        [
+            ("", "", "S3_ACCESS_KEY y S3_SECRET_KEY"),
+            ("GK" + "0" * 24, "", "S3_SECRET_KEY"),
+            ("", "0" * 64, "S3_ACCESS_KEY"),
+        ],
+    )
+    def test_sin_claves_s3_responde_503_sin_conectar(
+        self, monkeypatch, access_key: str, secret_key: str, missing: str
+    ) -> None:
+        """Sin claves no se intenta ningún endpoint: Minio iría como anónimo y Garage lo rechazaría sin más."""
+        monkeypatch.setattr(settings, "s3_access_key", access_key)
+        monkeypatch.setattr(settings, "s3_secret_key", secret_key)
+
+        def _no_debe_conectar(_endpoint):
+            raise AssertionError("no debe crear un cliente S3 sin claves")
+
+        monkeypatch.setattr(storage_service, "_create_client", _no_debe_conectar)
+        with pytest.raises(ServiceUnavailableError, match=f"Falta {missing}") as exc:
+            storage_service.upload_bytes(b"datos", "image/png")
+        assert exc.value.status_code == 503

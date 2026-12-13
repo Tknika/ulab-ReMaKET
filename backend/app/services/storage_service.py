@@ -22,6 +22,7 @@ from app.config import settings
 from app.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
+    ServiceUnavailableError,
     StorageError,
     UnsupportedMediaTypeError,
 )
@@ -82,10 +83,24 @@ def _candidate_endpoints() -> list[str]:
     return ordered
 
 
+def _check_credentials() -> None:
+    """Sin las claves S3, Minio haría peticiones anónimas que Garage rechaza sin más detalle."""
+    missing = [
+        name
+        for name, value in (("S3_ACCESS_KEY", settings.s3_access_key), ("S3_SECRET_KEY", settings.s3_secret_key))
+        if not value
+    ]
+    if missing:
+        raise ServiceUnavailableError(
+            f"Falta {' y '.join(missing)}: sin ellas no se puede acceder al almacenamiento de archivos"
+        )
+
+
 def _run_storage_operation(operation):
     """Ejecuta una operación probando los endpoints candidatos en orden."""
     global _client, _client_endpoint
 
+    _check_credentials()
     last_error: Exception | None = None
     for endpoint in _candidate_endpoints():
         client = (

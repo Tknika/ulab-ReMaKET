@@ -56,8 +56,11 @@ class Settings(BaseSettings):
     # Almacenamiento S3 (Garage)
     s3_endpoint: str = "localhost"
     s3_port: int = 3900
-    s3_access_key: str = "GKremaketdefaultkey000000"
-    s3_secret_key: str = "change-me-in-production"  # noqa: S105 - solo desarrollo; producción lo fija en .env
+    # Sin valor por defecto: un secreto público sería válido en cualquier Garage
+    # mal configurado. Los genera `make env` y docker-compose.yml no arranca sin
+    # ellos; vacíos, cada operación con ficheros responde 503 (storage_service).
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
     s3_bucket: str = "remaket"
     s3_region: str = "garage"
 
