@@ -1,0 +1,112 @@
+---
+# Copias de seguridad del servidor: backup.env (repositorio y credenciales),
+# directorios de trabajo y temporizador de systemd con scripts/backup.sh.
+# Lo que se copia y cómo restaurar: «Copias de seguridad» en docs/DESPLIEGUE.md.
+
+- name: Ver si ya hay un temporizador de copias
+  ansible.builtin.stat:
+    path: /etc/systemd/system/remaket-backup.timer
+  register: backup_timer_file
+
+- name: Sin repositorio, no hay copias
+  when: backup_repository | length == 0
+  block:
+    - name: Avisar de que este servidor no tiene copias de seguridad
+      ansible.builtin.debug:
+        msg: >-
+          backup_repository está vacío: este servidor NO tiene copias de seguridad.
+          Ver «Copias de seguridad» en docs/DESPLIEGUE.md.
+
+    - name: Parar el temporizador de copias que hubiera
+      ansible.builtin.systemd_service:
+        name: remaket-backup.timer
+        enabled: false
+        state: stopped
+      when: backup_timer_file.stat.exists
+
+- name: Configurar las copias de seguridad
+  when: backup_repository | length > 0
+  block:
+    - name: Comprobar la configuración de las copias
+      ansible.builtin.assert:
+        that:
+          - backup_password | length > 0
+          - "\"'\" not in (backup_repository ~ backup_password ~ (backup_env.values() | join('')) ~ backup_host)"
+        fail_msg: >-
+          Falta backup_password (guárdala con ansible-vault), o algún valor de backup_repository,
+          backup_password, backup_env o backup_host lleva comillas simples, que backup.env no admite.
+        quiet: true
+
+    - name: Escribir backup.env (repositorio y credenciales)
+      ansible.builtin.template:
+        src: backup.env.j2
+        dest: "{{ backup_remaket_dir }}/backup.env"
+        owner: root
+        group: root
+        mode: "0600"
+      diff: false
+
+    - name: Crear los directorios de trabajo
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - "{{ backup_dir }}"
+        - "{{ backup_restore_dir }}"
+        - "{{ backup_remaket_dir }}/backup-ssh"
+
+    - name: Clave SSH del repositorio (SFTP)
+      when: backup_ssh_private_key | length > 0
+      block:
+        - name: Escribir la clave SSH
+          ansible.builtin.copy:
+            dest: "{{ backup_remaket_dir }}/backup-ssh/id_backup"
+            content: "{{ backup_ssh_private_key | trim }}\n"
+            owner: root
+            group: root
+            mode: "0600"
+          diff: false
+
+        - name: Escribir known_hosts y la configuración de SSH
+          ansible.builtin.copy:
+            dest: "{{ backup_remaket_dir }}/backup-ssh/{{ item.name }}"
+            content: "{{ item.content }}"
+            owner: root
+            group: root
+            mode: "0600"
+          loop:
+            - name: known_hosts
+              content: "{{ backup_ssh_known_hosts | trim }}\n"
+            - name: config
+              content: |
+                Host *
+                  IdentityFile /root/.ssh/id_backup
+                  IdentitiesOnly yes
+                  StrictHostKeyChecking {{ 'yes' if backup_ssh_known_hosts | length > 0 else 'accept-new' }}
+                  ServerAliveInterval 60
+          loop_control:
+            label: "{{ item.name }}"
+
+    - name: Instalar el servicio y el temporizador de systemd
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - remaket-backup.service
+        - remaket-backup.timer
+      notify: Recargar systemd
+
+    - name: Aplicar los cambios de systemd
+      ansible.builtin.meta: flush_handlers
+
+    - name: Programar las copias
+      ansible.builtin.systemd_service:
+        name: remaket-backup.timer
+        enabled: "{{ backup_timer_enabled | bool }}"
+        state: "{{ 'started' if backup_timer_enabled | bool else 'stopped' }}"

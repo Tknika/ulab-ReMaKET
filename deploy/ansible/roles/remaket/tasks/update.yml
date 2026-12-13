@@ -27,6 +27,17 @@
       environment: "{{ remaket_build_env }}"
       changed_when: true
 
+    # Una copia de seguridad (rol backup) necesita la API y Garage hasta el final.
+    - name: Esperar a que termine la copia de seguridad en marcha, si la hay
+      ansible.builtin.command:
+        argv: [systemctl, is-active, remaket-backup.service]
+      register: remaket_backup_running
+      until: remaket_backup_running.stdout not in ['active', 'activating']
+      retries: 60
+      delay: 30
+      changed_when: false
+      failed_when: false
+
     - name: Parar todos los servicios menos PostgreSQL
       ansible.builtin.include_tasks: stop-services.yml
 
@@ -58,7 +69,9 @@
 
     - name: Aplicar las migraciones y arrancar la versión nueva
       ansible.builtin.command:
-        argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
+        argv: >-
+          {{ ['docker', 'compose', 'up', '-d', '--remove-orphans', '--wait', '--wait-timeout', remaket_wait_timeout | string]
+             + remaket_stopped_services | map('regex_replace', '^', '--scale=') | map('regex_replace', '$', '=0') | list }}
         chdir: "{{ remaket_dir }}"
       environment: "{{ remaket_build_env }}"
       changed_when: true

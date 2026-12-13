@@ -1,0 +1,53 @@
+---
+# Copias de seguridad del servidor: scripts/backup.sh cada noche con un
+# temporizador de systemd. Copia la base de datos, los ficheros de Garage y los
+# secretos (.env, isard.env) y los sube cifrados con restic a un repositorio
+# externo. Ver «Copias de seguridad» en docs/DESPLIEGUE.md.
+
+# Repositorio de restic, fuera del proveedor del servidor. Vacío: sin copias
+# (el playbook avisa). Ejemplos:
+#   s3:https://s3.example.org/remaket-backups      (S3; credenciales en backup_env)
+#   sftp:u123456@u123456.your-storagebox.de:remaket (SFTP; ver backup_ssh_private_key)
+#   rest:https://backup.example.org/remaket          (rest-server)
+backup_repository: ""
+
+# Contraseña con la que restic cifra el repositorio. Guardarla con ansible-vault
+# y también FUERA del servidor y del inventario (gestor de contraseñas de quien
+# la custodia): sin ella las copias son irrecuperables.
+backup_password: ""
+
+# Variables de entorno de restic para el repositorio: credenciales S3
+# (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION), de rest-server
+# (RESTIC_REST_USERNAME, RESTIC_REST_PASSWORD)… Los secretos, con ansible-vault.
+backup_env: {}
+
+# Clave privada SSH (y known_hosts) para un repositorio SFTP. Vacía: sin SFTP.
+backup_ssh_private_key: ""
+backup_ssh_known_hosts: ""
+
+# Nombre con el que el servidor firma sus copias. La restauración busca las de
+# este nombre: un servidor que sustituye a otro tras un desastre debe usar el
+# mismo (con el mismo remaket_domain, ya lo hace).
+backup_host: "{{ remaket_domain }}"
+
+# Retención: copias diarias, semanales y mensuales que se conservan.
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 6
+
+# Cuándo se hace la copia (formato OnCalendar de systemd) y retraso aleatorio.
+# Si se cambia a menos de una al día, ajustar BACKUP_MAX_AGE_HOURS en remaket_env.
+backup_on_calendar: "*-*-* 03:30:00"
+backup_randomized_delay: 30min
+
+# false: instala la configuración pero no programa copias (p. ej. en un servidor
+# donde solo se prueba una restauración: no debe escribir en el repositorio).
+backup_timer_enabled: true
+
+# Directorios de trabajo: la copia local (se sube y se conserva para que la
+# siguiente sea incremental) y la descarga al restaurar.
+backup_dir: /var/backups/remaket
+backup_restore_dir: /var/backups/remaket-restore
+
+# Directorio de ReMaKET (el del rol remaket).
+backup_remaket_dir: "{{ remaket_dir | default('/opt/remaket') }}"

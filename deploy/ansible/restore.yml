@@ -1,0 +1,92 @@
+---
+# Restaura ReMaKET desde una copia de seguridad (scripts/restore.sh): base de
+# datos, ficheros subidos y secretos. Sustituye los de este servidor.
+#
+# Tras un desastre, en un servidor recién creado (instalación y restauración en
+# una sola ejecución, con el mismo inventario y la misma remaket_version, o
+# posterior, que la copia):
+#
+#   ansible-playbook site.yml restore.yml -e restore_confirm=true
+#
+# Con restore_confirm, site.yml no arranca los workers (remaket_stopped_services):
+# lo hace esta restauración cuando ya está la copia.
+#
+# Variables (-e):
+#   restore_confirm    true: obligatoria (la restauración borra lo que haya)
+#   restore_snapshot   copia concreta (id de `restic snapshots`); por defecto, la última
+#   restore_from_host  servidor cuyas copias se buscan; por defecto, backup_host
+#   restore_isolated   true: prueba de restauración; no arrancan isard-worker ni
+#                      gateway-monitor-worker (no toca IsardVDI ni avisa a nadie)
+#
+# Ver «Copias de seguridad» en docs/DESPLIEGUE.md.
+- name: Restaurar ReMaKET desde una copia de seguridad
+  hosts: remaket
+  become: true
+  vars:
+    restore_confirm: false
+    restore_snapshot: ""
+    restore_from_host: ""
+    restore_isolated: false
+  tasks:
+    - name: Pedir confirmación
+      ansible.builtin.assert:
+        that: restore_confirm | bool
+        fail_msg: >-
+          La restauración sustituye la base de datos, los ficheros subidos y los secretos de
+          {{ inventory_hostname }} por los de la copia. Para hacerla: -e restore_confirm=true
+        quiet: true
+
+    - name: Configurar el acceso al repositorio de copias
+      ansible.builtin.include_role:
+        name: backup
+        public: true
+
+    - name: Comprobar que hay repositorio de copias
+      ansible.builtin.assert:
+        that: backup_repository | length > 0
+        fail_msg: Falta backup_repository (y backup_password) en el inventario.
+        quiet: true
+
+    - name: Restaurar la copia
+      ansible.builtin.command:
+        argv: >-
+          {{ ['scripts/restore.sh', '--yes']
+             + (['--snapshot', restore_snapshot] if restore_snapshot | length > 0 else [])
+             + (['--from-host', restore_from_host] if restore_from_host | length > 0 else [])
+             + (['--isolated'] if restore_isolated | bool else []) }}
+        chdir: "{{ backup_remaket_dir }}"
+      register: restore_result
+      changed_when: true
+
+    - name: Mostrar el resultado de la restauración
+      ansible.builtin.debug:
+        msg: "{{ restore_result.stdout_lines | select('match', '^\\[') | list }}"
+
+    # Los secretos vienen de la copia; lo que declara el inventario (dominio,
+    # SMTP, IsardVDI…) vuelve a mandar, por si ha cambiado.
+    - name: Volver a aplicar los valores del inventario
+      ansible.builtin.include_role:
+        name: remaket
+        tasks_from: config.yml
+        public: true
+
+    - name: Aislar la prueba de IsardVDI
+      ansible.builtin.lineinfile:
+        path: "{{ backup_remaket_dir }}/isard.env"
+        regexp: "^ISARD_ENABLED="
+        line: ISARD_ENABLED=false
+      when: restore_isolated | bool
+
+    - name: Arrancar con la configuración final
+      ansible.builtin.command:
+        argv: >-
+          {{ ['docker', 'compose', 'up', '-d', '--remove-orphans', '--wait', '--wait-timeout', remaket_wait_timeout | string]
+             + (['--scale', 'isard-worker=0', '--scale', 'gateway-monitor-worker=0'] if restore_isolated | bool else []) }}
+        chdir: "{{ backup_remaket_dir }}"
+      register: restore_up
+      changed_when: "'Recreated' in restore_up.stderr or 'Started' in restore_up.stderr"
+
+    - name: Comprobar que la API responde
+      ansible.builtin.include_role:
+        name: remaket
+        tasks_from: healthcheck.yml

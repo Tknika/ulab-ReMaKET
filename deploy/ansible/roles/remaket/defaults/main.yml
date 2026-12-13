@@ -27,5 +27,11 @@ remaket_backup_keep: 10
 # Tiempo máximo para que los servicios arranquen sanos (segundos).
 remaket_wait_timeout: 300
 
+# Servicios que se dejan parados al instalar o actualizar (`up --scale <servicio>=0`).
+# En una restauración (site.yml restore.yml -e restore_confirm=true) los workers no
+# arrancan hasta que restore.yml carga la copia: con la base de datos vacía de la
+# instalación, isard-worker borraría en IsardVDI los grupos de las maquetas y los gateways.
+remaket_stopped_services: "{{ ['isard-worker', 'gateway-monitor-worker'] if restore_confirm | default(false) | bool else [] }}"
+
 # Comprobación de salud tras arrancar: /api/health a través del servicio `web`.
 remaket_health_url: http://127.0.0.1:3003/api/health

@@ -60,3 +60,10 @@ mailhog_data/
 # OS
 .DS_Store
 Thumbs.db
+
+# Clave SSH del repositorio de copias (la escribe el playbook)
+backup-ssh/
+
+# Copias de seguridad de prueba en local (docs/DESPLIEGUE.md)
+.backup/
+.backup-restore/

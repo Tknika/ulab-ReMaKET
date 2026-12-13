@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Copia de seguridad de ReMaKET (base de datos, ficheros y secretos)
+Documentation=file://{{ backup_remaket_dir }}/docs/DESPLIEGUE.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ backup_remaket_dir }}
+ExecStart={{ backup_remaket_dir }}/scripts/backup.sh
+# Sin prisa: que no compita con la aplicación.
+Nice=10
+IOSchedulingClass=idle

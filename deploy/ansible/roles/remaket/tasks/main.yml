@@ -92,11 +92,13 @@
 
     - name: Levantar los servicios (Garage, migraciones, API, worker y web)
       ansible.builtin.command:
-        argv: [docker, compose, up, -d, --remove-orphans, --wait, --wait-timeout, "{{ remaket_wait_timeout }}"]
+        argv: >-
+          {{ ['docker', 'compose', 'up', '-d', '--remove-orphans', '--wait', '--wait-timeout', remaket_wait_timeout | string]
+             + remaket_stopped_services | map('regex_replace', '^', '--scale=') | map('regex_replace', '$', '=0') | list }}
         chdir: "{{ remaket_dir }}"
       environment: "{{ remaket_build_env }}"
       register: remaket_up
-      changed_when: "'Created' in remaket_up.stderr or 'Recreated' in remaket_up.stderr"
+      changed_when: "'Created' in remaket_up.stderr or 'Recreated' in remaket_up.stderr or 'Removed' in remaket_up.stderr"
 
     - name: Comprobar que la API responde
       ansible.builtin.include_tasks: healthcheck.yml
