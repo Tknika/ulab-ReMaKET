@@ -135,25 +135,6 @@ def notify_teachers_student_cancelled(db: Session, reservation: Reservation) -> 
     )
 
 
-def notify_vm_ready(
-    reservation: Reservation, vm_url: str, mockup_url: str
-) -> None:
-    """Notifica al alumno que su máquina virtual está lista."""
-    student = reservation.student
-    _safe_send(
-        "acceso a VM",
-        send_vm_ready_email,
-        to=student.email,
-        student_name=full_name(student),
-        mockup_name=reservation.mockup.name,
-        starts_at=reservation.slot.starts_at,
-        ends_at=reservation.slot.ends_at,
-        vm_url=vm_url,
-        mockup_url=mockup_url,
-        locale=student.locale.value,
-    )
-
-
 # ── Máquinas virtuales de IsardVDI (worker) ──────────────────────────────────
 
 

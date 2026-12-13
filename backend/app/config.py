@@ -66,9 +66,6 @@ class Settings(BaseSettings):
     default_student_email: str = "student@remaket.local"
     default_student_password: str = "ChangeMe123!"
 
-    # Server-to-server API key (para hooks de servidores externos)
-    server_api_key: str = "change-me-in-production"
-
     # Gateways de las maquetas (MikroTik)
     # URL de la API tal como la ven los gateways (vacía: ``{web_url}/api``). En
     # desarrollo con CHR en QEMU, p. ej. ``http://10.0.2.2:3003/api``.

@@ -15,7 +15,6 @@ from app.routers import (
     events_router,
     mockups_router,
     reservations_router,
-    server_hooks_router,
     gateways_router,
     training_centers_router,
     uploads_router,
@@ -69,7 +68,6 @@ app.include_router(training_centers_router, prefix="/training-centers", tags=["t
 app.include_router(mockups_router,          prefix="/mockups",          tags=["mockups"])
 app.include_router(reservations_router,     prefix="/reservations",     tags=["reservations"])
 app.include_router(uploads_router,          prefix="/files",            tags=["files"])
-app.include_router(server_hooks_router,     prefix="/server",           tags=["server-hooks"])
 app.include_router(gateways_router,         prefix="/gateways",         tags=["gateways"])
 app.include_router(events_router,           prefix="/events",           tags=["events"])
 
