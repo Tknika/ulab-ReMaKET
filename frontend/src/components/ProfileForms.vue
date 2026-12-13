@@ -56,11 +56,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuth } from '@/composables/useAuth'
 import { updateProfile, changePassword } from '@/api/users'
-import type { Language } from '@/types'
+import type { AuthUser, Language } from '@/types'
 import PasswordInput from './PasswordInput.vue'
 import { validatePassword } from '@/utils/password'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -73,16 +73,41 @@ const success = ref<string | null>(null)
 const profileLoading = ref(false)
 const passwordLoading = ref(false)
 
-const profileForm = ref({ first_name: '', last_name: '', locale: 'ES' as Language })
+type ProfileFields = { first_name: string; last_name: string; locale: Language }
+
+function profileFields(u: Pick<AuthUser, keyof ProfileFields> | null): ProfileFields {
+  return u
+    ? { first_name: u.first_name, last_name: u.last_name, locale: u.locale }
+    : { first_name: '', last_name: '', locale: 'ES' }
+}
+
+function sameFields(a: ProfileFields, b: ProfileFields): boolean {
+  return a.first_name === b.first_name && a.last_name === b.last_name && a.locale === b.locale
+}
+
+const profileForm = ref<ProfileFields>(profileFields(null))
 const passwordForm = ref({ current_password: '', new_password: '' })
 
-onMounted(() => {
-  if (user.value) {
-    profileForm.value.first_name = user.value.first_name
-    profileForm.value.last_name = user.value.last_name
-    profileForm.value.locale = user.value.locale
-  }
-})
+/**
+ * Lo último que se copió del usuario al formulario. El usuario puede llegar
+ * después de montarse la pantalla (al entrar por la URL o recargar, `App.vue`
+ * lo pide sin esperar) o cambiar mientras está abierta: se copia de nuevo solo
+ * si el formulario sigue como se rellenó, para no pisar lo que se está editando.
+ */
+let filledFrom = profileFields(null)
+
+function fill(u: AuthUser): void {
+  filledFrom = profileFields(u)
+  profileForm.value = { ...filledFrom }
+}
+
+watch(
+  user,
+  (u) => {
+    if (u && sameFields(profileForm.value, filledFrom)) fill(u)
+  },
+  { immediate: true },
+)
 
 async function saveProfile() {
   profileLoading.value = true
@@ -91,6 +116,8 @@ async function saveProfile() {
   try {
     await updateProfile(profileForm.value)
     await fetchMe()
+    // Lo guardado pasa a ser el punto de partida del formulario.
+    if (user.value) fill(user.value)
     success.value = t('profile.save_success')
   } catch (e: unknown) {
     error.value = apiErrorMessage(e, t('common.error_generic'))
