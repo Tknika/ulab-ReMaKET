@@ -90,6 +90,11 @@ const routes: RouteRecordRaw[] = [
         meta: { roles: ['ADMIN'] },
       },
       {
+        path: 'admin/impersonations',
+        component: () => import('@/pages/admin/ImpersonationsPage.vue'),
+        meta: { roles: ['ADMIN'] },
+      },
+      {
         path: 'admin/statistics',
         component: () => import('@/pages/admin/StatisticsPage.vue'),
         meta: { roles: ['ADMIN'] },

@@ -238,7 +238,9 @@
     "gateways": "Gatewayak",
     "gateways_desc": "Maketak IsardVDIrekin konektatzen dituzten gatewayak",
     "backups": "Segurtasun-kopiak",
-    "backups_desc": "Zerbitzariaren segurtasun-kopien egoera"
+    "backups_desc": "Zerbitzariaren segurtasun-kopien egoera",
+    "impersonations": "Ordezkapenak",
+    "impersonations_desc": "Nor aritu den beste erabiltzaile baten gisa, noiz eta zer kontsultatu duen"
   },
   "backups": {
     "title": "Segurtasun-kopiak",
@@ -404,6 +406,30 @@
     "sync_blocked": "Beste erabiltzaile baten gisa ari zaren bitartean ezin da haren pasahitza sinkronizatu.",
     "read_only": "irakurtzeko soilik",
     "read_only_blocked": "ReMaKET ikasle honen gisa ikusten ari zara, irakurtzeko soilik: ezin duzu aldaketarik egin haren izenean."
+  },
+  "impersonations": {
+    "title": "Ordezkapenak",
+    "intro": "Administrazioa edo irakasleak beste erabiltzaile baten gisa aritzen diren bakoitzean («Hasi saioa erabiltzaile honen gisa», «Ikasle honen gisa ikusi») hemen geratzen da erregistratuta, egiten duten eskaera bakoitzarekin. {days} egunez gordetzen da.",
+    "search": "Erabiltzailea",
+    "search_placeholder": "Ordezkatzen duenaren edo ordezkatuaren posta",
+    "clear": "Kendu iragazkiak",
+    "empty": "Inor ez da oraindik beste erabiltzaile baten gisa aritu.",
+    "empty_filtered": "Ez dago iragazkia betetzen duen ordezkapenik.",
+    "started": "Hasiera",
+    "actor": "Nor",
+    "user": "Noren gisa",
+    "scope": "Irismena",
+    "scope_read": "Irakurtzeko soilik",
+    "scope_full": "Sarbide osoa",
+    "requests": "Eskaerak",
+    "show_requests": "Ikusi",
+    "hide_requests": "Ezkutatu",
+    "ended": "Amaituta ({time})",
+    "active": "Martxan, {time} arte",
+    "expired": "Itxi gabe: iraungita ({time})",
+    "previous": "Aurrekoa",
+    "next": "Hurrengoa",
+    "range": "{from}–{to} / {total}"
   },
   "statistics": {
     "title": "Estatistikak",

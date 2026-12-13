@@ -59,6 +59,9 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
         : [key(queryKeys.gateways), key(queryKeys.managedMockups)]
     case 'backups.changed':
       return [key(queryKeys.backups)]
+    case 'impersonations.changed':
+      // Sin ids: la lista y las peticiones abiertas.
+      return [key(queryKeys.impersonations)]
     default:
       return []
   }

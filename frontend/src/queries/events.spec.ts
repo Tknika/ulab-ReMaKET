@@ -23,6 +23,8 @@ const KEYS: QueryKey[] = [
   queryKeys.centerStudents,
   queryKeys.isardTemplates,
   queryKeys.backups,
+  queryKeys.impersonationPage({ limit: 50, offset: 0 }),
+  queryKeys.impersonationRequests('s1'),
 ]
 
 /** Datos de las fichas públicas: el evento las encuentra por el id. */
@@ -98,6 +100,13 @@ describe('eventos del servidor → claves de datos', () => {
 
   it('una copia de seguridad invalida solo su estado (no las copias de los gateways)', async () => {
     expect(await invalidatedBy({ type: 'backups.changed' })).toEqual([queryKeys.backups])
+  })
+
+  it('una suplantación invalida el historial y sus peticiones', async () => {
+    expect(await invalidatedBy({ type: 'impersonations.changed' })).toEqual([
+      queryKeys.impersonationPage({ limit: 50, offset: 0 }),
+      queryKeys.impersonationRequests('s1'),
+    ])
   })
 
   it('resync invalida todo', async () => {

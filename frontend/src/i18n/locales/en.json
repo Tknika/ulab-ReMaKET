@@ -238,7 +238,9 @@
     "gateways": "Gateways",
     "gateways_desc": "Gateways that connect the mockups to IsardVDI",
     "backups": "Backups",
-    "backups_desc": "Status of the server backups"
+    "backups_desc": "Status of the server backups",
+    "impersonations": "Impersonations",
+    "impersonations_desc": "Who has acted as another user, when, and what they viewed"
   },
   "backups": {
     "title": "Backups",
@@ -404,6 +406,30 @@
     "sync_blocked": "While acting as another user, their password cannot be synced.",
     "read_only": "read-only",
     "read_only_blocked": "You are viewing ReMaKET as this student, read-only: you cannot make changes on their behalf."
+  },
+  "impersonations": {
+    "title": "Impersonations",
+    "intro": "Every time the administration or a teacher acts as another user (“Log in as”, “View as this student”) it is recorded here, along with every request they make. Records are kept for {days} days.",
+    "search": "User",
+    "search_placeholder": "Email of the impersonator or the impersonated user",
+    "clear": "Clear filters",
+    "empty": "Nobody has acted as another user yet.",
+    "empty_filtered": "No impersonation matches the filter.",
+    "started": "Started",
+    "actor": "Who",
+    "user": "As",
+    "scope": "Scope",
+    "scope_read": "Read-only",
+    "scope_full": "Full access",
+    "requests": "Requests",
+    "show_requests": "Show",
+    "hide_requests": "Hide",
+    "ended": "Ended at {time}",
+    "active": "In progress, until {time}",
+    "expired": "Not closed: expired at {time}",
+    "previous": "Previous",
+    "next": "Next",
+    "range": "{from}–{to} of {total}"
   },
   "statistics": {
     "title": "Statistics",
