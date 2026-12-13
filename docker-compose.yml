@@ -29,8 +29,8 @@ x-backend: &backend
     WEB_URL: ${WEB_URL:-http://localhost:3003}
     S3_ENDPOINT: garage
     S3_PORT: ${S3_PORT:-3900}
-    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-GKf7e2b21cd666d56ac79de4ce}
-    S3_SECRET_KEY: ${S3_SECRET_KEY:-9016effd29389561f3c27471ded897b303ca3b8b73ec47614d4550f1995cff1b}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Falta S3_ACCESS_KEY en .env (make env o scripts/init-env.sh --update)}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY en .env (make env o scripts/init-env.sh --update)}
     S3_BUCKET: ${S3_BUCKET:-remaket}
     MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-50}
     TZ: Europe/Madrid
@@ -56,8 +56,8 @@ services:
     image: dxflrs/garage:v2.6.0
     restart: unless-stopped
     environment:
-      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-910c3d5253146dc363f69452374e4f5e836ce9d59aac95b1b4bc667325f96503}
-      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-change-me-in-production}
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Falta GARAGE_RPC_SECRET en .env (make env o scripts/init-env.sh --update)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Falta GARAGE_ADMIN_TOKEN en .env (make env o scripts/init-env.sh --update)}
     healthcheck:
       test: ["CMD", "/garage", "status"]
       interval: 10s
@@ -76,7 +76,7 @@ services:
     environment:
       <<: *backend-env
       GARAGE_ADMIN_URL: http://garage:3903
-      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-change-me-in-production}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Falta GARAGE_ADMIN_TOKEN en .env (make env o scripts/init-env.sh --update)}
       GARAGE_CAPACITY: ${GARAGE_CAPACITY:-10G}
     command: python init_storage.py
     depends_on:
@@ -216,9 +216,9 @@ services:
       RCLONE_CONFIG_GARAGE_ENDPOINT: http://garage:3900
       RCLONE_CONFIG_GARAGE_REGION: ${S3_REGION:-garage}
       RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE: "true"
-      # Mismos valores por defecto que x-backend.
-      RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-GKf7e2b21cd666d56ac79de4ce}
-      RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-9016effd29389561f3c27471ded897b303ca3b8b73ec47614d4550f1995cff1b}
+      # Las mismas claves que x-backend (obligatorias en .env).
+      RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Falta S3_ACCESS_KEY en .env (make env o scripts/init-env.sh --update)}
+      RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY en .env (make env o scripts/init-env.sh --update)}
     volumes:
       - ${BACKUP_DIR:-/var/backups/remaket}:/backup
       - ${BACKUP_RESTORE_DIR:-/var/backups/remaket-restore}:/restore
