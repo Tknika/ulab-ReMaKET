@@ -33,5 +33,16 @@
     "vite": "^6.0.5",
     "vitest": "^4.1.12",
     "vue-tsc": "^2.1.10"
+  },
+  "overrides": {
+    "js-beautify": {
+      "glob": "^14.0.6"
+    },
+    "editorconfig": {
+      "minimatch": "^11.0.8"
+    },
+    "@vue/language-core": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
