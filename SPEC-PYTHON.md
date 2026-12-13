@@ -33,7 +33,7 @@ Soporta tres idiomas de forma obligatoria: **euskera (eu)**, **castellano (es)**
 | Base de datos | PostgreSQL | 15+ |
 | Cola de tareas | Celery | 5.x |
 | Broker de cola | Redis | 7 |
-| Autenticación | python-jose + bcrypt | — |
+| Autenticación | PyJWT + bcrypt | — |
 | Servidor ASGI | Uvicorn | — |
 | Almacenamiento archivos | Garage (S3) | 2.x |
 | Email dev | MailHog | 1.x |
@@ -286,7 +286,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     database_url: str
     jwt_secret: str
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     jwt_expires_in_seconds: int = 86400
     redis_url: str = "redis://localhost:6379/0"
     smtp_host: str = "localhost"
@@ -1540,7 +1540,7 @@ La funcionalidad objetivo es la misma que el stack TypeScript. El modelo de dato
 
 - Las credenciales de la VM (`virtual_machine_url`, `vm_username`, `vm_password`) **nunca** se devuelven en endpoints públicos ni en respuestas a usuarios STUDENT. Solo viajan en el payload del job Celery hacia el email del alumno reservante.
 - Contraseñas almacenadas con **bcrypt** (cost factor 12), vía `hash_password` y `verify_password` de `app/services/auth_service.py`.
-- JWT firmado con `JWT_SECRET` de entorno con algoritmo `HS256`; expiración configurable.
+- JWT firmado con PyJWT y el `JWT_SECRET` de entorno con algoritmo `HS256` (`JWT_ALGORITHM` solo admite la familia HS: `HS256`, `HS384` o `HS512`); expiración configurable. Al validar se exige `exp` y `sub` y solo se acepta el algoritmo configurado.
 - CORS configurado con `allow_origins=[settings.web_url]` — nunca `"*"` en producción.
 - Validación de entrada exclusivamente con Pydantic v2 en todos los endpoints. FastAPI rechaza automáticamente requests con campos inválidos o extra (`extra = "forbid"` en BaseModel).
 - Nunca hardcodear credenciales en código; todo vía variables de entorno cargadas con `pydantic-settings`.

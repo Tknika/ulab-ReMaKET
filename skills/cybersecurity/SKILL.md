@@ -1,6 +1,6 @@
 ---
 name: cybersecurity
-description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to S3 storage (Garage); reviewing cryptographic implementations with bcrypt and python-jose."
+description: "Expert in web application cybersecurity for FastAPI + Vue.js stack. Use when: reviewing code for security vulnerabilities; implementing JWT authentication or role-based authorization in FastAPI; hardening API endpoints with Depends guards; preventing injection attacks (SQL via ORM, XSS via Vue templates); configuring CORS middleware; managing secrets with pydantic-settings; reviewing Docker security and non-root containers; auditing OWASP Top 10 compliance; implementing rate limiting; securing file uploads to S3 storage (Garage); reviewing cryptographic implementations with bcrypt and PyJWT."
 ---
 
 # Cybersecurity Expert (FastAPI + Vue.js Stack)
@@ -19,7 +19,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - Auditing OWASP Top 10 compliance in the current codebase
 - Implementing rate limiting or abuse prevention on FastAPI endpoints
 - Reviewing file uploads to S3 storage (Garage) for malicious content risks
-- Reviewing cryptographic implementations (bcrypt, python-jose)
+- Reviewing cryptographic implementations (bcrypt, PyJWT)
 
 ## OWASP Top 10 — Application-Specific Controls
 
@@ -58,6 +58,7 @@ You are a senior cybersecurity specialist focused on web application security. Y
 - Docker base images use specific tags (`python:3.12-slim`, `nginx:alpine`) — no `latest` tags in production.
 
 ### A07 – Identification and Authentication Failures
+- JWTs are signed with a shared secret, so `JWT_ALGORITHM` only accepts the HS family (`HS256`/`HS384`/`HS512`, a `Literal` in `app/config.py`); `decode` pins `algorithms=[settings.jwt_algorithm]` (rejects `alg: none` and algorithm confusion) and requires `exp` and `sub`. `JWT_SECRET` should be at least as long as the hash (32 bytes for HS256, 64 for HS512): `scripts/init-env.sh` generates 64; PyJWT warns (`InsecureKeyLengthWarning`) with a shorter one.
 - JWT tokens expire in `settings.jwt_expires_in_seconds` (default 86400s). Consider shorter TTL in production (3600s) with refresh token pattern.
 - Login endpoint (`POST /auth/login`) should be rate-limited. Recommended: `slowapi` Python library wrapping FastAPI.
 - Password requirements: minimum 8 characters, at least one uppercase, one lowercase, one digit.
@@ -79,20 +80,29 @@ You are a senior cybersecurity specialist focused on web application security. Y
 ## FastAPI Auth Implementation
 
 ```python
-# backend/app/auth/jwt.py
-from jose import jwt, JWTError
+# backend/app/auth/jwt.py (PyJWT; simplified)
+import jwt
+from jwt import InvalidTokenError  # re-exported: guards.py catches it, not PyJWT's
 from app.config import settings
 
 def create_access_token(subject: str) -> str:
-    expire = datetime.utcnow() + timedelta(seconds=settings.jwt_expires_in_seconds)
+    expire = datetime.now(timezone.utc) + timedelta(seconds=settings.jwt_expires_in_seconds)
     return jwt.encode({"sub": subject, "exp": expire}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
-def verify_token(token: str) -> str:
-    try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-        return payload["sub"]
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Token inválido o expirado")
+def decode_access_token(token: str) -> TokenClaims:
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[settings.jwt_algorithm],  # never the token's own `alg`
+        options={"require": ["exp", "sub"]},
+    )
+    ...
+
+# backend/app/auth/guards.py
+try:
+    claims = decode_access_token(token)
+except InvalidTokenError:
+    raise HTTPException(status_code=401, detail="Credenciales no válidas")
 ```
 
 ```python
