@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from conftest import FAKE_ISARD_URL, PASSWORD, Mailbox, User, World, expect, extract
+from conftest import FAKE_ISARD_URL, PASSWORD, Api, Mailbox, User, World, expect, extract
 
 #: El worker del stack de desarrollo da una vuelta cada 2 s y repasa el
 #: directorio y el catálogo cada 3 s; se deja margen para un CI lento.
@@ -198,6 +198,14 @@ def test_reservation_gets_a_working_link_that_stops_working_when_cancelled(
     assert mine["vm"] == {"status": "ready", "access_url": link, "access_from": None}
     [seen] = [r for r in expect(teacher.api.get("/reservations/teacher"), 200) if r["id"] == reservation["id"]]
     assert seen["vm"]["access_url"] == link
+    # El alumno es de otro centro: su propio profesor, al ver ReMaKET como él (solo
+    # lectura), ve también el enlace, como el alumno.
+    own_teacher = world.teacher(student.center_id)
+    viewing = expect(own_teacher.api.post(f"/auth/impersonate/{student.id}"), 200)
+    [as_student] = [
+        r for r in expect(Api(viewing["access_token"]).get("/reservations/me"), 200) if r["id"] == reservation["id"]
+    ]
+    assert as_student["vm"]["access_url"] == link
 
     # Al cancelar, el worker oculta la máquina (el enlace deja de valer) y la elimina.
     expect(student.api.delete(f"/reservations/{reservation['id']}"), 204)
