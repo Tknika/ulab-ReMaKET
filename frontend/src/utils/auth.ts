@@ -10,6 +10,15 @@ export interface Impersonation {
   token: string
   /** ISO 8601: a partir de entonces la API rechaza el token. */
   expires_at: string
+  /** Solo lectura (la del profesorado): la API rechaza cualquier cambio. */
+  read_only?: boolean
+  /** Ruta sin el idioma (p. ej. `students`) a la que se vuelve al terminar. */
+  return_to?: string
+}
+
+/** Pantalla a la que se vuelve al terminar la suplantación. */
+export function impersonationReturnPath(locale: string, impersonation: Impersonation | null): string {
+  return `/${locale}/${impersonation?.return_to ?? 'admin/users'}`
 }
 
 function read<T>(storage: Storage, key: string): T | null {

@@ -62,6 +62,18 @@
             </td>
             <td>
               <div class="flex gap-2">
+                <button
+                  v-if="student.is_active"
+                  class="btn-icon"
+                  :title="t('students.impersonate')"
+                  :aria-label="`${t('students.impersonate')} ${student.first_name} ${student.last_name}`"
+                  :disabled="impersonatingId !== null"
+                  @click="handleImpersonate(student)"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" transform="matrix(-1 0 0 1 24 0)" />
+                  </svg>
+                </button>
                 <button class="btn-icon" :title="t('students.change_password')" @click="startPasswordChange(student)">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
@@ -185,6 +197,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { queryKeys } from '@/queries/keys'
 import {
@@ -200,10 +213,16 @@ import PasswordInput from './PasswordInput.vue'
 import { validatePassword } from '@/utils/password'
 import type { ManagedUser, Language, Role } from '@/types'
 import { apiErrorMessage } from '@/utils/apiError'
+import { useAuth } from '@/composables/useAuth'
+import { useLocale } from '@/composables/useLocale'
 import ModalShell from './ModalShell.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 
 const { t } = useI18n()
+const router = useRouter()
+const { startImpersonation } = useAuth()
+const { currentLocale } = useLocale()
+const impersonatingId = ref<string | null>(null)
 // La lista se actualiza sola cuando otra persona (u otra pestaña) da de alta,
 // edita o elimina alumnado del centro.
 const queryClient = useQueryClient()
@@ -242,6 +261,20 @@ const editForm = ref({
   is_active: true,
 })
 const pwdForm = ref(emptyPwdForm())
+
+/** Entra como el alumno, en solo lectura, para ver lo que ve él. */
+async function handleImpersonate(student: ManagedUser) {
+  impersonatingId.value = student.id
+  error.value = null
+  try {
+    await startImpersonation(student.id, 'students')
+    await router.push(`/${currentLocale.value}/dashboard`)
+  } catch (e: unknown) {
+    error.value = apiErrorMessage(e, t('impersonation.start_error'))
+  } finally {
+    impersonatingId.value = null
+  }
+}
 
 function load(): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: queryKeys.centerStudents })

@@ -117,6 +117,7 @@
   },
   "students": {
     "title": "My students",
+    "impersonate": "View as this student",
     "create": "New student",
     "add": "New student",
     "import_csv": "Import CSV",
@@ -367,7 +368,9 @@
     "stop": "Back to my session",
     "start_error": "Could not log in as this user",
     "password_blocked": "While acting as another user, their password cannot be changed.",
-    "sync_blocked": "While acting as another user, their password cannot be synced."
+    "sync_blocked": "While acting as another user, their password cannot be synced.",
+    "read_only": "read-only",
+    "read_only_blocked": "You are viewing ReMaKET as this student, read-only: you cannot make changes on their behalf."
   },
   "statistics": {
     "title": "Statistics",

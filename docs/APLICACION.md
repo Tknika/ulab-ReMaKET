@@ -15,6 +15,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 3. Consulta el catálogo administrativo de maquetas y estadísticas.
 4. Da de alta los gateways de las maquetas, los asigna a un centro, ve su estado y les pide acciones remotas: reiniciar, reintentar la configuración y enviar su registro. También consulta las copias de su configuración y revisa los cambios hechos a mano (`docs/GATEWAYS.md`).
 5. No puede crear, editar ni gestionar franjas de maquetas de profesor.
+6. Puede iniciar sesión como cualquier usuario que no sea administrador, con acceso completo, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)).
 
 ### Profesor
 
@@ -24,12 +25,14 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 4. Gestiona franjas horarias y cancelaciones.
 5. Gestiona alumnado e importación CSV y Excel.
 6. Ve los gateways de su centro y su estado, asigna cada uno a una de sus maquetas y define la red local de cada maqueta (subred, IP del gateway, DHCP y equipos).
+7. Puede ver ReMaKET como un alumno de su centro, en solo lectura, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)).
 
 ### Alumno
 
 1. Consulta maquetas publicadas.
 2. Reserva huecos disponibles.
 3. Consulta sus reservas.
+4. La administración (con acceso completo) y el profesorado de su centro (en solo lectura) pueden entrar en su cuenta para ayudarle, sin su contraseña. Queda registrado en la auditoría.
 
 ## Arquitectura técnica final
 
@@ -60,14 +63,21 @@ La API y los workers se avisan de los cambios por PostgreSQL (`LISTEN/NOTIFY`), 
 
 ### Suplantación («Iniciar sesión como»)
 
-Para ayudar a un centro, la administración puede ver y usar ReMaKET tal como lo ve otro usuario, sin pedirle la contraseña.
+Para ayudar a alguien, la administración y el profesorado pueden ver ReMaKET tal como lo ve otro usuario, sin pedirle la contraseña. Quién puede suplantar a quién está en `backend/app/auth/impersonation.py`:
 
-1. En **Administración → Usuarios**, el botón «Iniciar sesión como» de cada usuario activo que no sea administrador llama a `POST /api/auth/impersonate/{user_id}` (solo `ADMIN`).
-2. La API devuelve un JWT del usuario con el claim `act` = `{"sub": <id del administrador>}` (RFC 8693) y una validez de 1 hora (`IMPERSONATION_TTL_SECONDS`). El resto de la API lo trata como el token del usuario: se tienen sus permisos, no los del administrador.
-3. El token deja de valer al caducar, si el administrador se desactiva o pierde el rol, o si el usuario pasa a ser administrador. No se puede suplantar a un administrador ni encadenar suplantaciones.
-4. Mientras se suplanta, la API rechaza con 403 cambiar la contraseña (`/users/me/password` y `/users/me/force-change-password`) y sincronizarla con IsardVDI (`/users/me/linked-accounts/{provider}/sync`). El email no se puede cambiar desde `/users/me`, y la recuperación de contraseña no usa sesión.
-5. La web guarda la suplantación por pestaña (`sessionStorage`), sin tocar el token del administrador (`localStorage`): las demás pestañas siguen con la sesión propia. Un aviso fijo muestra a quién se suplanta y hasta cuándo, con «Volver a mi sesión», que llama a `DELETE /api/auth/impersonate` para registrar el fin. Si el token caduca, la pestaña vuelve sola a la sesión del administrador.
-6. Auditoría: el log de la API (`docker compose logs api`) registra con el prefijo `AUDIT` el inicio (`impersonation.start`: quién, a quién, hasta cuándo), el fin (`impersonation.stop`) y cada petición hecha durante la suplantación (`impersonation.request`, con el método y la ruta). El JWT no tiene estado y no se puede revocar antes de caducar: cerrar la pestaña sin «Volver a mi sesión» no deja registro del fin, pero el token caduca a la hora.
+| Quién suplanta | A quién | Alcance | Dónde |
+|---|---|---|---|
+| Administración | Cualquier usuario activo que no sea administrador | Completo (puede actuar en su nombre, p. ej. reservar) | **Administración → Usuarios**, «Iniciar sesión como» |
+| Profesorado | Alumnos activos de **su propio centro** | Solo lectura | **Mis alumnos**, «Ver como este alumno» |
+
+1. El botón llama a `POST /api/auth/impersonate/{user_id}` (`ADMIN` o `TEACHER`). Un alumno de otro centro, un profesor, un administrador o uno mismo devuelven 403; un usuario desactivado, 409.
+2. La API devuelve un JWT del usuario con el claim `act` = `{"sub": <id de quien suplanta>}` (RFC 8693) y una validez de 1 hora (`IMPERSONATION_TTL_SECONDS`). La respuesta indica si es de solo lectura (`read_only`). El resto de la API lo trata como el token del usuario: se tienen sus permisos, no los de quien suplanta.
+3. **Solo lectura** (la del profesorado): el token lleva además `scope` = `"read"` y la API rechaza con 403 todo método que no sea `GET`, `HEAD` u `OPTIONS` (reservar, cancelar, cambiar el perfil…). Solo admite, además, «Volver a mi sesión» (endpoints marcados con `allowed_read_only`). Un token de un profesor sin ese `scope` no vale. Se ve lo mismo que el alumno, también el enlace de acceso a la máquina de sus reservas (el profesor ya podría verlo cambiándole la contraseña); abrirlo no pasa por la API.
+4. La regla se vuelve a comprobar en cada petición: el token deja de valer al caducar, si quien suplanta se desactiva o pierde el rol, si el usuario pasa a ser administrador o, con el profesorado, si el alumno o el profesor cambian de centro, o si el alumno pasa a ser profesor. No se pueden encadenar suplantaciones.
+5. Mientras se suplanta, con cualquier alcance, la API rechaza con 403 cambiar la contraseña (`/users/me/password` y `/users/me/force-change-password`) y sincronizarla con IsardVDI (`/users/me/linked-accounts/{provider}/sync`). El email no se puede cambiar desde `/users/me`, y la recuperación de contraseña no usa sesión.
+6. La web guarda la suplantación por pestaña (`sessionStorage`), sin tocar el token propio (`localStorage`): las demás pestañas siguen con la sesión propia. Un aviso fijo muestra a quién se suplanta, hasta cuándo y, si es el caso, que es de solo lectura, con «Volver a mi sesión», que llama a `DELETE /api/auth/impersonate` para registrar el fin y vuelve a la pantalla desde la que se empezó (**Administración → Usuarios** o **Mis alumnos**). Si el token caduca, la pestaña vuelve sola a esa pantalla con la sesión propia. Un 403 de solo lectura se explica en el idioma de la web.
+7. Tiempo real: la conexión de eventos de la pestaña suplantada tiene la audiencia del usuario suplantado (`user:<id>` y `users`), nunca la de quien suplanta, y los datos se piden por REST con los permisos del usuario.
+8. Auditoría: el log de la API (`docker compose logs api`) registra con el prefijo `AUDIT` el inicio (`impersonation.start`: quién y con qué rol, a quién, el alcance `full` o `read` y hasta cuándo), el fin (`impersonation.stop`) y cada petición hecha durante la suplantación, también las rechazadas por ser de solo lectura (`impersonation.request`, con el método y la ruta). El JWT no tiene estado y no se puede revocar antes de caducar: cerrar la pestaña sin «Volver a mi sesión» no deja registro del fin, pero el token caduca a la hora.
 
 ### Gestión de maquetas
 

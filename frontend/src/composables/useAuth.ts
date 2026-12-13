@@ -19,6 +19,8 @@ const user = ref<AuthUser | null>(null)
 const loading = ref(false)
 /** Caducidad de la suplantación de esta pestaña, o null si no se suplanta. */
 const impersonationExpiresAt = ref<string | null>(getImpersonation()?.expires_at ?? null)
+/** La suplantación de esta pestaña es de solo lectura (la del profesorado). */
+const impersonationReadOnly = ref<boolean>(getImpersonation()?.read_only ?? false)
 /**
  * Token con el que esta pestaña llama a la API (el de la suplantación, si la
  * hay). Cambia al iniciar o cerrar sesión y al empezar o terminar de suplantar:
@@ -46,6 +48,7 @@ export function useAuth() {
       removeAuthToken()
       syncToken()
       impersonationExpiresAt.value = null
+      impersonationReadOnly.value = false
       user.value = null
     } finally {
       loading.value = false
@@ -56,6 +59,7 @@ export function useAuth() {
     const response = await apiLogin(dto)
     clearImpersonation()
     impersonationExpiresAt.value = null
+    impersonationReadOnly.value = false
     setAuthToken(response.access_token)
     syncToken()
     user.value = response.user
@@ -69,20 +73,35 @@ export function useAuth() {
     removeAuthToken()
     syncToken()
     impersonationExpiresAt.value = null
+    impersonationReadOnly.value = false
     user.value = null
   }
 
-  /** Empieza a actuar como otro usuario en esta pestaña (solo administración). */
-  async function startImpersonation(userId: string): Promise<void> {
+  /**
+   * Empieza a actuar como otro usuario en esta pestaña: la administración, con
+   * cualquiera que no sea administrador; el profesorado, con sus alumnos y en
+   * solo lectura. ``returnTo`` es la ruta (sin el idioma) a la que se vuelve.
+   */
+  async function startImpersonation(userId: string, returnTo: string): Promise<void> {
     const response = await apiImpersonate(userId)
-    setImpersonation({ token: response.access_token, expires_at: response.expires_at })
+    setImpersonation({
+      token: response.access_token,
+      expires_at: response.expires_at,
+      read_only: response.read_only,
+      return_to: returnTo,
+    })
     syncToken()
     impersonationExpiresAt.value = response.expires_at
+    impersonationReadOnly.value = response.read_only
     user.value = response.user
   }
 
-  /** Vuelve a la sesión propia. El fin se registra aunque la llamada falle. */
-  async function stopImpersonation(): Promise<void> {
+  /**
+   * Vuelve a la sesión propia. El fin se registra aunque la llamada falle.
+   * Devuelve la ruta (sin el idioma) desde la que se empezó a suplantar.
+   */
+  async function stopImpersonation(): Promise<string | undefined> {
+    const returnTo = getImpersonation()?.return_to
     try {
       await apiStopImpersonation()
     } catch {
@@ -91,14 +110,17 @@ export function useAuth() {
     clearImpersonation()
     syncToken()
     impersonationExpiresAt.value = null
+    impersonationReadOnly.value = false
     user.value = null
     await fetchMe()
+    return returnTo
   }
 
   return {
     user: readonly(user),
     loading: readonly(loading),
     impersonationExpiresAt: readonly(impersonationExpiresAt),
+    impersonationReadOnly: readonly(impersonationReadOnly),
     token: readonly(token),
     isAuthenticated,
     isAdmin,

@@ -117,6 +117,7 @@
   },
   "students": {
     "title": "Mis alumnos",
+    "impersonate": "Ver como este alumno",
     "create": "Nuevo alumno",
     "add": "Nuevo alumno",
     "import_csv": "Importar CSV",
@@ -367,7 +368,9 @@
     "stop": "Volver a mi sesión",
     "start_error": "No se ha podido iniciar sesión como este usuario",
     "password_blocked": "Mientras actúas como otro usuario no se puede cambiar su contraseña.",
-    "sync_blocked": "Mientras actúas como otro usuario no se puede sincronizar su contraseña."
+    "sync_blocked": "Mientras actúas como otro usuario no se puede sincronizar su contraseña.",
+    "read_only": "solo lectura",
+    "read_only_blocked": "Estás viendo ReMaKET como este alumno, en solo lectura: no puedes hacer cambios en su nombre."
   },
   "statistics": {
     "title": "Estadísticas",

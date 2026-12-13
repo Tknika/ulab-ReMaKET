@@ -175,6 +175,23 @@ def test_el_profesorado_del_centro_tambien_lo_tiene(client, setup, auth_headers)
     assert teacher_vm(client, setup, auth_headers)["access_url"] == URL
 
 
+def test_su_profesor_lo_ve_al_suplantarle_aunque_la_maqueta_sea_de_otro_centro(
+    client, setup, auth_headers, db_session, make_center, make_user
+) -> None:
+    # El alumno es de otro centro que la maqueta; su profesor le suplanta (en
+    # solo lectura) y ve lo mismo que él, también el enlace (#48).
+    home = make_center(name="Centro del alumno", code="HOME")
+    setup.student.training_center_id = home.id
+    db_session.commit()
+    own_teacher = make_user(email="profe@home.eus", role=Role.TEACHER, training_center_id=home.id)
+    setup.deployment(S.READY, URL)
+    token = client.post(
+        f"/auth/impersonate/{setup.student.id}", headers=auth_headers(own_teacher)
+    ).json()["access_token"]
+    [row] = client.get("/reservations/me", headers={"Authorization": f"Bearer {token}"}).json()
+    assert row["vm"]["access_url"] == URL
+
+
 def test_otro_alumno_no_lo_ve(client, setup, auth_headers, make_user) -> None:
     setup.deployment(S.READY, URL)
     other = make_user(email="otro@vma.eus", training_center_id=setup.center.id)

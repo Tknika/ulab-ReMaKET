@@ -3,6 +3,7 @@ import {
   clearImpersonation,
   getAuthToken,
   getImpersonation,
+  impersonationReturnPath,
   removeAuthToken,
   setAuthToken,
   setImpersonation,
@@ -41,5 +42,12 @@ describe('tokens de sesión', () => {
     setAuthToken('propio')
     sessionStorage.setItem('remaket_impersonation', '{no es json')
     expect(getAuthToken()).toBe('propio')
+  })
+
+  it('al terminar se vuelve a la pantalla desde la que se suplantó', () => {
+    const base = { token: 't', expires_at: 'x' }
+    expect(impersonationReturnPath('eu', { ...base, return_to: 'students' })).toBe('/eu/students')
+    // Suplantaciones guardadas antes de que existiera return_to: las de la administración.
+    expect(impersonationReturnPath('es', base)).toBe('/es/admin/users')
   })
 })
