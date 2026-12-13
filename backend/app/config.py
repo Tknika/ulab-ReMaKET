@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
@@ -25,7 +27,9 @@ class Settings(BaseSettings):
 
     # JWT
     jwt_secret: str = "change-me-in-production"
-    jwt_algorithm: str = "HS256"
+    # Solo la familia HS: la clave es un secreto compartido. Otro valor (RS256,
+    # none…) hace fallar el arranque.
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     jwt_expires_in_seconds: int = 86400
 
     # API

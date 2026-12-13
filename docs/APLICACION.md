@@ -322,7 +322,7 @@ Variables documentadas en `.env.example`:
 
 1. `DATABASE_URL` (el backend usa psycopg 3; una URL `postgresql://` se convierte en `postgresql+psycopg://`)
 2. `JWT_SECRET`
-3. `JWT_ALGORITHM`
+3. `JWT_ALGORITHM` (`HS256`, `HS384` o `HS512`; otro valor impide arrancar la API)
 4. `JWT_EXPIRES_IN_SECONDS`
 5. `API_PORT`
 6. `WEB_URL`

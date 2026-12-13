@@ -1,6 +1,7 @@
-"""Configuración: la URL de la base de datos usa el driver psycopg 3."""
+"""Configuración: la URL de la base de datos usa el driver psycopg 3 y el JWT, la familia HS."""
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import make_url
 
 from app.config import Settings, sqlalchemy_database_url
@@ -40,3 +41,19 @@ def test_settings_por_defecto_usa_psycopg3(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     assert make_url(Settings(_env_file=None).database_url).drivername == "postgresql+psycopg"
+
+
+@pytest.mark.parametrize("algorithm", ["HS256", "HS384", "HS512"])
+def test_jwt_algorithm_admite_la_familia_hs(
+    monkeypatch: pytest.MonkeyPatch, algorithm: str
+) -> None:
+    monkeypatch.setenv("JWT_ALGORITHM", algorithm)
+    assert Settings(_env_file=None).jwt_algorithm == algorithm
+
+
+@pytest.mark.parametrize("algorithm", ["RS256", "ES256", "none", "hs256", ""])
+def test_jwt_algorithm_rechaza_el_resto(monkeypatch: pytest.MonkeyPatch, algorithm: str) -> None:
+    """La clave es un secreto compartido: un algoritmo asimétrico o ``none`` no arranca."""
+    monkeypatch.setenv("JWT_ALGORITHM", algorithm)
+    with pytest.raises(ValidationError, match="jwt_algorithm"):
+        Settings(_env_file=None)
