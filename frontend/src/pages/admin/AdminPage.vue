@@ -27,6 +27,10 @@
           <span class="eyebrow">{{ t('admin.backups') }}</span>
           <p class="text-sm mt-1" style="color: var(--muted)">{{ t('admin.backups_desc') }}</p>
         </RouterLink>
+        <RouterLink :to="`/${locale}/admin/impersonations`" class="stat-card no-underline hover:shadow-xl transition-all duration-200">
+          <span class="eyebrow">{{ t('admin.impersonations') }}</span>
+          <p class="text-sm mt-1" style="color: var(--muted)">{{ t('admin.impersonations_desc') }}</p>
+        </RouterLink>
       </div>
     </div>
   </main>

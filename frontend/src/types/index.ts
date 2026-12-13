@@ -8,7 +8,7 @@
 //
 // Los nombres se mantienen para no tener que cambiar los imports de la app.
 
-import type { components } from './api.generated'
+import type { components, operations } from './api.generated'
 
 type Schemas = components['schemas']
 
@@ -92,6 +92,14 @@ export type GatewayBackup = Schemas['GatewayBackupResponse']
 // Copias de seguridad del servidor (solo lectura)
 export type BackupRun = Schemas['BackupRunResponse']
 export type BackupStatus = Schemas['BackupStatusResponse']
+
+// Historial de suplantaciones (administración)
+export type ImpersonationSession = Schemas['ImpersonationSessionResponse']
+export type ImpersonationPage = Schemas['ImpersonationPage']
+export type ImpersonationRequest = Schemas['ImpersonationRequestResponse']
+export type ImpersonationFilters = NonNullable<
+  operations['list_impersonations_admin_impersonations_get']['parameters']['query']
+>
 
 // Availability slots
 export type CreateAvailabilitySlotRequest = Schemas['CreateAvailabilitySlotRequest']

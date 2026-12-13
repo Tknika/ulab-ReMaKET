@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # 26 deja margen al retraso aleatorio del temporizador.
     backup_max_age_hours: int = 26
 
+    # Historial de suplantaciones: días que se conserva cada una (con sus
+    # peticiones) desde su inicio. Lo más antiguo lo borra retention-worker.
+    impersonation_retention_days: int = 365
+
     @field_validator("database_url")
     @classmethod
     def _use_psycopg3(cls, value: str) -> str:

@@ -28,7 +28,7 @@ export function impersonate(userId: string): Promise<ImpersonationResponse> {
 }
 
 /**
- * Registra el fin de la suplantación; se llama con el token suplantado.
+ * Registra el fin de la suplantación y revoca su token; se llama con el token suplantado.
  * `token` lo fija explícitamente para cuando ya se ha borrado (al cerrar sesión).
  */
 export function stopImpersonation(token?: string): Promise<void> {

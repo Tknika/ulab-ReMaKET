@@ -7,6 +7,48 @@
  */
 
 export interface paths {
+    "/admin/impersonations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Impersonations
+         * @description Historial de suplantaciones, de la más reciente a la más antigua.
+         *
+         *     Se conservan ``IMPERSONATION_RETENTION_DAYS`` días (``retention_days``).
+         */
+        get: operations["list_impersonations_admin_impersonations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/impersonations/{session_id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Impersonation Requests
+         * @description Peticiones hechas durante una suplantación (método, ruta y hora).
+         */
+        get: operations["list_impersonation_requests_admin_impersonations__session_id__requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/forgot-password": {
         parameters: {
             query?: never;
@@ -36,7 +78,7 @@ export interface paths {
         post?: never;
         /**
          * Stop Impersonation
-         * @description Registra el fin de la suplantación; se llama con el token suplantado.
+         * @description Registra el fin de la suplantación y revoca su token; se llama con el token suplantado.
          */
         delete: operations["stop_impersonation_auth_impersonate_delete"];
         options?: never;
@@ -2047,6 +2089,37 @@ export interface components {
             detail: components["schemas"]["ValidationError"][];
         };
         /**
+         * ImpersonationPage
+         * @description Una página del historial, de la más reciente a la más antigua.
+         */
+        ImpersonationPage: {
+            /** Items */
+            items: components["schemas"]["ImpersonationSessionResponse"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Retention Days */
+            retention_days: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ImpersonationRequestResponse
+         * @description Una petición hecha durante una suplantación (solo método y ruta).
+         */
+        ImpersonationRequestResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Method */
+            method: string;
+            /** Path */
+            path: string;
+        };
+        /**
          * ImpersonationResponse
          * @description Sesión de suplantación: token del usuario con ``act`` y caducidad corta.
          */
@@ -2061,6 +2134,46 @@ export interface components {
             /** Read Only */
             read_only: boolean;
             user: components["schemas"]["AuthUserResponse"];
+        };
+        /**
+         * ImpersonationSessionResponse
+         * @description Una suplantación del historial.
+         *
+         *     Email y rol de las dos partes tal como eran al empezar; los ids son None
+         *     si la cuenta se ha borrado después. ``ended_at`` es None si no se volvió a
+         *     la sesión propia: el token dejó (o dejará) de valer en ``expires_at``.
+         */
+        ImpersonationSessionResponse: {
+            /** Actor Email */
+            actor_email: string;
+            /** Actor Id */
+            actor_id: string | null;
+            actor_role: components["schemas"]["Role"];
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Last Request At */
+            last_request_at: string | null;
+            /** Read Only */
+            read_only: boolean;
+            /** Request Count */
+            request_count: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** User Email */
+            user_email: string;
+            /** User Id */
+            user_id: string | null;
+            user_role: components["schemas"]["Role"];
         };
         /** ImportStudentsCsvRequest */
         ImportStudentsCsvRequest: {
@@ -2808,6 +2921,77 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_impersonations_admin_impersonations_get: {
+        parameters: {
+            query?: {
+                /** @description Parte del email de quien suplanta o del suplantado */
+                q?: string | null;
+                /** @description Quien suplanta o el suplantado */
+                user_id?: string | null;
+                /** @description Desde este día (hora de Madrid) */
+                date_from?: string | null;
+                /** @description Hasta este día, incluido (hora de Madrid) */
+                date_to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_impersonation_requests_admin_impersonations__session_id__requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationRequestResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     forgot_password_auth_forgot_password_post: {
         parameters: {
             query?: never;

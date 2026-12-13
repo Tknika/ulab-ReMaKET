@@ -4,8 +4,8 @@
 #   1. postgres y garage arrancan.
 #   2. storage-init (una vez) configura Garage: layout, clave S3 y bucket.
 #   3. migrate (una vez) aplica las migraciones de Alembic.
-#   4. api, isard-worker y gateway-monitor-worker arrancan cuando ambos han terminado
-#      bien; después, web.
+#   4. api, isard-worker, gateway-monitor-worker y retention-worker arrancan cuando
+#      ambos han terminado bien; después, web.
 #
 # Para desarrollo y CI se añade compose.dev.yml (Mailpit y datos demo):
 #   make up   ≡   docker compose -f docker-compose.yml -f compose.dev.yml up ...
@@ -14,7 +14,7 @@
 # con `up`: los usan scripts/backup.sh y scripts/restore.sh con `run`.
 
 # Configuración común de los servicios que usan la imagen del backend
-# (api, isard-worker, gateway-monitor-worker, migrate, storage-init).
+# (api, isard-worker, gateway-monitor-worker, retention-worker, migrate, storage-init).
 x-backend: &backend
   build:
     context: ./backend
@@ -147,6 +147,25 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/remaket-gateway-monitor-worker.heartbeat') > 300)\""]
       interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Retención: borra cada hora el historial de suplantaciones de más de
+  # IMPERSONATION_RETENTION_DAYS días (sin credenciales externas).
+  retention-worker:
+    <<: *backend
+    restart: unless-stopped
+    command: python -m app.workers.retention
+    healthcheck:
+      # Toca el fichero en cada vuelta, una por hora.
+      test: ["CMD-SHELL", "python -c \"import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/remaket-retention-worker.heartbeat') > 4500)\""]
+      interval: 60s
       timeout: 5s
       retries: 3
       start_period: 30s

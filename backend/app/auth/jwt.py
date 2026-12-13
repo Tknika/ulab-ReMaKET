@@ -10,7 +10,7 @@ from app.config import settings
 REQUIRED_CLAIMS = ["exp", "sub"]
 
 #: Validez de un token de suplantación: corta, para que una sesión olvidada
-#: caduque pronto (el token no se puede revocar antes, la sesión no tiene estado).
+#: caduque pronto («Volver a mi sesión» revoca el token, pero cerrar la pestaña no).
 IMPERSONATION_TTL_SECONDS = 3600
 #: Valor de ``scope`` en un token de solo lectura.
 READ_SCOPE = "read"
@@ -28,6 +28,9 @@ class TokenClaims:
     #: Suplantación de solo lectura (``scope`` = ``"read"``): la API solo admite
     #: métodos que no cambian nada.
     read_only: bool = False
+    #: Suplantación a la que pertenece el token (``jti``): la fila de
+    #: ``impersonation_sessions`` donde se registran sus peticiones.
+    session_id: str | None = None
 
 
 def create_access_token(
@@ -53,8 +56,13 @@ def encode_access_token(
     actor: str | None = None,
     read_only: bool = False,
     expires_in_seconds: int | None = None,
+    session_id: str | None = None,
 ) -> tuple[str, datetime]:
-    """Como `create_access_token`, pero devuelve también la caducidad."""
+    """Como `create_access_token`, pero devuelve también la caducidad.
+
+    Con ``session_id``, el token lleva ``jti`` = la suplantación que registra
+    sus peticiones (``impersonation_sessions``).
+    """
     ttl = expires_in_seconds if expires_in_seconds is not None else settings.jwt_expires_in_seconds
     expire = datetime.now(timezone.utc) + timedelta(seconds=ttl)
     payload: dict = {"sub": subject, "exp": expire}
@@ -62,6 +70,8 @@ def encode_access_token(
         payload["act"] = {"sub": actor}
     if read_only:
         payload["scope"] = READ_SCOPE
+    if session_id is not None:
+        payload["jti"] = session_id
     token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
     return token, expire
 
@@ -92,9 +102,13 @@ def decode_access_token(token: str) -> TokenClaims:
     scope = payload.get("scope")
     if scope not in (None, READ_SCOPE):
         raise InvalidTokenError("Claim 'scope' desconocido")
+    session_id = payload.get("jti")
+    if session_id is not None and (not isinstance(session_id, str) or not session_id):
+        raise InvalidTokenError("Claim 'jti' mal formado")
     return TokenClaims(
         subject=subject,
         actor=actor,
         expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
         read_only=scope == READ_SCOPE,
+        session_id=session_id,
     )

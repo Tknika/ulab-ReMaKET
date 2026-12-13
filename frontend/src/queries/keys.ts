@@ -40,6 +40,10 @@ export const queryKeys = {
   centerStudents: ['users', 'students'] as const,
   /** Copias de seguridad del servidor (administración). */
   backups: ['backups'] as const,
+  /** Historial de suplantaciones (administración): páginas y peticiones de cada una. */
+  impersonations: ['impersonations'] as const,
+  impersonationPage: (filters: object) => ['impersonations', 'page', filters] as const,
+  impersonationRequests: (id: string) => ['impersonations', id, 'requests'] as const,
   /** Plantillas de IsardVDI que el centro puede usar en sus maquetas. */
   isardTemplates: ['isard_templates'] as const,
 }

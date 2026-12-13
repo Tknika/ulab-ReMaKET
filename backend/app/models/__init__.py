@@ -24,6 +24,7 @@ from app.models.isard_template import IsardCatalogTemplate
 from app.models.linked_account import LinkedAccount, PasswordOutbox
 from app.models.gateway import Gateway, GatewayBackup
 from app.models.backup_run import BackupRun
+from app.models.impersonation import ImpersonationRequest, ImpersonationSession
 
 __all__ = [
     "Role",
@@ -51,6 +52,8 @@ __all__ = [
     "Gateway",
     "GatewayBackup",
     "BackupRun",
+    "ImpersonationSession",
+    "ImpersonationRequest",
 ]
 
 # Hooks del ORM que publican los eventos en tiempo real y las reglas de todos los

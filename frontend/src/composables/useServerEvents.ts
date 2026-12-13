@@ -23,8 +23,8 @@ export interface ServerEventsOptions {
   /** Token actual de la pestaña (se lee en cada conexión). */
   getToken: () => string | null
   onEvent: (event: ServerEvent) => void
-  /** La API ha rechazado el token: el stream se detiene. */
-  onUnauthorized: () => void
+  /** La API ha rechazado el token (el que se pasa): el stream se detiene. */
+  onUnauthorized: (token: string) => void
   fetch?: typeof fetch
 }
 
@@ -107,7 +107,7 @@ export function createServerEvents(options: ServerEventsOptions): ServerEvents {
       if (!alive()) return
       if (response.status === 401) {
         stop()
-        options.onUnauthorized()
+        options.onUnauthorized(token)
         return
       }
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)

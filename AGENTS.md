@@ -7,7 +7,7 @@ Proyecto con separación backend / frontend:
 - `backend/` — FastAPI (Python 3.12), SQLAlchemy 2.x ORM con psycopg 3, Alembic
 - `frontend/` — Vue.js 3 SPA (Vite, Composition API, TypeScript)
 
-Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`), `gateway-monitor-worker` (avisos de los gateways de las maquetas, `python -m app.workers.gateway_monitor`) y `web` (Nginx).
+Infraestructura: Docker Compose con PostgreSQL 15, Garage (almacenamiento S3), `api` (uvicorn), `isard-worker` (máquinas virtuales y cuentas en IsardVDI, `python -m app.workers.isard`), `gateway-monitor-worker` (avisos de los gateways de las maquetas, `python -m app.workers.gateway_monitor`), `retention-worker` (borra los datos con plazo de conservación cumplido, como el historial de suplantaciones, `python -m app.workers.retention`) y `web` (Nginx).
 No hay Redis, Celery ni MailHog: el email se envía por SMTP de forma síncrona y best-effort desde `app/services/notifications.py`.
 
 ## Code Style

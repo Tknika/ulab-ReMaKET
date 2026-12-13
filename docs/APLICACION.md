@@ -16,7 +16,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 4. Da de alta los gateways de las maquetas, los asigna a un centro, ve su estado y les pide acciones remotas: reiniciar, reintentar la configuración y enviar su registro. También consulta las copias de su configuración y revisa los cambios hechos a mano (`docs/GATEWAYS.md`).
 5. Consulta el estado de las copias de seguridad del servidor (solo lectura: las hace y configura el servidor, no ReMaKET) y recibe un correo cuando una falla (`docs/DESPLIEGUE.md`, «Copias de seguridad»).
 6. No puede crear, editar ni gestionar franjas de maquetas de profesor.
-7. Puede iniciar sesión como cualquier usuario que no sea administrador, con acceso completo, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)).
+7. Puede iniciar sesión como cualquier usuario que no sea administrador, con acceso completo, para ayudarle (ver [Suplantación](#suplantación-iniciar-sesión-como)), y consulta en **Administración → Suplantaciones** el historial de todas las suplantaciones, también las del profesorado.
 
 ### Profesor
 
@@ -45,6 +45,7 @@ La SPA Vue se sirve bajo un único dominio. La API y los ficheros subidos cuelga
 4. `garage`: almacenamiento S3 (Garage) de imágenes y PDFs; se inicializa con `scripts/deploy.sh` (ver `docs/DESPLIEGUE.md`).
 5. `isard-worker`: crea, da acceso y elimina las máquinas virtuales de las reservas en IsardVDI y mantiene las cuentas de su categoría (`backend/app/workers/isard.py`). Es el único proceso con credenciales de IsardVDI (ver `docs/DESPLIEGUE.md`).
 6. `gateway-monitor-worker`: vigila los gateways de las maquetas y avisa por correo de las incidencias (`backend/app/workers/gateway_monitor.py`, ver `docs/GATEWAYS.md`).
+7. `retention-worker`: cada hora borra los datos que han superado su plazo de conservación; hoy, el historial de suplantaciones de más de `IMPERSONATION_RETENTION_DAYS` días (`backend/app/workers/retention.py`). Sin credenciales externas ni bloqueo: borrar es idempotente.
 
 Las copias de seguridad del servidor no son un componente de la aplicación: las hace `scripts/backup.sh` desde un temporizador del servidor, con los servicios `backup-files` y `backup-restic` del perfil `backup` (no arrancan con `up`), y las registra en ReMaKET al terminar con `python -m app.cli.backup_report` (ver `docs/DESPLIEGUE.md`).
 
@@ -78,9 +79,17 @@ Para ayudar a alguien, la administración y el profesorado pueden ver ReMaKET ta
 3. **Solo lectura** (la del profesorado): el token lleva además `scope` = `"read"` y la API rechaza con 403 todo método que no sea `GET`, `HEAD` u `OPTIONS` (reservar, cancelar, cambiar el perfil…). Solo admite, además, «Volver a mi sesión» (endpoints marcados con `allowed_read_only`). Un token de un profesor sin ese `scope` no vale. Se ve lo mismo que el alumno, también el enlace de acceso a la máquina de sus reservas (el profesor ya podría verlo cambiándole la contraseña); abrirlo no pasa por la API.
 4. La regla se vuelve a comprobar en cada petición: el token deja de valer al caducar, si quien suplanta se desactiva o pierde el rol, si el usuario pasa a ser administrador o, con el profesorado, si el alumno o el profesor cambian de centro, o si el alumno pasa a ser profesor. No se pueden encadenar suplantaciones.
 5. Mientras se suplanta, con cualquier alcance, la API rechaza con 403 cambiar la contraseña (`/users/me/password` y `/users/me/force-change-password`) y sincronizarla con IsardVDI (`/users/me/linked-accounts/{provider}/sync`). El email no se puede cambiar desde `/users/me`, y la recuperación de contraseña no usa sesión.
-6. La web guarda la suplantación por pestaña (`sessionStorage`), sin tocar el token propio (`localStorage`): las demás pestañas siguen con la sesión propia. Un aviso fijo muestra a quién se suplanta, hasta cuándo y, si es el caso, que es de solo lectura, con «Volver a mi sesión», que llama a `DELETE /api/auth/impersonate` para registrar el fin y vuelve a la pantalla desde la que se empezó (**Administración → Usuarios** o **Mis alumnos**). Si el token caduca, la pestaña vuelve sola a esa pantalla con la sesión propia. Un 403 de solo lectura se explica en el idioma de la web.
+6. La web guarda la suplantación por pestaña (`sessionStorage`), sin tocar el token propio (`localStorage`): las demás pestañas siguen con la sesión propia. Un aviso fijo muestra a quién se suplanta, hasta cuándo y, si es el caso, que es de solo lectura, con «Volver a mi sesión», que llama a `DELETE /api/auth/impersonate` para registrar el fin y revocar el token, y vuelve a la pantalla desde la que se empezó (**Administración → Usuarios** o **Mis alumnos**). Si el token caduca, la pestaña vuelve sola a esa pantalla con la sesión propia. Un 403 de solo lectura se explica en el idioma de la web.
 7. Tiempo real: la conexión de eventos de la pestaña suplantada tiene la audiencia del usuario suplantado (`user:<id>` y `users`), nunca la de quien suplanta, y los datos se piden por REST con los permisos del usuario.
-8. Auditoría: el log de la API (`docker compose logs api`) registra con el prefijo `AUDIT` el inicio (`impersonation.start`: quién y con qué rol, a quién, el alcance `full` o `read` y hasta cuándo), el fin (`impersonation.stop`) y cada petición hecha durante la suplantación, también las rechazadas por ser de solo lectura (`impersonation.request`, con el método y la ruta). El JWT no tiene estado y no se puede revocar antes de caducar: cerrar la pestaña sin «Volver a mi sesión» no deja registro del fin, pero el token caduca a la hora.
+8. Auditoría: cada suplantación queda en la base de datos (`backend/app/services/impersonation_history.py`) y en el log de la API.
+   - `impersonation_sessions`: una fila al emitir el token, con el email y el rol de quien suplanta y del suplantado tal como eran al empezar (si después se borra la cuenta, el historial conserva el email), el alcance, el inicio, la caducidad y el fin. Su id va en el token como `jti`.
+   - `impersonation_requests`: el método, la ruta (sin la query ni el cuerpo) y la hora de cada petición hecha con el token, también las rechazadas por ser de solo lectura. La escribe la validación del token (`get_auth_context`) con su propio commit, así que queda aunque la petición falle después.
+   - Un token de suplantación sin fila en el historial (sin `jti`, emitido antes de que existiera, o de otra pareja de usuarios) no vale: ninguna petición suplantada queda fuera. Al desplegar el historial, las suplantaciones en curso vuelven solas a la sesión propia (como al caducar).
+   - «Volver a mi sesión» anota el fin (`ended_at`) y revoca el token: desde ese momento la API lo rechaza (401) aunque no haya caducado. Cerrar la pestaña sin volver no deja registro del fin: el token vale hasta que caduca, a la hora, y la pantalla lo muestra como «Sin cierre».
+   - La web solo actúa ante un 401 del token que usa la pestaña en ese momento (`handleUnauthorized` en `frontend/src/api/axios.ts`, también para el stream de eventos). Una petición que aún iba con el token suplantado al volver recibe 401 y se ignora, sin cerrar la sesión propia.
+   - La administración lo consulta en **Administración → Suplantaciones** (`GET /api/admin/impersonations`, paginado de 50 en 50 y filtrable por el email de cualquiera de las dos partes y por días, en hora de Madrid; las peticiones de cada una, en `GET /api/admin/impersonations/{id}/requests`). Se actualiza con el evento `impersonations.changed`.
+   - Retención: `IMPERSONATION_RETENTION_DAYS` (365 por defecto) desde el inicio; `retention-worker` borra cada hora lo más antiguo, con sus peticiones.
+   - El log (`docker compose logs api`) sigue registrando con el prefijo `AUDIT` el inicio (`impersonation.start`: id de la suplantación, quién y con qué rol, a quién, el alcance `full` o `read` y hasta cuándo), el fin (`impersonation.stop`) y cada petición (`impersonation.request`, con el método y la ruta).
 
 ### Gestión de maquetas
 
@@ -115,7 +124,7 @@ Si la maqueta tiene plantilla de IsardVDI, cada reserva lleva el estado de su m�
 
 La API avisa a la web cuando cambia algo que se ve en pantalla, con *Server-Sent Events* en `GET /api/events`. Los eventos solo avisan: llevan un tipo y unos ids (`{"type": "gateway.changed", "gateway_id": "…"}`), nunca datos. La pantalla que lo recibe vuelve a pedir los suyos a su endpoint REST de siempre, así que los permisos siguen en un único sitio y por el stream no viaja nada sensible.
 
-**Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker` y `gateway-monitor-worker`. Todos publican en el canal `remaket_events`; lo escuchan la API, que se lo pasa a la web, e `isard-worker`, al que despierta (ver «Workers despertados por los eventos» más abajo). Todo el que escucha pasa por `backend/app/event_listener.py` (conexión con `LISTEN`, lectura del mensaje y a quién va). No hay ningún servicio más.
+**Bus entre procesos: PostgreSQL `LISTEN/NOTIFY`.** Los cambios los hacen la API, `isard-worker`, `gateway-monitor-worker` y `retention-worker`. Todos publican en el canal `remaket_events`; lo escuchan la API, que se lo pasa a la web, e `isard-worker`, al que despierta (ver «Workers despertados por los eventos» más abajo). Todo el que escucha pasa por `backend/app/event_listener.py` (conexión con `LISTEN`, lectura del mensaje y a quién va). No hay ningún servicio más.
 
 **Hooks del ORM (paquete `backend/app/events/`).** Nadie llama a `emit` a mano: unas reglas declarativas dicen, por modelo, qué columnas importan, qué evento producen, con qué ids y para quién. El mecanismo (`Rule`, `register()`, los hooks, `touch`, `set_origin`) está en `__init__.py`, y las reglas, agrupadas por interesado, un módulo cada uno:
 
@@ -142,6 +151,7 @@ Las sentencias masivas (`insert()`, `update()`, `delete()` de SQLAlchemy Core) n
 | Catálogo de plantillas de IsardVDI (`IsardCatalogTemplate`, salvo `synced_at`) y cuentas de IsardVDI que se vinculan (`LinkedAccount.external_id`) | `isard_templates.changed` (sin ids: uno por sincronización) | el profesorado del centro del propietario de cada plantilla |
 | `MockupDevice` (equipos y `reachable`) y gateway sin conexión o reasignado | `mockup.devices_changed` (`mockup_id`) | la administración (la lista de gateways cuenta los equipos), el profesorado del centro y el alumnado con una reserva en curso de esa maqueta |
 | `BackupRun` (cada copia de seguridad que registra el servidor, y las antiguas que se borran) | `backups.changed` (sin ids) | la administración |
+| `ImpersonationSession` (inicio, fin y las que borra la retención, con `touch`) e `ImpersonationRequest` (cada petición hecha con un token de suplantación) | `impersonations.changed` (sin ids) | la administración |
 
 Además, lo que es trabajo para `isard-worker` lleva también `worker:isard`: una contraseña nueva en cola, una reserva nueva, anulada o cambiada de franja, la plantilla de una maqueta y un gateway nuevo o reasignado (`mockup_id`, `isard_group_id`, `isard_member_id`). Son reglas propias en `app/events/isard_worker.py`, con el mismo tipo e ids que las de las pantallas, así que en una transacción sale un solo mensaje con la audiencia de todas.
 
@@ -213,7 +223,7 @@ curl -N localhost:3003/api/events -H "Authorization: Bearer $TOKEN"
 - No le avisan sus propios cambios (`events.set_origin(EVENT_TOKEN)`, que es `events.ISARD_WORKER`): si no, cada máquina que avanza le daría otra vuelta.
 - Mientras IsardVDI no responde, los eventos no adelantan la vuelta: se respeta la espera creciente entre intentos.
 - Solo escucha mientras tiene el bloqueo de líder. Al perderlo cierra la escucha; al recuperarlo, o al reconectar con PostgreSQL, vuelve a escuchar y da una vuelta enseguida, por si se ha perdido algo.
-- `gateway-monitor-worker` no escucha: lo que vigila depende de la hora, no de cambios en la base de datos.
+- `gateway-monitor-worker` y `retention-worker` no escuchan: lo que hacen depende de la hora, no de cambios en la base de datos.
 
 ### Importación de alumnado
 
@@ -308,6 +318,12 @@ El esquema vive en `backend/app/models/` y se versiona con Alembic
   `scripts/backup.sh` (resultado, snapshot, tamaño, retención y, si falló, el
   final de su salida). Se conservan las 100 últimas. Sin credenciales del
   repositorio: ReMaKET no las conoce.
+- `impersonation_sessions` — historial de suplantaciones: quién (id, email y
+  rol al empezar) actuó como quién, con qué alcance (`read_only`), inicio,
+  caducidad y fin si se volvió a la sesión propia. Los ids pasan a NULL si se
+  borra la cuenta; los emails se quedan. Sus peticiones (método, ruta y hora)
+  están en `impersonation_requests`, que se borran con ella. Se conservan
+  `IMPERSONATION_RETENTION_DAYS` días (`retention-worker`).
 
 El API mantiene los cuatro buckets separados (`materials`, `practices`,
 `examples`, `teaching_resources`) aunque compartan tabla: la unificación es
@@ -344,6 +360,7 @@ Variables documentadas en `.env.example`:
 22. `ISARD_LOGIN_URL`, `ISARD_PASSWORD_PUBLIC_KEY` (cuentas vinculadas del profesorado)
 23. `GATEWAY_API_URL`, `GATEWAY_HEARTBEAT_SECONDS`, `GATEWAY_ENROLLMENT_HOURS`, `GATEWAY_PUBLISHED_POOL`, `GATEWAY_PUBLISHED_PREFIX`, `GATEWAY_ISARD_NETWORK`, `GATEWAY_SECRETS_KEY`, `GATEWAY_MONITOR_INTERVAL_SECONDS`, `GATEWAY_BACKUP_MINUTES`, `GATEWAY_BACKUP_KEEP`, `GATEWAY_MANAGEMENT_NETWORKS` (gateways de las maquetas, ver `docs/GATEWAYS.md`)
 24. `BACKUP_MAX_AGE_HOURS` (antigüedad máxima de la última copia de seguridad correcta antes de que la pantalla de copias avise)
+25. `IMPERSONATION_RETENTION_DAYS` (días que se conserva el historial de suplantaciones; 365 por defecto)
 
 Las credenciales de IsardVDI (`ISARD_ENABLED`, `ISARD_BASE_URL`, `ISARD_USERNAME`,
 `ISARD_PASSWORD`, `ISARD_PASSWORD_PRIVATE_KEY`…) no van en `.env` sino en

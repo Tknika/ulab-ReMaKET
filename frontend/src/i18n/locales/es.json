@@ -238,7 +238,9 @@
     "gateways": "Gateways",
     "gateways_desc": "Gateways que conectan las maquetas con IsardVDI",
     "backups": "Copias de seguridad",
-    "backups_desc": "Estado de las copias de seguridad del servidor"
+    "backups_desc": "Estado de las copias de seguridad del servidor",
+    "impersonations": "Suplantaciones",
+    "impersonations_desc": "Quién ha actuado como otro usuario, cuándo y qué ha consultado"
   },
   "backups": {
     "title": "Copias de seguridad",
@@ -404,6 +406,30 @@
     "sync_blocked": "Mientras actúas como otro usuario no se puede sincronizar su contraseña.",
     "read_only": "solo lectura",
     "read_only_blocked": "Estás viendo ReMaKET como este alumno, en solo lectura: no puedes hacer cambios en su nombre."
+  },
+  "impersonations": {
+    "title": "Suplantaciones",
+    "intro": "Cada vez que la administración o el profesorado actúan como otro usuario («Iniciar sesión como», «Ver como este alumno») queda registrado aquí, con cada petición que hacen. Se conserva {days} días.",
+    "search": "Usuario",
+    "search_placeholder": "Correo de quien suplanta o del suplantado",
+    "clear": "Quitar filtros",
+    "empty": "Nadie ha actuado todavía como otro usuario.",
+    "empty_filtered": "Ninguna suplantación cumple el filtro.",
+    "started": "Inicio",
+    "actor": "Quién",
+    "user": "Como",
+    "scope": "Alcance",
+    "scope_read": "Solo lectura",
+    "scope_full": "Acceso completo",
+    "requests": "Peticiones",
+    "show_requests": "Ver",
+    "hide_requests": "Ocultar",
+    "ended": "Terminada a las {time}",
+    "active": "En curso, hasta las {time}",
+    "expired": "Sin cierre: caducó a las {time}",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "range": "{from}–{to} de {total}"
   },
   "statistics": {
     "title": "Estadísticas",
