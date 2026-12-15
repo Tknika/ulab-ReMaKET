@@ -13,25 +13,25 @@
   "dependencies": {
     "@tanstack/vue-query": "^5.108.4",
     "axios": "^1.7.9",
-    "read-excel-file": "^8.0.2",
+    "read-excel-file": "^9.3.26",
     "vue": "^3.5.13",
     "vue-i18n": "^11.4.29",
-    "vue-router": "^4.4.5"
+    "vue-router": "^5.7.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
-    "@types/node": "^22.10.2",
-    "@vitejs/plugin-vue": "^5.2.1",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.5.1",
     "@vue/tsconfig": "^0.9.1",
     "autoprefixer": "^10.4.20",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.2.0",
     "openapi-typescript": "7.13.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^4.1.12",
-    "vue-tsc": "^2.1.10"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
   }
 }
