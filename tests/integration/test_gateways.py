@@ -309,10 +309,17 @@ def test_tunnel_alerts_reach_the_center_teachers(
             timeout=60,
         )
 
-    stale = {**HEARTBEAT, "wireguard": [{"interface": "remaket-isard", "last-handshake": 900}]}
+    # El agente no resuelve el endpoint: la administración ve la causa probable; el profesorado, no.
+    peer = {"interface": "remaket-isard", "last-handshake": 900, "endpoint": "vdi.example.org", "resolved": ""}
+    stale = {**HEARTBEAT, "wireguard": [peer]}
     expect(gateway.post("/gateways/heartbeat", json=stale), 200)
     down = alert("no está conectada con IsardVDI")
     assert "/teacher/gateways" in down.html
+    listed = next(g for g in expect(admin.get("/gateways"), 200) if g["id"] == gateway_id)
+    assert listed["tunnel_diagnosis"]["cause"] == "DNS"
+    assert listed["tunnel_diagnosis"]["endpoint"] == "vdi.example.org:443"
+    center_view = next(g for g in expect(teacher.api.get("/gateways/center"), 200) if g["id"] == gateway_id)
+    assert "tunnel_diagnosis" not in center_view
 
     fresh = {**HEARTBEAT, "wireguard": [{"interface": "remaket-isard", "last-handshake": 15}]}
     expect(gateway.post("/gateways/heartbeat", json=fresh), 200)

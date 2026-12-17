@@ -24,7 +24,7 @@ HEARTBEAT = {
     "free-memory": 150_000_000,
     "wan-address": "172.16.4.37/24",
     "wireguard": [{"interface": "wg-isard", "last-handshake": 30}],
-    "agent-version": 1,
+    "agent-version": routeros.AGENT_VERSION,
 }
 
 

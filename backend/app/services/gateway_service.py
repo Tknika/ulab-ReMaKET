@@ -30,7 +30,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
 from app import events
 from app.config import settings
@@ -67,12 +67,14 @@ from app.schemas.gateway import (
     GatewayResponse,
     GatewayStatusResponse,
     GatewayTunnel,
+    GatewayTunnelDiagnosis,
 )
 from app.services import (
     gateway_actions,
     gateway_admin,
     gateway_backups,
     gateway_config,
+    gateway_tunnel,
     gateway_vpn,
     mockup_network,
 )
@@ -186,7 +188,31 @@ def to_center_response(gateway: Gateway, now: datetime | None = None) -> CenterG
     )
 
 
-def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayResponse:
+def _tunnel_diagnosis(
+    gateway: Gateway, now: datetime, candidates: list[Gateway] | None
+) -> GatewayTunnelDiagnosis | None:
+    """Diagnóstico del túnel caído, comparando con los demás gateways del mismo endpoint."""
+    if tunnel(gateway, now) is not GatewayTunnel.DOWN:
+        return None
+    if candidates is None:
+        session = object_session(gateway)
+        candidates = (
+            session.query(Gateway).filter(Gateway.vpn_endpoint == gateway.vpn_endpoint).all()
+            if session is not None and gateway.vpn_endpoint
+            else []
+        )
+    others = [
+        gateway_tunnel.Peer(up=state is GatewayTunnel.UP, ping_ok=g.tunnel_ping_ok)
+        for g in gateway_tunnel.same_endpoint(gateway, candidates)
+        if (state := tunnel(g, now)) in (GatewayTunnel.UP, GatewayTunnel.DOWN)
+    ]
+    return gateway_tunnel.diagnose(gateway, others)
+
+
+def to_response(
+    gateway: Gateway, now: datetime | None = None, candidates: list[Gateway] | None = None
+) -> GatewayResponse:
+    """Todos los datos del gateway; ``candidates``, los gateways con los que comparar su túnel."""
     now = now or _now()
     manual = gateway_backups.unreviewed_manual_change(gateway)
     expires = gateway.enrollment_expires_at
@@ -209,6 +235,7 @@ def to_response(gateway: Gateway, now: datetime | None = None) -> GatewayRespons
         cpu_load=gateway.cpu_load,
         free_memory=gateway.free_memory,
         tunnel_peers=gateway.tunnel_peers,
+        tunnel_diagnosis=_tunnel_diagnosis(gateway, now, candidates),
         heartbeat_interval=gateway.heartbeat_interval,
         heartbeat_interval_default=heartbeat_interval(),
         published_subnet=gateway.published_subnet,
@@ -322,7 +349,7 @@ def list_gateways(db: Session) -> list[GatewayResponse]:
         .all()
     )
     now = _now()
-    return [to_response(g, now) for g in gateways]
+    return [to_response(g, now, gateways) for g in gateways]
 
 
 def create_gateway(db: Session, dto: GatewayInput) -> GatewayEnrollmentResponse:
@@ -634,6 +661,8 @@ def record_heartbeat(
     gateway.tunnel_peers = len(report.wireguard)
     handshakes = [p.last_handshake for p in report.wireguard if p.last_handshake is not None]
     gateway.tunnel_handshake_at = now - timedelta(seconds=min(handshakes)) if handshakes else None
+    gateway_tunnel.record(gateway, report.wireguard)
+    gateway_tunnel.record_up(gateway, tunnel(gateway, now) is GatewayTunnel.UP)
     gateway_config.record_report(gateway, report.config, report.config_error)
     devices = gateway.mockup.devices if gateway.mockup is not None else []
     checks = {c.ip: c.up for c in report.devices}

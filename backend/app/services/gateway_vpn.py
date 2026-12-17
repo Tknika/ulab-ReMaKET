@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.exceptions import ConflictError, ValidationError
 from app.models import Gateway
-from app.services import gateway_secrets
+from app.services import gateway_secrets, gateway_tunnel
 
 #: Tamaño máximo del .conf que se acepta (uno real ocupa unos 300 bytes).
 MAX_CONF_BYTES = 4096
@@ -199,6 +199,7 @@ def store_conf(db: Session, gateway: Gateway, text: str) -> VpnConf:
     gateway.vpn_address = conf.address
     gateway.vpn_endpoint = conf.endpoint
     gateway.vpn_configured_at = datetime.now(UTC)
+    gateway_tunnel.forget(gateway)
     return conf
 
 
@@ -207,3 +208,4 @@ def clear_conf(gateway: Gateway) -> None:
     gateway.vpn_address = None
     gateway.vpn_endpoint = None
     gateway.vpn_configured_at = None
+    gateway_tunnel.forget(gateway)

@@ -113,6 +113,9 @@ def test_a_real_routeros_gateway_end_to_end(world: World, admin: Api) -> None:
     published = gateway()["published_subnet"]
     netmap = [r for r in router.get("/ip/firewall/nat") if r.get("action") == "netmap"]
     assert [(r["dst-address"], r["to-addresses"]) for r in netmap] == [(published, "192.168.88.0/24")]
+    # Sin IsardVDI de verdad, el túnel no sube: el agente comprueba el endpoint (vdi.example.org no existe).
+    diagnosis = _wait(lambda: gateway()["tunnel_diagnosis"], "diagnóstico del túnel caído")
+    assert (diagnosis["cause"], diagnosis["dns_ok"]) == ("DNS", False)
 
     # 5. Registro a petición, sin el secreto del gateway.
     expect(admin.post(f"/gateways/{gateway_id}/action", json={"action": "send-log"}), 200)

@@ -69,9 +69,19 @@
 :local wan ""
 :do { :set wan [/ip dhcp-client get [find where interface="ether1"] address] } on-error={}
 :local wg [:toarray ""]
+# Por cada peer, ademas, lo que explica un tunel caido: si resuelve el endpoint y si su IP responde al ping.
 :foreach p in=[/interface wireguard peers find] do={
   :local pe [/interface wireguard peers get $p]
-  :set wg ($wg, {{"interface"=($pe->"interface"); "last-handshake"=[:tonum ($pe->"last-handshake")]}})
+  :local host [:tostr ($pe->"endpoint-address")]
+  :local ip ""
+  :local pong false
+  :if ([:len $host] > 0) do={
+    :if (([:typeof [:toip $host]] = "ip") or ([:typeof [:toip6 $host]] = "ip6")) do={ :set ip $host } else={
+      :do { :set ip [:tostr [:resolve $host]] } on-error={}
+    }
+  }
+  :if ([:len $ip] > 0) do={ :do { :set pong ([/ping $ip count=1] > 0) } on-error={} }
+  :set wg ($wg, {{"interface"=($pe->"interface"); "last-handshake"=[:tonum ($pe->"last-handshake")]; "endpoint"=$host; "resolved"=$ip; "ping"=$pong}})
 }
 :local checks [:toarray ""]
 :foreach ip in=[:toarray [$st "remaket-devices"]] do={

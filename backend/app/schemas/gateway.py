@@ -22,6 +22,40 @@ class GatewayTunnel(StrEnum):
     UNKNOWN = "UNKNOWN"  # el gateway no informa (pendiente o desconectado)
 
 
+class TunnelCause(StrEnum):
+    """Causa más probable de que un gateway en línea no tenga túnel con IsardVDI."""
+
+    DNS = "DNS"  # el gateway no resuelve el nombre del endpoint
+    ISARD_VPN = "ISARD_VPN"  # ningún gateway con ese endpoint tiene túnel: el servicio VPN de IsardVDI
+    UNREACHABLE = "UNREACHABLE"  # el endpoint responde al ping de otros gateways, pero no al de este
+    NETWORK_CHANGED = "NETWORK_CHANGED"  # el gateway está en otra red que cuando funcionaba
+    PORT_BLOCKED = "PORT_BLOCKED"  # llega al endpoint (ping) y otros gateways conectan, pero este no
+    NEVER_CONNECTED = "NEVER_CONNECTED"  # no ha conectado nunca con esta Remote VPN
+    LOST = "LOST"  # funcionaba y ha dejado de hacerlo, sin más pistas
+
+
+class GatewayTunnelDiagnosis(BaseModel):
+    """Por qué un gateway no tiene túnel con IsardVDI: la causa probable y sus pruebas."""
+
+    cause: TunnelCause
+    # Endpoint de la Remote VPN (host:puerto) y lo que ha comprobado el gateway: si
+    # resuelve el nombre, a qué IP y si esa IP le responde al ping (nulos si su
+    # agente no lo comprueba).
+    endpoint: str | None
+    dns_ok: bool | None
+    endpoint_ip: str | None
+    ping_ok: bool | None
+    # Última vez que funcionó con esta Remote VPN y la IP que tenía entonces en la
+    # red del centro (nulas si nunca).
+    last_up_at: datetime | None
+    last_up_wan: str | None
+    # Otros gateways en línea con el mismo endpoint: con túnel y sin él, y si a
+    # alguno le responde el endpoint al ping.
+    others_up: int
+    others_down: int
+    others_ping_ok: bool
+
+
 class GatewayConfigState(StrEnum):
     """Configuración del gateway respecto a la que pide ReMaKET."""
 
@@ -83,6 +117,8 @@ class GatewayResponse(CenterGatewayResponse):
     cpu_load: int | None
     free_memory: int | None
     tunnel_peers: int | None
+    # Solo si el túnel está caído.
+    tunnel_diagnosis: GatewayTunnelDiagnosis | None = None
     # Intervalo de heartbeat elegido (nulo: el global, que va aparte).
     heartbeat_interval: HeartbeatInterval | None
     heartbeat_interval_default: int
@@ -235,6 +271,11 @@ class WireguardPeerReport(BaseModel):
     interface: str = Field(default="", max_length=64)
     # Segundos desde el último handshake; nulo si nunca lo ha habido.
     last_handshake: int | None = Field(default=None, alias="last-handshake", ge=0)
+    # Diagnóstico (agente v2): endpoint configurado (nombre o IP), la IP a la que
+    # lo resuelve (vacía si no lo resuelve) y si esa IP le responde al ping.
+    endpoint: str = Field(default="", max_length=255)
+    resolved: str | None = Field(default=None, max_length=64)
+    ping: bool | None = None
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
 

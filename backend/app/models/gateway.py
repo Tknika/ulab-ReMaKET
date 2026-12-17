@@ -66,6 +66,17 @@ class Gateway(Base):
     tunnel_handshake_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Diagnóstico del túnel (agente v2): si el gateway resuelve el nombre del
+    # endpoint de IsardVDI (nulo si no informa), a qué IP y si esa IP le responde
+    # al ping. Y la última vez que el túnel funcionó con esta Remote VPN (su
+    # último handshake) y la IP de la red del centro que tenía entonces.
+    tunnel_dns_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    tunnel_endpoint_ip: Mapped[str | None] = mapped_column(String, nullable=True)
+    tunnel_ping_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    tunnel_last_up_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    tunnel_last_up_wan: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # ── IsardVDI ──────────────────────────────────────────────────────────
     # Subred publicada: la que IsardVDI enruta hacia el gateway (Remote VPN).

@@ -47,3 +47,11 @@ export function gatewayHealth(g: HealthInput): GatewayHealth {
   if (g.vpn_configured === false || g.tunnel === 'NOT_CONFIGURED') return 'NO_VPN'
   return g.tunnel === 'UP' ? 'OK' : 'ONLINE'
 }
+
+/** Host y puerto de un endpoint WireGuard (``host:puerto``, con corchetes si es IPv6). */
+export function endpointParts(endpoint: string | null | undefined): { host: string; port: string } {
+  if (!endpoint) return { host: '—', port: '—' }
+  const i = endpoint.lastIndexOf(':')
+  if (i <= 0 || endpoint.endsWith(']')) return { host: endpoint, port: '—' }
+  return { host: endpoint.slice(0, i).replace(/^\[|\]$/g, ''), port: endpoint.slice(i + 1) }
+}
