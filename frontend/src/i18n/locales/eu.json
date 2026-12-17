@@ -6,7 +6,6 @@
     "mockups": "Maketak",
     "reservations": "Erreserbak",
     "students": "Ikasleak",
-    "teacher_mockups": "Nire maketak",
     "teacher_reservations": "Zentroko erreserbak",
     "admin": "Administrazioa",
     "centers": "Zentroak",
@@ -17,8 +16,7 @@
     "logout": "Irten",
     "login": "Sartu",
     "menu": "Menua",
-    "gateways": "Gatewayak",
-    "teacher_gateways": "Gatewayak"
+    "gateways": "Gatewayak"
   },
   "login": {
     "title": "Sartu",
@@ -55,23 +53,23 @@
     "explore_mockups_desc": "Eskuragarri dauden maketaren katalogoa kontsultatu",
     "my_reservations": "Nire erreserbak",
     "my_reservations_desc": "Zure erreserba aktiboak kudeatu",
-    "manage_mockups": "Nire maketak",
-    "manage_mockups_desc": "Zure maketak sortu eta kudeatu",
     "manage_students": "Nire ikasleak",
     "manage_students_desc": "Zure ikasleak kudeatu",
     "center_reservations": "Zentroko erreserbak",
     "center_reservations_desc": "Zure zentroko maketen erreserbak kudeatu",
     "admin_panel": "Administrazioa",
     "admin_panel_desc": "Zentroak, erabiltzaileak eta estatistikak kudeatu",
-    "profile_desc": "Zure datu pertsonalak eta pasahitza editatu",
-    "center_gateways": "Ikastetxeko gatewayak",
-    "center_gateways_desc": "Kontsultatu zure ikastetxeko gatewayak eta esleitu zure maketei"
+    "profile_desc": "Zure datu pertsonalak eta pasahitza editatu"
   },
   "mockups": {
-    "title": "Maketen katalogoa",
+    "title": "Maketak",
     "subtitle": "Eskuragarri dauden industria maketak",
     "no_mockups": "Ez dago maketarik eskuragarri",
     "empty": "Ez dago maketarik eskuragarri",
+    "own_center": "Zure zentrokoak",
+    "own_empty": "Zure zentroak ez du maketarik oraindik",
+    "other_centers": "Beste zentroetakoak",
+    "others_empty": "Oraindik ez dago beste zentroetako maketa argitaraturik",
     "not_found": "Maketa ez da aurkitu",
     "view_detail": "Xehetasunak ikusi",
     "reserve": "Erreserbatu",
@@ -145,7 +143,6 @@
   },
   "teacher_mockups": {
     "back": "Maquetak atzera",
-    "title": "Nire maketak",
     "create": "Maketa berria",
     "add": "Maketa berria",
     "create_title": "Maketa berria",
@@ -213,7 +210,6 @@
     "is_published": "Argitaratuta",
     "published": "Argitaratuta",
     "draft": "Zirriborroa",
-    "empty": "Oraindik ez duzu maketarik",
     "saved": "Maketa ondo gorde da",
     "deleted": "Maketa ondo ezabatu da",
     "bulk_cancel_title": "Erreserbak blokean ezeztatu",

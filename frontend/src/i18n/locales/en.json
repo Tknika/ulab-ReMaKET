@@ -6,7 +6,6 @@
     "mockups": "Mockups",
     "reservations": "Reservations",
     "students": "Students",
-    "teacher_mockups": "My mockups",
     "teacher_reservations": "Centre reservations",
     "admin": "Administration",
     "centers": "Centers",
@@ -17,8 +16,7 @@
     "logout": "Log out",
     "login": "Log in",
     "menu": "Menu",
-    "gateways": "Gateways",
-    "teacher_gateways": "Gateways"
+    "gateways": "Gateways"
   },
   "login": {
     "title": "Log in",
@@ -55,23 +53,23 @@
     "explore_mockups_desc": "Browse the catalogue of available mockups",
     "my_reservations": "My reservations",
     "my_reservations_desc": "Manage your active reservations",
-    "manage_mockups": "My mockups",
-    "manage_mockups_desc": "Create and manage your mockups",
     "manage_students": "My students",
     "manage_students_desc": "Manage your students",
     "center_reservations": "Centre reservations",
     "center_reservations_desc": "Manage reservations for your centre's mockups",
     "admin_panel": "Administration",
     "admin_panel_desc": "Manage centers, users and statistics",
-    "profile_desc": "Edit your personal information and password",
-    "center_gateways": "School gateways",
-    "center_gateways_desc": "Check your school's gateways and assign them to your mockups"
+    "profile_desc": "Edit your personal information and password"
   },
   "mockups": {
-    "title": "Mockup catalogue",
+    "title": "Mockups",
     "subtitle": "Available industrial mockups",
     "no_mockups": "No mockups available",
     "empty": "No mockups available",
+    "own_center": "From your school",
+    "own_empty": "Your school has no mockups yet",
+    "other_centers": "Other schools",
+    "others_empty": "No mockups from other schools have been published yet",
     "not_found": "Mockup not found",
     "view_detail": "View details",
     "reserve": "Reserve",
@@ -145,7 +143,6 @@
   },
   "teacher_mockups": {
     "back": "Back to mockups",
-    "title": "My mockups",
     "create": "New mockup",
     "add": "New mockup",
     "create_title": "New mockup",
@@ -213,7 +210,6 @@
     "is_published": "Published",
     "published": "Published",
     "draft": "Draft",
-    "empty": "You have no mockups yet",
     "saved": "Mockup saved successfully",
     "deleted": "Mockup deleted successfully",
     "bulk_cancel_title": "Bulk cancel reservations",

@@ -32,13 +32,15 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
       return [key(queryKeys.reservations)]
     case 'slots.changed':
       // El calendario de la maqueta (ficha pública y franjas del profesorado) y
-      // las reservas que cuenta Mis maquetas.
+      // las reservas que cuentan las maquetas del centro.
       return [...mockupData(event.mockup_id), key(queryKeys.managedMockups)]
     case 'mockup.changed':
-      return [...mockupData(event.mockup_id), key(queryKeys.managedMockups)]
+      // Sus fichas, las maquetas del centro y el catálogo (nombre, imagen, si
+      // está publicada…).
+      return [...mockupData(event.mockup_id), key(queryKeys.managedMockups), key(queryKeys.mockupCatalog)]
     case 'mockup.devices_changed':
       // Muestran si responden los equipos (o cuántos hay): Mis reservas, los
-      // gateways, Mis maquetas y la ficha de la maqueta.
+      // gateways, las maquetas del centro y la ficha de la maqueta.
       return [
         key(queryKeys.myReservations),
         key(queryKeys.gateways),
@@ -53,7 +55,7 @@ export function filtersFor(event: ServerEvent): InvalidateQueryFilters[] {
       // El perfil del usuario y, en la administración, la lista de usuarios.
       return [key(queryKeys.myLinkedAccounts), key(queryKeys.adminUsers)]
     case 'gateway.changed':
-      // Mis maquetas muestra el estado del gateway de cada una.
+      // Las maquetas del centro muestran el estado del gateway de cada una.
       return typeof event.gateway_id === 'string'
         ? [key(queryKeys.gateways), key(queryKeys.gateway(event.gateway_id)), key(queryKeys.managedMockups)]
         : [key(queryKeys.gateways), key(queryKeys.managedMockups)]

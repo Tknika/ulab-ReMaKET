@@ -15,6 +15,7 @@ const KEYS: QueryKey[] = [
   queryKeys.gatewayBackups('g2'),
   queryKeys.gatewayIsardSetup('g1'),
   queryKeys.managedMockups,
+  queryKeys.mockupCatalog,
   queryKeys.managedMockup('m1'),
   queryKeys.managedMockup('m2'),
   queryKeys.publicMockup('plc'),
@@ -49,14 +50,21 @@ describe('eventos del servidor → claves de datos', () => {
     ])
   })
 
-  it('las franjas o los datos de una maqueta invalidan sus fichas y Mis maquetas, no otras maquetas', async () => {
-    const expected = [
+  it('las franjas de una maqueta invalidan sus fichas y las maquetas del centro, no otras maquetas', async () => {
+    expect(await invalidatedBy({ type: 'slots.changed', mockup_id: 'm1' })).toEqual([
       queryKeys.managedMockups,
       queryKeys.managedMockup('m1'),
       queryKeys.publicMockup('plc'),
-    ]
-    expect(await invalidatedBy({ type: 'slots.changed', mockup_id: 'm1' })).toEqual(expected)
-    expect(await invalidatedBy({ type: 'mockup.changed', mockup_id: 'm1' })).toEqual(expected)
+    ])
+  })
+
+  it('los datos de una maqueta invalidan además el catálogo', async () => {
+    expect(await invalidatedBy({ type: 'mockup.changed', mockup_id: 'm1' })).toEqual([
+      queryKeys.managedMockups,
+      queryKeys.mockupCatalog,
+      queryKeys.managedMockup('m1'),
+      queryKeys.publicMockup('plc'),
+    ])
   })
 
   it('los equipos de una maqueta invalidan lo que muestra su estado, no otras maquetas', async () => {

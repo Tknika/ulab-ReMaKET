@@ -6,7 +6,6 @@
     "mockups": "Maquetas",
     "reservations": "Reservas",
     "students": "Alumnos",
-    "teacher_mockups": "Mis maquetas",
     "teacher_reservations": "Reservas del centro",
     "admin": "Administración",
     "centers": "Centros",
@@ -17,8 +16,7 @@
     "logout": "Cerrar sesión",
     "login": "Acceder",
     "menu": "Menú",
-    "gateways": "Gateways",
-    "teacher_gateways": "Gateways"
+    "gateways": "Gateways"
   },
   "login": {
     "title": "Acceder",
@@ -55,23 +53,23 @@
     "explore_mockups_desc": "Consulta el catálogo de maquetas disponibles",
     "my_reservations": "Mis reservas",
     "my_reservations_desc": "Gestiona tus reservas activas",
-    "manage_mockups": "Mis maquetas",
-    "manage_mockups_desc": "Crea y gestiona tus maquetas",
     "manage_students": "Mis alumnos",
     "manage_students_desc": "Gestiona tus alumnos",
     "center_reservations": "Reservas del centro",
     "center_reservations_desc": "Gestiona las reservas de las maquetas de tu centro",
     "admin_panel": "Administración",
     "admin_panel_desc": "Gestiona centros, usuarios y estadísticas",
-    "profile_desc": "Edita tus datos personales y contraseña",
-    "center_gateways": "Gateways del centro",
-    "center_gateways_desc": "Consulta los gateways de tu centro y asígnalos a tus maquetas"
+    "profile_desc": "Edita tus datos personales y contraseña"
   },
   "mockups": {
-    "title": "Catálogo de maquetas",
+    "title": "Maquetas",
     "subtitle": "Maquetas industriales disponibles",
     "no_mockups": "No hay maquetas disponibles",
     "empty": "No hay maquetas disponibles",
+    "own_center": "De tu centro",
+    "own_empty": "Tu centro todavía no tiene maquetas",
+    "other_centers": "Otros centros",
+    "others_empty": "Todavía no hay maquetas publicadas de otros centros",
     "not_found": "Maqueta no encontrada",
     "view_detail": "Ver detalles",
     "reserve": "Reservar",
@@ -145,7 +143,6 @@
   },
   "teacher_mockups": {
     "back": "Volver a maquetas",
-    "title": "Mis maquetas",
     "create": "Nueva maqueta",
     "add": "Nueva maqueta",
     "create_title": "Nueva maqueta",
@@ -213,7 +210,6 @@
     "is_published": "Publicada",
     "published": "Publicada",
     "draft": "Borrador",
-    "empty": "No tienes maquetas todavía",
     "saved": "Maqueta guardada correctamente",
     "deleted": "Maqueta eliminada correctamente",
     "bulk_cancel_title": "Cancelar reservas en bloque",
