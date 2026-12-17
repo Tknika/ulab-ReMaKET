@@ -107,7 +107,7 @@ las máquinas de la maqueta a la que esté asignado el gateway.
 ## 5. Asignarlo a un centro y enviarlo
 
 1. Si no lo hiciste al crearlo, **edita** el gateway y elige su centro. El
-   profesorado del centro lo verá en su página *Gateways* y lo asignará a una de
+   profesorado del centro lo verá en *Gateways del centro* y lo asignará a una de
    sus maquetas.
 2. Desconéctalo y envíalo al centro con la
    [guía para el profesorado](GUIA-GATEWAYS-PROFESORADO.md). En el centro solo

@@ -104,11 +104,10 @@ remaket/
 │   │   │   ├── LoginPage.vue
 │   │   │   ├── DashboardPage.vue
 │   │   │   ├── ProfilePage.vue
-│   │   │   ├── MockupsPage.vue
+│   │   │   ├── MockupsPage.vue       → Catálogo; para el profesorado, primero las de su centro
 │   │   │   ├── MockupDetailPage.vue
 │   │   │   ├── ReservationsPage.vue
 │   │   │   ├── StudentsPage.vue
-│   │   │   ├── TeacherMockupsPage.vue
 │   │   │   └── admin/
 │   │   │       ├── AdminPage.vue
 │   │   │       ├── CentersPage.vue
@@ -914,7 +913,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'reservations',     component: () => import('@/pages/ReservationsPage.vue') },
       // TEACHER
       { path: 'students',         component: () => import('@/pages/StudentsPage.vue') },
-      { path: 'teacher/mockups',  component: () => import('@/pages/TeacherMockupsPage.vue') },
+      { path: 'teacher/mockups',  redirect: (to) => `/${to.params.locale}/mockups` },  // antes «Mis maquetas»
       // ADMIN
       { path: 'admin',            component: () => import('@/pages/admin/AdminPage.vue') },
       { path: 'admin/centers',    component: () => import('@/pages/admin/CentersPage.vue') },
@@ -1090,7 +1089,7 @@ Todos los componentes son Vue SFCs (Single File Components) con Composition API 
 | `ReservationButton.vue` | Botón de reserva de un hueco con confirmación |
 | `CancelReservationButton.vue` | Cancelar reserva propia del alumno |
 | `MockupAvailabilityCalendar.vue` | Calendario mensual de huecos para consulta y reserva |
-| `TeacherMockupManagement.vue` | CRUD de maquetas + gestión de huecos + calendario docente + cancelaciones masivas |
+| `TeacherMockupManagement.vue` | Bloque «De tu centro» de Maquetas: las maquetas del centro (borradores incluidos) con el estado del gateway, sus acciones y «+ Nueva maqueta» |
 | `AdminCentersManagement.vue` | CRUD de centros formativos |
 | `AdminUsersManagement.vue` | CRUD de usuarios con filtros, paginación, importación CSV |
 | `AdminManagement.vue` | Panel admin con estadísticas y accesos rápidos |

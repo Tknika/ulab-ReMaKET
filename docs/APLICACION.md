@@ -93,9 +93,14 @@ Para ayudar a alguien, la administración y el profesorado pueden ver ReMaKET ta
 
 ### Gestión de maquetas
 
-1. La gestión docente vive en `/teacher/mockups`.
-2. Las operaciones de escritura se hacen contra `/api/mockups/manage`.
-3. La autorización se valida tanto en frontend como en backend.
+1. Hay una sola pantalla de **Maquetas** (`/mockups`, `MockupsPage.vue`), que se adapta al rol:
+   - **Profesorado:** arriba, el bloque «De tu centro» (`TeacherMockupManagement.vue`) con todas las maquetas de su centro, borradores incluidos (`GET /api/mockups/manage`): el estado del gateway de cada una (o «Sin gateway») y cuántos equipos responden, Editar, Gestionar reservas (las franjas), Ver detalles si está publicada y Eliminar, más «+ Nueva maqueta» y el enlace «Gateways del centro» (`/teacher/gateways`, donde se dan de alta y se asignan). Si el centro no tiene maquetas, el bloque lo dice y ofrece «+ Nueva maqueta». Debajo, «Otros centros»: el catálogo (`GET /api/mockups/public`) sin las que ya salen arriba (se quitan por `id`), para no repetirlas.
+   - **Alumnado:** el catálogo completo, sin bloques.
+   - **Administración:** gestiona las maquetas en su propia pantalla (`/admin/mockups`).
+2. Las rutas de crear, editar y franjas siguen en `/teacher/mockups/new`, `/teacher/mockups/:id/edit` y `/teacher/mockups/:id/slots`, y al volver o guardar llevan a Maquetas. La antigua `/teacher/mockups` («Mis maquetas») redirige a `/mockups`, para no romper marcadores; ni ella ni «Gateways» están ya en la navegación del profesorado ni en su panel.
+3. Los datos se leen con `useQuery`: el catálogo con `queryKeys.mockupCatalog`, que invalida `mockup.changed`, y las del centro con `queryKeys.managedMockups`, que invalidan además `slots.changed`, `mockup.devices_changed` y `gateway.changed`. El bloque y el filtro de «Otros centros» comparten esta última, así que se piden una sola vez.
+4. Las operaciones de escritura se hacen contra `/api/mockups/manage`.
+5. La autorización se valida tanto en frontend como en backend.
 
 ### Ficheros
 
