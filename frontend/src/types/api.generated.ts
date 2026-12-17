@@ -2032,6 +2032,7 @@ export interface components {
             /** Training Center Name */
             training_center_name: string | null;
             tunnel: components["schemas"]["GatewayTunnel"];
+            tunnel_diagnosis: components["schemas"]["GatewayTunnelDiagnosis"] | null;
             /** Tunnel Handshake At */
             tunnel_handshake_at: string | null;
             /** Tunnel Peers */
@@ -2075,6 +2076,31 @@ export interface components {
          * @enum {string}
          */
         GatewayTunnel: "NOT_CONFIGURED" | "UP" | "DOWN" | "UNKNOWN";
+        /**
+         * GatewayTunnelDiagnosis
+         * @description Por qué un gateway no tiene túnel con IsardVDI: la causa probable y sus pruebas.
+         */
+        GatewayTunnelDiagnosis: {
+            cause: components["schemas"]["TunnelCause"];
+            /** Dns Ok */
+            dns_ok: boolean | null;
+            /** Endpoint */
+            endpoint: string | null;
+            /** Endpoint Ip */
+            endpoint_ip: string | null;
+            /** Last Up At */
+            last_up_at: string | null;
+            /** Last Up Wan */
+            last_up_wan: string | null;
+            /** Others Down */
+            others_down: number;
+            /** Others Ping Ok */
+            others_ping_ok: boolean;
+            /** Others Up */
+            others_up: number;
+            /** Ping Ok */
+            ping_ok: boolean | null;
+        };
         /**
          * GatewayVpnConfInput
          * @description El .conf que descarga IsardVDI para la Remote VPN del gateway.
@@ -2850,6 +2876,12 @@ export interface components {
             student: components["schemas"]["ReservationStudentInfo"];
             vm: components["schemas"]["ReservationVmInfo"] | null;
         };
+        /**
+         * TunnelCause
+         * @description Causa más probable de que un gateway en línea no tenga túnel con IsardVDI.
+         * @enum {string}
+         */
+        TunnelCause: "DNS" | "ISARD_VPN" | "UNREACHABLE" | "NETWORK_CHANGED" | "PORT_BLOCKED" | "NEVER_CONNECTED" | "LOST";
         /** UpdateManagedUserRequest */
         UpdateManagedUserRequest: {
             /** Email */
@@ -2905,12 +2937,21 @@ export interface components {
         /** WireguardPeerReport */
         WireguardPeerReport: {
             /**
+             * Endpoint
+             * @default
+             */
+            endpoint?: string;
+            /**
              * Interface
              * @default
              */
             interface?: string;
             /** Last-Handshake */
             "last-handshake"?: number | null;
+            /** Ping */
+            ping?: boolean | null;
+            /** Resolved */
+            resolved?: string | null;
         };
     };
     responses: never;

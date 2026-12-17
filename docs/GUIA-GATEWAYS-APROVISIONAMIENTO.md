@@ -132,7 +132,7 @@ En la columna del equipo, desde cuándo está encendido.
 | 🔴 *Sin conexión* | Tres minutos sin noticias (envía su estado cada minuto). |
 | 🔴 *Error al aplicar* | La última configuración falló y volvió sola a la anterior (si era la primera, a su LAN de fábrica). Debajo, el motivo. |
 | 🔴 *Configuración no disponible* | ReMaKET no puede generarla (ver el apartado 9). |
-| 🔴 *IsardVDI caído* | El túnel con IsardVDI no funciona. |
+| 🔴 *Sin conexión con IsardVDI* | El gateway da señal, pero su túnel con IsardVDI no funciona. Casi nunca es IsardVDI: debajo, la causa probable; *Ver diagnóstico* muestra en qué se basa y qué revisar (apartado 9). |
 | 🟡 *Aplicando configuración* | Tiene una configuración nueva pendiente; la aplica en su siguiente aviso de estado. |
 | 🟡 *Falta conectar con IsardVDI* | Aún no se ha subido su Remote VPN. *Conectar* abre la ficha (apartado 4). |
 | 🟢 *Funcionando* | En línea, con su configuración y conectado con IsardVDI. |
@@ -212,7 +212,7 @@ pasa con un equipo de la maqueta):
 | La orden de alta da *failure: closing connection* o un error de certificado | El gateway no llega a ReMaKET por HTTPS: comprueba que el puerto 1 tiene Internet y que la hora del gateway es correcta (*System → Clock*). Si todo está bien, actualiza RouterOS: las versiones antiguas no traen las CA para validar el certificado. |
 | El código ya no vale (404) | Caducó o ya se usó: *Nuevo código de alta*. |
 | *Sin conexión* | El gateway está apagado, desconectado del puerto 1 o la red del centro no le deja salir a ReMaKET por HTTPS. |
-| *IsardVDI caído* | La red del centro no deja salir hacia el servidor VPN de IsardVDI (UDP), o la Remote VPN ya no existe en IsardVDI. |
+| *Sin conexión con IsardVDI* | Abre *Ver diagnóstico*: dice la causa probable (el gateway no resuelve el endpoint, la red del centro no llega a IsardVDI o no deja salir UDP a su puerto, el gateway ha cambiado de red, la Remote VPN ya no vale, o ningún gateway conecta y el fallo está en IsardVDI), los datos en que se basa y qué revisar. |
 | *Aplicando configuración* durante más de un par de minutos | El gateway no la ha podido descargar o aplicar: *Pedir el registro* en *Acciones remotas*. |
 | *Error al aplicar* | El mensaje dice por qué. Corrige la causa (por ejemplo, la red de la maqueta) y ReMaKET generará otra versión; si fue algo pasajero, *Reintentar la configuración*. |
 | *Error al aplicar* en la primera configuración | Lo mismo, y además: el gateway vuelve a su LAN de fábrica, pero la contraseña de `admin` ya puede ser la custodiada (*Acceso de administración*). |

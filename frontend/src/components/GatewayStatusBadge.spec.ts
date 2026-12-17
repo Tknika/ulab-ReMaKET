@@ -49,6 +49,22 @@ describe('GatewayStatusBadge', () => {
     expect(render({}).text()).toBe('Funcionando')
   })
 
+  it('el túnel caído habla de la conexión, no de IsardVDI, y no se confunde con «Sin conexión»', () => {
+    expect(render({ tunnel: 'DOWN' }).text()).toBe('Sin conexión con IsardVDI')
+    const labels = Object.values(es.gateways.health)
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+
+  it('las tres lenguas traducen todos los estados y las causas del túnel caído', () => {
+    const causes = ['DNS', 'ISARD_VPN', 'UNREACHABLE', 'NETWORK_CHANGED', 'PORT_BLOCKED', 'NEVER_CONNECTED', 'LOST'] as const
+    for (const messages of [es, en, eu]) {
+      for (const cause of causes) {
+        expect(messages.gateways.tunnel.cause[cause]).toBeTruthy()
+        expect(messages.gateways.tunnel.explain[cause]).toBeTruthy()
+      }
+    }
+  })
+
   it('las tres lenguas traducen todos los estados', () => {
     const all: GatewayHealth[] = [
       'PENDING', 'OFFLINE', 'CONFIG_FAILED', 'CONFIG_UNAVAILABLE', 'TUNNEL_DOWN',

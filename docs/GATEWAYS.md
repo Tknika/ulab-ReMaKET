@@ -569,7 +569,9 @@ pruebas:
 
 El agente envía número de serie, modelo, versión de RouterOS, versión del
 agente, tiempo encendido, CPU, memoria libre, IP en `ether1` y, por cada peer
-WireGuard, los segundos desde su último handshake.
+WireGuard, los segundos desde su último handshake y, para el diagnóstico del
+túnel (agente v2), su endpoint, la IP a la que lo resuelve (vacía si no lo
+resuelve) y si esa IP le responde a un ping.
 
 - **Conexión**: *Pendiente de alta*, *En línea* o *Sin conexión* (tres
   heartbeats sin llegar: tres veces su intervalo).
@@ -590,11 +592,50 @@ ReMaKET espera el mayor de los dos hasta recibirlo
 La web no muestra un chip por dato, sino **un solo estado por gateway**: el
 más importante (`frontend/src/utils/gatewayHealth.ts`), por este orden:
 *Pendiente de alta*, *Sin conexión*, *Error al aplicar*, *Configuración no
-disponible*, *IsardVDI caído*, *Aplicando configuración*, *Falta conectar con
+disponible*, *Sin conexión con IsardVDI*, *Aplicando configuración*, *Falta conectar con
 IsardVDI* (sin Remote VPN) y *Funcionando*. Debajo va qué hacer (el motivo
-del error, *Conectar*) o, *Sin conexión*, la hora de la última señal; lo que pide revisión (*Cambio manual
+del error, *Conectar*, la causa probable del túnel caído con *Ver diagnóstico*)
+o, *Sin conexión*, la hora de la última señal; lo que pide revisión (*Cambio manual
 sin revisar*, *Agente antiguo*) va aparte, con un aviso que abre lo que
 corresponde.
+
+### Diagnóstico del túnel caído
+
+*Sin conexión con IsardVDI* es un estado **de ese gateway**: da señal, pero no
+mantiene su túnel con IsardVDI. Casi nunca es que IsardVDI no funcione (por eso
+no se llama *IsardVDI caído*): lo normal es que la red del centro no le deje
+llegar al endpoint de la Remote VPN. Para no buscar el fallo donde no está, la
+API calcula la causa probable (`app/services/gateway_tunnel.py`) y la
+administración la ve debajo del estado; *Ver diagnóstico* abre los datos en
+que se basa y qué revisar. Cruza tres fuentes:
+
+- lo que comprueba el agente en cada heartbeat: si resuelve el nombre del
+  endpoint, a qué IP y si esa IP le responde al ping (`gateways.tunnel_dns_ok`,
+  `tunnel_endpoint_ip`, `tunnel_ping_ok`);
+- cuándo funcionó el túnel por última vez con esta Remote VPN (su último
+  handshake) y qué IP tenía entonces el gateway en la red del centro
+  (`tunnel_last_up_at`, `tunnel_last_up_wan`); subir otro `.conf` lo borra;
+- los demás gateways en línea con el mismo endpoint: cuántos tienen túnel y si
+  a alguno le responde el endpoint al ping.
+
+La primera regla que se cumple da la causa:
+
+| Causa | Cuándo | Qué revisar |
+|---|---|---|
+| El gateway no resuelve el endpoint | El agente no resuelve el nombre | DNS del gateway y del centro |
+| Ningún gateway conecta | Hay otros gateways con ese endpoint y ninguno tiene túnel | Servicio de VPN de IsardVDI y su puerto UDP; la Remote VPN |
+| La red del centro no llega a IsardVDI | El endpoint no responde al ping de este gateway, pero sí al de otros | Salida de la red del centro hacia esa IP; UDP; NAT reflection |
+| Ha cambiado de red | Su IP en la red del centro no es la que tenía cuando funcionaba | UDP desde la red nueva; NAT reflection; la Remote VPN |
+| Llega a IsardVDI, pero no al puerto | El endpoint responde a su ping y otros gateways tienen túnel | Salida UDP al puerto del endpoint; la Remote VPN |
+| No ha conectado nunca | Ningún handshake con esta Remote VPN | Salida UDP; que el `.conf` sea el de la Remote VPN actual; NAT reflection; IsardVDI |
+| Ha dejado de conectar | Funcionaba, sin más pistas | Cambios en el cortafuegos del centro; la Remote VPN (borrada o regenerada); IsardVDI |
+
+Es la causa *probable*: RouterOS no puede probar UDP desde un script (y
+WireGuard solo usa UDP), e IsardVDI puede no contestar al ping (por eso el
+ping fallido solo cuenta si a otro gateway sí le contestan). El profesorado no
+ve el diagnóstico: su ayuda le dice que avise a la administración. El correo de
+aviso (`tunnel_down`) usa la misma terminología: la maqueta *no está conectada
+con IsardVDI*.
 
 La administración ve todos los datos. El profesorado del centro ve solo la
 conexión, el túnel y la maqueta asignada (su estado se calcula solo con esos

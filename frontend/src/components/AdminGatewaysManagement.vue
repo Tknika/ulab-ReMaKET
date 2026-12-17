@@ -40,6 +40,12 @@
                 <template v-if="['CONFIG_FAILED', 'CONFIG_UNAVAILABLE'].includes(health(gw)) && gw.config_error">
                   <span style="color: #991b1b">{{ configError(gw) }}</span>
                 </template>
+                <!-- Túnel caído: la causa probable (la calcula la API) y el diagnóstico completo. -->
+                <template v-else-if="health(gw) === 'TUNNEL_DOWN' && gw.tunnel_diagnosis">
+                  <span style="color: #991b1b" data-tunnel-cause>{{ tunnelCause(gw.tunnel_diagnosis) }}</span>
+                  ·
+                  <button type="button" class="link-button" @click="tunnelFor = gw.id">{{ t('gateways.tunnel.show') }}</button>
+                </template>
                 <template v-else-if="gw.connection === 'PENDING'">
                   {{ gw.enrollment_expires_at ? t('gateways.code_pending_until', { date: fmt(gw.enrollment_expires_at) }) : t('gateways.code_expired') }}
                 </template>
@@ -148,6 +154,15 @@
       @close="isardFor = null"
     />
 
+    <!-- Por qué no hay túnel con IsardVDI -->
+    <GatewayTunnelDiagnosis
+      v-if="tunnelGateway?.tunnel_diagnosis"
+      :gateway="tunnelGateway"
+      :diagnosis="tunnelGateway.tunnel_diagnosis"
+      @close="tunnelFor = null"
+      @open-isard="openIsardFromTunnel"
+    />
+
     <!-- Acceso de administración (contraseña custodiada) -->
     <GatewayAdminAccess v-if="adminGateway" :gateway="adminGateway" @close="adminFor = null" />
 
@@ -188,16 +203,23 @@ import {
   updateGateway,
 } from '@/api/gateways'
 import { listCenters } from '@/api/trainingCenters'
-import type { Gateway, GatewayEnrollment, GatewayInput, ManagedTrainingCenter } from '@/types'
+import type {
+  Gateway,
+  GatewayEnrollment,
+  GatewayInput,
+  GatewayTunnelDiagnosis as TunnelDiagnosis,
+  ManagedTrainingCenter,
+} from '@/types'
 import { queryKeys } from '@/queries/keys'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatMadridDateTime } from '@/utils/datetime'
-import { gatewayHealth } from '@/utils/gatewayHealth'
+import { endpointParts, gatewayHealth } from '@/utils/gatewayHealth'
 import GatewayAdminAccess from './GatewayAdminAccess.vue'
 import GatewayBackups from './GatewayBackups.vue'
 import GatewayIsardSetup from './GatewayIsardSetup.vue'
 import GatewayRemoteActions from './GatewayRemoteActions.vue'
 import GatewayStatusBadge from './GatewayStatusBadge.vue'
+import GatewayTunnelDiagnosis from './GatewayTunnelDiagnosis.vue'
 import LoadingSpinner from './LoadingSpinner.vue'
 import ModalShell from './ModalShell.vue'
 import RowMenu, { type RowMenuItem } from './RowMenu.vue'
@@ -214,7 +236,19 @@ const actionsGateway = computed(() => gateways.value.find((g) => g.id === action
 const backupsFor = ref<string | null>(null)
 const backupsGateway = computed(() => gateways.value.find((g) => g.id === backupsFor.value) ?? null)
 
+const tunnelFor = ref<string | null>(null)
+const tunnelGateway = computed(() => gateways.value.find((g) => g.id === tunnelFor.value) ?? null)
+
 const health = (gw: Gateway) => gatewayHealth(gw)
+
+function tunnelCause(diagnosis: TunnelDiagnosis): string {
+  return t(`gateways.tunnel.cause.${diagnosis.cause}`, endpointParts(diagnosis.endpoint))
+}
+
+function openIsardFromTunnel() {
+  isardFor.value = tunnelGateway.value
+  tunnelFor.value = null
+}
 
 // El motivo del fallo, sin la versión de la configuración que lo precede.
 function configError(gw: Gateway): string {

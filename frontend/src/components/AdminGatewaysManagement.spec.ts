@@ -50,6 +50,7 @@ const gateway: Gateway = {
   cpu_load: 2,
   free_memory: 1,
   tunnel_peers: 1,
+  tunnel_diagnosis: null,
   heartbeat_interval: null,
   heartbeat_interval_default: 60,
   published_subnet: '10.3.0.0/24',
@@ -141,6 +142,46 @@ describe('AdminGatewaysManagement', () => {
     await flushPromises()
     expect(wrapper.findAll('tbody td')[2].text()).toBe('Sin conexiónÚltima señal: 1/1/30, 10:45')
     expect(wrapper.get('tbody tr').text()).not.toContain('encendido')
+  })
+
+  it('sin túnel: la causa probable y, aparte, el diagnóstico con qué revisar', async () => {
+    vi.mocked(api.listGateways).mockResolvedValue([
+      {
+        ...gateway,
+        vpn_configured: true,
+        tunnel: 'DOWN',
+        tunnel_diagnosis: {
+          cause: 'PORT_BLOCKED',
+          endpoint: 'vdi.example.org:443',
+          dns_ok: true,
+          endpoint_ip: '203.0.113.5',
+          ping_ok: true,
+          last_up_at: null,
+          last_up_wan: null,
+          others_up: 2,
+          others_down: 0,
+          others_ping_ok: true,
+        },
+      },
+    ])
+    const wrapper = render()
+    await flushPromises()
+    const cell = wrapper.findAll('tbody td')[2]
+    expect(cell.text()).toContain('Sin conexión con IsardVDI')
+    expect(cell.get('[data-tunnel-cause]').text()).toBe('Llega a IsardVDI, pero no al puerto UDP 443')
+
+    await cell.get('button.link-button').trigger('click')
+    await flushPromises()
+    const modal = document.body
+    expect(modal.textContent).toContain('Otros gateways conectan con este mismo endpoint')
+    const checks = [...modal.querySelectorAll('[data-check]')].map((li) => li.getAttribute('data-check'))
+    expect(checks).toEqual(['udp', 'remote_vpn', 'same_network'])
+    expect(modal.querySelector('[data-check="udp"]')?.textContent).toContain('vdi.example.org, puerto 443')
+    const fact = (key: string) => modal.querySelector(`[data-fact="${key}"]`)?.textContent
+    expect(fact('dns')).toBe('Sí, a 203.0.113.5')
+    expect(fact('ping')).toBe('Sí')
+    expect(fact('last_up')).toBe('Nunca con esta Remote VPN')
+    expect(fact('others')).toBe('2 con conexión y 0 sin ella')
   })
 
   it('las acciones van en un menú, salvo editar', async () => {

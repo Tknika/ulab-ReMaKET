@@ -17,7 +17,8 @@ from importlib.resources import files
 #: reinstala el agente, así que los gateways se actualizan solos. Subirla cuando
 #: un cambio de ``agent.rsc`` obligue a ReMaKET a distinguir los gateways que
 #: aún no lo tienen (la lista los marca como *Agente antiguo*).
-AGENT_VERSION = 1
+#: v2: comprueba el endpoint de IsardVDI (DNS y ping) para el diagnóstico del túnel.
+AGENT_VERSION = 2
 
 
 def _template(name: str) -> str:

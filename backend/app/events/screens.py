@@ -153,6 +153,7 @@ GATEWAY_TELEMETRY = frozenset(
         "cpu_load",
         "free_memory",
         "tunnel_handshake_at",
+        "tunnel_last_up_at",  # el último handshake, mientras el túnel funciona
         "heartbeat_interval_sent",
         "heartbeat_expected_gap",
         "config_error_at",  # se renueva en cada heartbeat mientras dura el error

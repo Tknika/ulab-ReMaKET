@@ -120,7 +120,7 @@ y, si no tiene conexión, la hora de su última señal debajo:
 |---|---|
 | 🟢 *Funcionando* | El gateway envía su estado y está conectado con IsardVDI. |
 | 🔴 *Sin conexión* | No da señal desde hace más de tres minutos. |
-| 🔴 *IsardVDI caído* | Da señal, pero su conexión con IsardVDI no funciona. |
+| 🔴 *Sin conexión con IsardVDI* | Da señal, pero su conexión con IsardVDI no funciona (casi siempre por la red del centro). Avisa a la administración de ReMaKET. |
 | 🟡 *Falta conectar con IsardVDI* | La administración aún no lo ha conectado con IsardVDI. |
 | ⚪ *Pendiente de alta* | La administración aún no lo ha preparado. |
 
