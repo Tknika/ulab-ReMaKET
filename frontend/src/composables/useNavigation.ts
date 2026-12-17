@@ -42,6 +42,8 @@ export const NAV_ENTRIES: NavEntry[] = [
     navLabel: 'nav.dashboard',
   },
   {
+    // Para el profesorado incluye la gestión de las maquetas de su centro y el
+    // enlace a sus gateways (`teacher/mockups` redirige aquí).
     path: 'mockups',
     roles: ['TEACHER', 'STUDENT'],
     navLabel: 'nav.mockups',
@@ -60,30 +62,12 @@ export const NAV_ENTRIES: NavEntry[] = [
     },
   },
   {
-    path: 'teacher/mockups',
-    roles: ['TEACHER'],
-    navLabel: 'nav.teacher_mockups',
-    card: {
-      title: 'dashboard.manage_mockups',
-      description: 'dashboard.manage_mockups_desc',
-    },
-  },
-  {
     path: 'teacher/reservations',
     roles: ['TEACHER'],
     navLabel: 'nav.teacher_reservations',
     card: {
       title: 'dashboard.center_reservations',
       description: 'dashboard.center_reservations_desc',
-    },
-  },
-  {
-    path: 'teacher/gateways',
-    roles: ['TEACHER'],
-    navLabel: 'nav.teacher_gateways',
-    card: {
-      title: 'dashboard.center_gateways',
-      description: 'dashboard.center_gateways_desc',
     },
   },
   {

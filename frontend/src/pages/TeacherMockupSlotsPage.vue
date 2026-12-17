@@ -311,7 +311,7 @@ const weekdayOptions = computed(() => {
 })
 
 function goBack() {
-  router.push(`/${currentLocale.value}/teacher/mockups`)
+  router.push(`/${currentLocale.value}/mockups`)
 }
 
 function normalizeMockup(detail: ManagedMockupDetail): ManagedMockupDetail {

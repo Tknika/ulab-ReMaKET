@@ -77,9 +77,15 @@ describe('navLinksForRole', () => {
 
   it('el profesor ve sus enlaces de gestión', () => {
     const paths = navLinksForRole('TEACHER', 'es').map((l) => l.to)
+    expect(paths).toContain('/es/mockups')
     expect(paths).toContain('/es/students')
-    expect(paths).toContain('/es/teacher/mockups')
     expect(paths).toContain('/es/teacher/reservations')
+  })
+
+  it('el profesor no tiene «Mis maquetas» ni «Gateways»: están en Maquetas', () => {
+    const paths = navLinksForRole('TEACHER', 'es').map((l) => l.to)
+    expect(paths).not.toContain('/es/teacher/mockups')
+    expect(paths).not.toContain('/es/teacher/gateways')
   })
 
   it('el profesor no ve enlaces de admin', () => {
@@ -143,8 +149,14 @@ describe('dashboardCardsForRole', () => {
 
   it('el profesor ve las tarjetas de gestión', () => {
     const paths = dashboardCardsForRole('TEACHER', 'es').map((c) => c.to)
-    expect(paths).toContain('/es/teacher/mockups')
+    expect(paths).toContain('/es/mockups')
     expect(paths).toContain('/es/students')
+  })
+
+  it('el profesor ya no tiene tarjetas de «Mis maquetas» ni de «Gateways»', () => {
+    const paths = dashboardCardsForRole('TEACHER', 'es').map((c) => c.to)
+    expect(paths).not.toContain('/es/teacher/mockups')
+    expect(paths).not.toContain('/es/teacher/gateways')
   })
 
   it('el admin ve la tarjeta del panel de administración', () => {
