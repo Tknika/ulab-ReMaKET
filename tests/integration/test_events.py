@@ -196,7 +196,7 @@ def test_new_devices_reach_admins_and_the_center_teachers_only(
     mockup = world.mockup(teacher)
     streams = {"admin": open_stream(admin), "teacher": open_stream(teacher.api), "outsider": open_stream(outsider.api)}
 
-    # Un equipo más en la maqueta: cambia cuántos cuentan los gateways y Mis maquetas.
+    # Un equipo más en la maqueta: cambia cuántos cuentan los gateways y las maquetas del centro.
     network = {
         "subnet": "192.168.0.0/24", "router_ip": "192.168.0.254", "dhcp_enabled": False,
         "dhcp_start": "192.168.0.100", "dhcp_end": "192.168.0.150",

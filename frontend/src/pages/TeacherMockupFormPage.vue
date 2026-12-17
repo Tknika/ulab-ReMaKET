@@ -363,7 +363,7 @@ function fill(detail: ManagedMockupDetail) {
 }
 
 function goBack() {
-  router.push(`/${currentLocale.value}/teacher/mockups`)
+  router.push(`/${currentLocale.value}/mockups`)
 }
 
 function defaultLang(): Language { return currentLocale.value.toUpperCase() as Language }

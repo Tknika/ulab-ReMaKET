@@ -5,7 +5,7 @@ import { isChunkLoadError, useNewVersion } from '@/composables/useNewVersion'
 import { resolveNavigation } from '@/router/guards'
 import type { Role } from '@/types'
 
-const routes: RouteRecordRaw[] = [
+export const routes: RouteRecordRaw[] = [
   // Public routes (no layout)
   { path: '/:locale', component: () => import('@/pages/HomePage.vue') },
   { path: '/:locale/login', component: () => import('@/pages/LoginPage.vue') },
@@ -28,10 +28,10 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/StudentsPage.vue'),
         meta: { roles: ['TEACHER'] },
       },
+      // Antes «Mis maquetas»: ahora es el bloque «De tu centro» de Maquetas.
       {
         path: 'teacher/mockups',
-        component: () => import('@/pages/TeacherMockupsPage.vue'),
-        meta: { roles: ['TEACHER'] },
+        redirect: (to) => `/${String(to.params.locale)}/mockups`,
       },
       {
         path: 'teacher/mockups/new',

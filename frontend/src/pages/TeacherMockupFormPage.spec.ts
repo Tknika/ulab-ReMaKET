@@ -60,7 +60,7 @@ async function mountPage() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div/>' } },
-      { path: '/:locale/teacher/mockups', component: { template: '<div/>' } },
+      { path: '/:locale/mockups', component: { template: '<div/>' } },
       {
         path: '/:locale/teacher/mockups/:mockupId/edit',
         component: TeacherMockupFormPage,

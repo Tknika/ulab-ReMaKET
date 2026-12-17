@@ -68,7 +68,8 @@ asigna en el centro.
 **La administración asigna el gateway a un centro; el centro, a una maqueta.**
 El gateway puede prepararse sin que la maqueta exista todavía
 y pasar después de una maqueta a otra dentro del mismo centro. El profesorado
-lo asigna desde *Gateways* (la lista del centro) o desde la ficha de la maqueta,
+lo asigna desde *Gateways del centro* (la lista del centro, enlazada desde el
+bloque *De tu centro* de *Maquetas*) o desde la ficha de la maqueta,
 que solo ofrece los gateways libres del centro. Reglas: una maqueta tiene como
 mucho un gateway y del mismo centro; no se pone, ni se quita ni se cambia el
 gateway de una maqueta con una reserva en curso (desde que se crea su máquina hasta que se
@@ -276,8 +277,8 @@ durante una reserva).
 
 ReMaKET guarda por equipo si respondió y cuándo. Si el gateway no está en línea
 o el dato tiene más de tres intervalos, el estado es *sin datos*. Se ve en la
-ficha de la maqueta (junto a cada equipo), en *Mis maquetas* y en *Gateways*
-del centro (*2 de 3 equipos responden*) y en la reserva del alumnado, junto a
+ficha de la maqueta (junto a cada equipo), en el bloque *De tu centro* de
+*Maquetas* y en *Gateways del centro* (*2 de 3 equipos responden*) y en la reserva del alumnado, junto a
 la dirección de cada equipo. Un equipo que no responde al ping puede estar
 bien si tiene el ICMP bloqueado: es una ayuda, no un diagnóstico.
 
@@ -598,8 +599,9 @@ corresponde.
 
 La administración ve todos los datos. El profesorado del centro ve solo la
 conexión, el túnel y la maqueta asignada (su estado se calcula solo con esos
-dos datos): en *Gateways* (todos los del centro, con una marca verde si están
-asignados), en *Mis maquetas* y en la ficha de cada maqueta.
+dos datos): en *Gateways del centro* (todos los del centro, con una marca verde
+si están asignados), en el bloque *De tu centro* de *Maquetas* y en la ficha de
+cada maqueta.
 
 Cada cambio de este estado se avisa en tiempo real (`gateway.changed`, ver
 «Actualización en tiempo real» en `docs/APLICACION.md`), pero no cada

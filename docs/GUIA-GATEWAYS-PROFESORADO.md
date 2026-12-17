@@ -54,8 +54,9 @@ funcionar y hay que devolverlo a la administración para volver a darlo de alta.
 La administración asigna cada gateway a un centro; el profesorado del centro
 decide en qué maqueta está. Hay dos formas:
 
-- **Desde la página *Gateways*** del menú: lista los gateways del centro. En el
-  que está junto a tu maqueta, pulsa *Configurar* y elige la maqueta.
+- **Desde *Gateways del centro***, el enlace del bloque *De tu centro* en la
+  página *Maquetas*: lista los gateways del centro. En el que está junto a tu
+  maqueta, pulsa *Configurar* y elige la maqueta.
 - **Desde la ficha de la maqueta**: en *Gateway (conexión de la maqueta con
   IsardVDI)*, elige el gateway. Solo aparecen los gateways del centro que aún
   no están en otra maqueta.
@@ -113,7 +114,7 @@ reserva.
 
 ## 6. Estado y avisos
 
-**En la página *Gateways***, cada gateway del centro muestra un solo estado
+**En *Gateways del centro***, cada gateway del centro muestra un solo estado
 y, si no tiene conexión, la hora de su última señal debajo:
 
 | Estado | Qué significa |
@@ -128,8 +129,9 @@ En la columna *Maqueta*, un tick verde y su nombre indican a qué maqueta está
 asignado; *2 de 3 equipos responden*, cuántos de sus equipos responden al
 ping.
 
-La ficha de la maqueta y *Mis maquetas* muestran también el estado del gateway
-y de cada equipo.
+La ficha de la maqueta y el bloque *De tu centro* de *Maquetas* muestran también
+el estado del gateway y de cada equipo (o *Sin gateway* si la maqueta aún no
+tiene uno).
 
 **Correos.** El profesorado del centro recibe un aviso cuando el gateway de una
 de sus maquetas:
