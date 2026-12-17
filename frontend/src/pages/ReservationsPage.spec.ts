@@ -1,129 +1,148 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { computed, defineComponent, h, ref } from 'vue'
+import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import { createI18n } from 'vue-i18n'
 import ReservationsPage from '@/pages/ReservationsPage.vue'
-import type { ReservationListItem } from '@/types'
+import type { AuthUser, Role } from '@/types'
 import es from '@/i18n/locales/es.json'
-import { createTestQuery } from '@/test-utils/query'
-import { applyServerEvent } from '@/queries/events'
 
-vi.mock('@/api/reservations', () => ({ getMyReservations: vi.fn() }))
+const user = ref<AuthUser | null>(null)
+vi.mock('@/composables/useAuth', () => ({
+  useAuth: () => ({ user, isTeacher: computed(() => user.value?.role === 'TEACHER') }),
+}))
 
-import * as api from '@/api/reservations'
+// Las listas tienen sus propios tests: aquí solo importa cuál se monta.
+const CenterList = defineComponent({ name: 'TeacherReservationsManagement', render: () => h('p', 'lista del centro') })
+const MineList = defineComponent({ name: 'MyReservationsList', render: () => h('p', 'lista propia') })
 
 const i18n = createI18n({ legacy: false, locale: 'es', messages: { es } })
-const NOW = new Date('2030-01-01T10:10:00Z')
 
-function reservation(reachable: boolean | null): ReservationListItem {
-  return {
-    id: 'r1',
-    status: 'CONFIRMED',
-    cancellation_reason: null,
-    created_at: '2029-12-30T09:00:00Z',
-    mockup: {
-      id: 'm1',
-      slug: 'plc',
-      name: 'PLC',
-      image_url: null,
-      devices: [{ name: 'PLC S7-1200', address: '10.3.5.10', reachable }],
+let wrapper: VueWrapper | undefined
+
+async function render(role: Role | null, url = '/es/reservations'): Promise<{ wrapper: VueWrapper; router: Router }> {
+  user.value = role ? ({ id: 'u1', role, first_name: 'Demo' } as AuthUser) : null
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:locale/reservations', component: ReservationsPage }],
+  })
+  await router.push(url)
+  await router.isReady()
+  wrapper = mount(ReservationsPage, {
+    attachTo: document.body,
+    global: {
+      plugins: [router, i18n],
+      stubs: { TeacherReservationsManagement: CenterList, MyReservationsList: MineList },
     },
-    slot: { id: 's1', starts_at: '2030-01-01T10:00:00Z', ends_at: '2030-01-01T11:00:00Z' },
-    vm: { status: 'ready', access_from: '2030-01-01T09:45:00Z', access_until: '2030-01-01T11:15:00Z', access_url: 'https://vdi.test/vw/x' },
-  } as unknown as ReservationListItem
+  })
+  return { wrapper, router }
 }
 
-// Caché de datos nueva en cada montaje.
-let query = createTestQuery()
-
-function render() {
-  query = createTestQuery()
-  return mount(ReservationsPage, {
-    global: { plugins: [i18n, query.plugin], stubs: { CancelReservationButton: true, VmAccess: true } },
-  })
+function tab(w: VueWrapper, id: 'center' | 'mine') {
+  return w.get(`#reservations-tab-${id}`)
 }
 
 describe('ReservationsPage', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(NOW)
-  })
   afterEach(() => {
-    vi.useRealTimers()
-    vi.clearAllMocks()
+    wrapper?.unmount()
+    wrapper = undefined
   })
 
-  it('cuando el servidor avisa de un cambio en los equipos, los vuelve a consultar', async () => {
-    vi.mocked(api.getMyReservations)
-      .mockResolvedValueOnce([reservation(true)])
-      .mockResolvedValue([reservation(false)])
-    const wrapper = render()
-    await flushPromises()
-    expect(wrapper.text()).toContain('Responde')
-
-    // Sin consultas periódicas: nada cambia con el tiempo.
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(api.getMyReservations).toHaveBeenCalledTimes(1)
-
-    await applyServerEvent(query.client, { type: 'mockup.devices_changed', mockup_id: 'm1' })
-    await flushPromises()
-    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('No responde')
-    wrapper.unmount()
+  it('el profesorado abre «Del centro» por defecto', async () => {
+    const { wrapper } = await render('TEACHER')
+    expect(wrapper.get('h1').text()).toBe('Reservas')
+    expect(wrapper.get('[role="tablist"]').attributes('aria-labelledby')).toBe(wrapper.get('h1').attributes('id'))
+    expect(tab(wrapper, 'center').text()).toBe('Del centro')
+    expect(tab(wrapper, 'center').attributes('aria-selected')).toBe('true')
+    expect(tab(wrapper, 'mine').attributes('aria-selected')).toBe('false')
+    expect(wrapper.findComponent(CenterList).exists()).toBe(true)
+    // La otra pestaña no lee sus datos hasta que se abre.
+    expect(wrapper.findComponent(MineList).exists()).toBe(false)
   })
 
-  it('a la hora de acceso vuelve a consultar una vez, para pasar a «empezará a prepararse»', async () => {
-    const scheduled = {
-      ...reservation(null),
-      vm: { status: 'scheduled', access_from: '2030-01-01T10:30:00Z', access_url: null },
-    } as unknown as ReservationListItem
-    vi.mocked(api.getMyReservations)
-      .mockResolvedValueOnce([scheduled])
-      .mockResolvedValue([{ ...scheduled, vm: { status: 'queued', access_from: null, access_url: null } }])
-    const wrapper = render()
-    await flushPromises()
-
-    await vi.advanceTimersByTimeAsync(19 * 60_000)
-    expect(api.getMyReservations).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(2 * 60_000)
-    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
-    // Ya no hay ninguna hora por llegar: no se programa nada más.
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
-    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
-    wrapper.unmount()
+  it('cada pestaña controla un panel que existe y la nombra', async () => {
+    const { wrapper } = await render('TEACHER')
+    for (const id of ['center', 'mine'] as const) {
+      const panel = wrapper.get(`#${tab(wrapper, id).attributes('aria-controls')}`)
+      expect(panel.attributes('role')).toBe('tabpanel')
+      expect(panel.attributes('aria-labelledby')).toBe(`reservations-tab-${id}`)
+    }
+    expect(wrapper.get('#reservations-panel-center').attributes('hidden')).toBeUndefined()
+    expect(wrapper.get('#reservations-panel-mine').attributes('hidden')).toBeDefined()
   })
 
-  it('de «empezará a prepararse» a «preparando» pasa con el aviso del worker, sin temporizadores', async () => {
-    const queued = {
-      ...reservation(null),
-      vm: { status: 'queued', access_from: null, access_url: null },
-    } as unknown as ReservationListItem
-    vi.mocked(api.getMyReservations)
-      .mockResolvedValueOnce([queued])
-      .mockResolvedValue([{ ...queued, vm: { status: 'preparing', access_from: null, access_url: null } }])
-    const wrapper = render()
-    await flushPromises()
-
-    // Con el worker caído no llega ningún aviso: la reserva se queda en «queued».
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
-    expect(api.getMyReservations).toHaveBeenCalledTimes(1)
-
-    await applyServerEvent(query.client, { type: 'reservation.changed', reservation_id: 'r1' })
-    await flushPromises()
-    expect(api.getMyReservations).toHaveBeenCalledTimes(2)
-    wrapper.unmount()
+  it('?tab=mine abre «Mías»', async () => {
+    const { wrapper } = await render('TEACHER', '/es/reservations?tab=mine')
+    expect(tab(wrapper, 'mine').attributes('aria-selected')).toBe('true')
+    expect(wrapper.findComponent(MineList).exists()).toBe(true)
+    expect(wrapper.findComponent(CenterList).exists()).toBe(false)
   })
 
-  it('al salir de la página no deja el aviso de la hora de acceso', async () => {
-    const scheduled = {
-      ...reservation(null),
-      vm: { status: 'scheduled', access_from: '2030-01-01T10:30:00Z', access_url: null },
-    } as unknown as ReservationListItem
-    vi.mocked(api.getMyReservations).mockResolvedValue([scheduled])
-    const wrapper = render()
+  it('un valor desconocido de ?tab abre «Del centro»', async () => {
+    const { wrapper } = await render('TEACHER', '/es/reservations?tab=otra')
+    expect(tab(wrapper, 'center').attributes('aria-selected')).toBe('true')
+  })
+
+  it('al pulsar una pestaña la guarda en la URL sin añadir un paso al historial', async () => {
+    const { wrapper, router } = await render('TEACHER')
+    const push = vi.spyOn(router, 'push')
+
+    await tab(wrapper, 'mine').trigger('click')
     await flushPromises()
-    const invalidate = vi.spyOn(query.client, 'invalidateQueries')
-    wrapper.unmount()
-    await vi.advanceTimersByTimeAsync(30 * 60_000)
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.fullPath).toBe('/es/reservations?tab=mine')
+    expect(wrapper.findComponent(MineList).exists()).toBe(true)
+
+    await tab(wrapper, 'center').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/es/reservations')
+    expect(wrapper.findComponent(CenterList).exists()).toBe(true)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('solo la pestaña activa entra en el orden de tabulación', async () => {
+    const { wrapper } = await render('TEACHER', '/es/reservations?tab=mine')
+    expect(tab(wrapper, 'mine').attributes('tabindex')).toBe('0')
+    expect(tab(wrapper, 'center').attributes('tabindex')).toBe('-1')
+  })
+
+  it.each([
+    ['ArrowRight', 'center', 'mine'],
+    ['ArrowRight', 'mine', 'center'],
+    ['ArrowLeft', 'center', 'mine'],
+    ['ArrowLeft', 'mine', 'center'],
+    ['Home', 'mine', 'center'],
+    ['End', 'center', 'mine'],
+  ] as const)('con %s pasa de «%s» a «%s» y le lleva el foco', async (key, from, to) => {
+    const { wrapper, router } = await render('TEACHER', from === 'mine' ? '/es/reservations?tab=mine' : '/es/reservations')
+    const start = tab(wrapper, from)
+    ;(start.element as HTMLElement).focus()
+
+    await start.trigger('keydown', { key })
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.tab).toBe(to === 'mine' ? 'mine' : undefined)
+    expect(tab(wrapper, to).attributes('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(tab(wrapper, to).element)
+  })
+
+  it('otras teclas no cambian de pestaña', async () => {
+    const { wrapper, router } = await render('TEACHER')
+    await tab(wrapper, 'center').trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/es/reservations')
+  })
+
+  it('el alumnado ve sus reservas sin pestañas, aunque la URL lleve ?tab', async () => {
+    const { wrapper } = await render('STUDENT', '/es/reservations?tab=mine')
+    expect(wrapper.get('h1').text()).toBe('Mis reservas')
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.findComponent(MineList).exists()).toBe(true)
+    expect(wrapper.findComponent(CenterList).exists()).toBe(false)
+  })
+
+  it('hasta saber el rol no monta ninguna lista', async () => {
+    const { wrapper } = await render(null)
+    expect(wrapper.findComponent(MineList).exists()).toBe(false)
+    expect(wrapper.findComponent(CenterList).exists()).toBe(false)
   })
 })

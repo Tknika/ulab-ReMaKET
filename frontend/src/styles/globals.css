@@ -360,6 +360,28 @@ body {
   background: rgba(15, 109, 99, 0.16);
 }
 
+/* ── Pestañas (role="tablist") ─────────────────────────────── */
+.tabs {
+  @apply inline-flex w-fit gap-1 p-1 rounded-xl;
+  background: rgba(24, 33, 38, 0.06);
+}
+.tab {
+  @apply min-h-11 px-4 rounded-lg text-sm font-bold cursor-pointer transition-colors duration-150;
+  color: var(--muted);
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab[aria-selected='true'] {
+  background: var(--surface-strong);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(24, 33, 38, 0.15);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 /* ── Calendar ──────────────────────────────────────────────── */
 .calendar-shell {
   background: var(--surface-strong);

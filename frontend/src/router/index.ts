@@ -48,10 +48,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/TeacherMockupSlotsPage.vue'),
         meta: { roles: ['TEACHER'] },
       },
+      // Antigua pantalla de las reservas del centro: ahora es la pestaña por
+      // defecto de Reservas. Se mantiene para no romper marcadores.
       {
         path: 'teacher/reservations',
-        component: () => import('@/pages/TeacherReservationsPage.vue'),
-        meta: { roles: ['TEACHER'] },
+        // Sin la query de la URL antigua (vue-router la conservaría): siempre «Del centro».
+        redirect: (to) => ({ path: `/${to.params.locale as string}/reservations`, query: {} }),
       },
       {
         path: 'teacher/gateways',

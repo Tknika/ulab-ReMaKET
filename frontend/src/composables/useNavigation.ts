@@ -55,8 +55,8 @@ export const NAV_ENTRIES: NavEntry[] = [
     roles: ['TEACHER', 'STUDENT'],
     navLabel: 'nav.reservations',
     card: {
-      title: 'dashboard.my_reservations',
-      description: 'dashboard.my_reservations_desc',
+      title: 'dashboard.reservations',
+      description: 'dashboard.reservations_desc',
     },
   },
   {
@@ -66,15 +66,6 @@ export const NAV_ENTRIES: NavEntry[] = [
     card: {
       title: 'dashboard.manage_mockups',
       description: 'dashboard.manage_mockups_desc',
-    },
-  },
-  {
-    path: 'teacher/reservations',
-    roles: ['TEACHER'],
-    navLabel: 'nav.teacher_reservations',
-    card: {
-      title: 'dashboard.center_reservations',
-      description: 'dashboard.center_reservations_desc',
     },
   },
   {
