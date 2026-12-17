@@ -104,9 +104,21 @@ Para ayudar a alguien, la administración y el profesorado pueden ver ReMaKET ta
 3. Los recursos se sirven desde `/files/...`.
 4. El frontend normaliza URLs heredadas para resolverlas siempre contra el origen actual.
 
+### Reservas
+
+Una sola pantalla, `/reservations` (`ReservationsPage.vue`):
+
+1. **Alumnado:** sus reservas (`GET /api/reservations/me`), sin pestañas.
+2. **Profesorado:** dos pestañas.
+   - **«Del centro»**, la que se abre por defecto: las reservas de las maquetas de su centro (`GET /api/reservations/teacher`), con el alumno y la opción de anularlas indicando el motivo (`TeacherReservationsManagement.vue`).
+   - **«Mías»** (`?tab=mine`): las suyas, como las ve el alumnado (`MyReservationsList.vue`).
+   - La pestaña activa va en la URL, así que «Volver» y los enlaces abren la misma. Cambiar de pestaña no añade un paso al historial, y cada pestaña solo lee sus datos cuando se abre.
+   - Siguen el patrón `tablist`/`tab` de WAI-ARIA: solo la activa entra en el orden de tabulación, y las flechas, Inicio y Fin pasan de una a otra.
+3. La antigua `/teacher/reservations` redirige a `/reservations` («Del centro»), para no romper marcadores.
+
 ### Máquina virtual de la reserva
 
-Si la maqueta tiene plantilla de IsardVDI, cada reserva lleva el estado de su máquina (`vm` en `/reservations/me` y `/reservations/teacher`; `backend/app/services/vm_access.py`). Lo ven el alumno en «Mis reservas» y el profesorado del centro de la maqueta en su listado de reservas (`VmAccess.vue`), con los mismos textos salvo el del botón. La máquina se crea `ISARD_LEAD_MINUTES` antes de la franja, y el acceso se abre a esa hora o, si otro alumno tiene la maqueta justo antes, cuando termina su franja (`backend/app/services/vm_schedule.py`).
+Si la maqueta tiene plantilla de IsardVDI, cada reserva lleva el estado de su máquina (`vm` en `/reservations/me` y `/reservations/teacher`; `backend/app/services/vm_access.py`). Lo ven el alumno en «Mis reservas» y el profesorado del centro de la maqueta en la pestaña «Del centro» de Reservas (`VmAccess.vue`), con los mismos textos salvo el del botón. La máquina se crea `ISARD_LEAD_MINUTES` antes de la franja, y el acceso se abre a esa hora o, si otro alumno tiene la maqueta justo antes, cuando termina su franja (`backend/app/services/vm_schedule.py`).
 
 | `status` | Cuándo | Lo que se ve |
 |---|---|---|

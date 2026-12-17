@@ -1,11 +1,5 @@
 <template>
   <div class="stack">
-    <div class="flex items-center justify-between">
-      <h2 class="font-bold text-xl" style="font-family: var(--font-display)">
-        {{ t('teacher_reservations.title') }}
-      </h2>
-    </div>
-
     <div v-if="error" class="alert">{{ error }}</div>
 
     <LoadingSpinner v-if="loading" :size="32" />

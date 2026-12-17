@@ -1,101 +1,99 @@
 <template>
   <main class="section">
     <div class="container stack">
-      <h1 class="page-title">{{ t('reservations.title') }}</h1>
+      <h1 id="reservations-title" class="page-title">
+        {{ isTeacher ? t('nav.reservations') : t('reservations.title') }}
+      </h1>
 
-      <LoadingSpinner v-if="loading" :size="36" />
+      <!-- Hasta saber el rol no se sabe qué reservas leer. -->
+      <LoadingSpinner v-if="!user" :size="36" />
 
-      <div v-else-if="reservations.length > 0" class="management-grid">
-        <div
-          v-for="res in reservations"
-          :key="res.id"
-          class="panel flex items-start justify-between gap-4"
-        >
-          <div class="stack flex-1" style="gap: 0.25rem">
-            <span class="font-bold" style="font-family: var(--font-display)">{{ res.mockup.name }}</span>
-            <span class="text-sm" style="color: var(--muted)">
-              {{ formatDateTime(res.slot.starts_at) }} – {{ formatTime(res.slot.ends_at) }}
-            </span>
-            <span
-              class="text-xs font-semibold px-2 py-0.5 rounded-lg w-fit"
-              :style="statusStyle(res.status)"
-            >
-              {{ t(`reservations.status_${res.status.toLowerCase()}`) }}
-            </span>
-            <p v-if="res.cancellation_reason" class="text-sm" style="color: var(--muted)">
-              {{ t('reservations.reason') }}: {{ res.cancellation_reason }}
-            </p>
-            <MockupDevicesList v-if="res.status === 'CONFIRMED'" :devices="res.mockup.devices ?? []" class="mt-2" />
-          </div>
-          <div v-if="res.status === 'CONFIRMED'" class="flex flex-wrap items-center justify-end gap-3">
-            <VmAccess :vm="res.vm" />
-            <CancelReservationButton
-              :reservation-id="res.id as unknown as number"
-              @cancelled="reload"
-              @error="error = $event"
-            />
-          </div>
+      <template v-else-if="isTeacher">
+        <div role="tablist" aria-labelledby="reservations-title" class="tabs" @keydown="onTabKeydown">
+          <button
+            v-for="tab in TABS"
+            :id="`reservations-tab-${tab}`"
+            :key="tab"
+            ref="tabButtons"
+            type="button"
+            role="tab"
+            class="tab"
+            :aria-selected="activeTab === tab"
+            :aria-controls="`reservations-panel-${tab}`"
+            :tabindex="activeTab === tab ? 0 : -1"
+            @click="selectTab(tab)"
+          >
+            {{ t(`reservations.tab_${tab}`) }}
+          </button>
         </div>
-      </div>
 
-      <div v-else class="panel text-center" style="color: var(--muted)">
-        {{ t('reservations.empty') }}
-      </div>
+        <!-- Los dos paneles existen (los cita `aria-controls`), pero solo el
+             activo monta su lista y lee sus datos. -->
+        <div
+          v-for="tab in TABS"
+          :id="`reservations-panel-${tab}`"
+          :key="tab"
+          role="tabpanel"
+          :aria-labelledby="`reservations-tab-${tab}`"
+          :hidden="activeTab !== tab"
+        >
+          <template v-if="activeTab === tab">
+            <TeacherReservationsManagement v-if="tab === 'center'" />
+            <MyReservationsList v-else />
+          </template>
+        </div>
+      </template>
 
-      <div v-if="error || loadError" class="alert">{{ error ?? loadError }}</div>
+      <MyReservationsList v-else />
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { getMyReservations } from '@/api/reservations'
-import { queryKeys } from '@/queries/keys'
-import { useInvalidateAt } from '@/composables/useInvalidateAt'
-import type { ReservationStatus } from '@/types'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
-import CancelReservationButton from '@/components/CancelReservationButton.vue'
-import VmAccess from '@/components/VmAccess.vue'
-import MockupDevicesList from '@/components/MockupDevicesList.vue'
-import { apiErrorMessage } from '@/utils/apiError'
-import { formatMadridTime, formatMadridDateTime } from '@/utils/datetime'
+import MyReservationsList from '@/components/MyReservationsList.vue'
+import TeacherReservationsManagement from '@/components/TeacherReservationsManagement.vue'
 
-const { t, locale } = useI18n()
-const queryClient = useQueryClient()
-const error = ref<string | null>(null)
+/**
+ * Reservas. El alumnado ve las suyas; el profesorado, dos pestañas: «Del
+ * centro» (por defecto) y «Mías» (`?tab=mine`). La pestaña va en la URL para
+ * que «Volver» y los enlaces abran la misma.
+ */
+const TABS = ['center', 'mine'] as const
+type Tab = (typeof TABS)[number]
 
-const { data, isPending: loading, error: queryError } = useQuery({
-  queryKey: queryKeys.myReservations,
-  queryFn: getMyReservations,
-})
-const loadError = computed(() => (queryError.value ? apiErrorMessage(queryError.value, t('common.error_generic')) : null))
-const reservations = computed(() => data.value ?? [])
+const { t } = useI18n()
+const { user, isTeacher } = useAuth()
+const route = useRoute()
+const router = useRouter()
 
-function reload(): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: queryKeys.myReservations })
+const activeTab = computed<Tab>(() => (route.query.tab === 'mine' ? 'mine' : 'center'))
+const tabButtons = ref<HTMLButtonElement[]>([])
+
+function selectTab(tab: Tab): Promise<unknown> {
+  if (tab === activeTab.value) return Promise.resolve()
+  // `replace`: cambiar de pestaña no añade un paso al historial.
+  return router.replace({ query: { ...route.query, tab: tab === 'center' ? undefined : tab } })
 }
 
-// Los cambios de la reserva y de su máquina llegan como eventos del servidor.
-// Lo único que cambia solo con la hora es el paso de «se preparará a las…» a
-// «empezará a prepararse» al llegar `access_from`: un único aviso a esa hora.
-useInvalidateAt(() => reservations.value.map((r) => r.vm?.access_from), queryKeys.myReservations)
-
-function formatDateTime(iso: string) {
-  return formatMadridDateTime(iso, locale.value, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-function formatTime(iso: string) {
-  return formatMadridTime(iso, locale.value)
-}
-
-function statusStyle(status: ReservationStatus) {
-  const styles: Record<string, string> = {
-    CONFIRMED: 'background: #dcfce7; color: #166534',
-    CANCELLED: 'background: #fee2e2; color: #991b1b',
-    PENDING: 'background: #fef9c3; color: #854d0e',
+/** Flechas, Inicio y Fin mueven el foco y activan la pestaña (patrón WAI-ARIA). */
+async function onTabKeydown(event: KeyboardEvent): Promise<void> {
+  const current = TABS.indexOf(activeTab.value)
+  const target: Record<string, number> = {
+    ArrowRight: (current + 1) % TABS.length,
+    ArrowLeft: (current - 1 + TABS.length) % TABS.length,
+    Home: 0,
+    End: TABS.length - 1,
   }
-  return styles[status] ?? ''
+  const next = target[event.key]
+  if (next === undefined) return
+  event.preventDefault()
+  await selectTab(TABS[next])
+  await nextTick()
+  tabButtons.value.find((button) => button.id === `reservations-tab-${TABS[next]}`)?.focus()
 }
 </script>

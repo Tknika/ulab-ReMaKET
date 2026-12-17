@@ -79,7 +79,11 @@ describe('navLinksForRole', () => {
     const paths = navLinksForRole('TEACHER', 'es').map((l) => l.to)
     expect(paths).toContain('/es/students')
     expect(paths).toContain('/es/teacher/mockups')
-    expect(paths).toContain('/es/teacher/reservations')
+  })
+
+  it('el profesor tiene una sola entrada de reservas: las del centro son una pestaña', () => {
+    const paths = navLinksForRole('TEACHER', 'es').map((l) => l.to)
+    expect(paths.filter((p) => p.includes('reservations'))).toEqual(['/es/reservations'])
   })
 
   it('el profesor no ve enlaces de admin', () => {
@@ -145,6 +149,11 @@ describe('dashboardCardsForRole', () => {
     const paths = dashboardCardsForRole('TEACHER', 'es').map((c) => c.to)
     expect(paths).toContain('/es/teacher/mockups')
     expect(paths).toContain('/es/students')
+  })
+
+  it('el profesor tiene una sola tarjeta de reservas', () => {
+    const paths = dashboardCardsForRole('TEACHER', 'es').map((c) => c.to)
+    expect(paths.filter((p) => p.includes('reservations'))).toEqual(['/es/reservations'])
   })
 
   it('el admin ve la tarjeta del panel de administración', () => {

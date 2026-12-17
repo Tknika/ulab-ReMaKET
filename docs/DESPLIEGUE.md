@@ -138,7 +138,7 @@ La maqueta física la usa un alumno cada vez:
 
 ### Acceso del alumno
 
-Cuando se abre el acceso, el alumno recibe el enlace por correo y lo tiene además en **«Mis reservas»**, con un botón «Acceder a la máquina» junto a «Cancelar reserva»; antes de esa hora la reserva muestra en qué punto está la máquina (pendiente, a punto de prepararse, preparándose o lista) y desde cuándo podrá entrar (estados en `docs/APLICACION.md`). El profesorado del centro de la maqueta ve el mismo botón en su listado de reservas, para poder ayudar al alumno. El enlace solo se guarda mientras dura el acceso y deja de mostrarse (y de funcionar) al cortarlo.
+Cuando se abre el acceso, el alumno recibe el enlace por correo y lo tiene además en **«Mis reservas»**, con un botón «Acceder a la máquina» junto a «Cancelar reserva»; antes de esa hora la reserva muestra en qué punto está la máquina (pendiente, a punto de prepararse, preparándose o lista) y desde cuándo podrá entrar (estados en `docs/APLICACION.md`). El profesorado del centro de la maqueta ve el mismo botón en la pestaña «Del centro» de Reservas, para poder ayudar al alumno. El enlace solo se guarda mientras dura el acceso y deja de mostrarse (y de funcionar) al cortarlo.
 
 ### Fallos y avisos
 
